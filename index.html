@@ -26038,6 +26038,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     return `<div class="nl-card">${rows}<div class="nl-card-foot">${foot}</div></div>` +
       (isPending && live ? `<button class="nl-black" type="button" onclick="nlApply('${p.id}')">Apply ${live} change${live > 1 ? 's' : ''}</button>` : '');
   }
+  let chatSeen = -1, chatHold = 0;   // messages last drawn; keep a new reply's top in view until
   function renderChat(){
     const box = $('nl-chat'); if(!box) return;
     const n = NL();
@@ -26058,7 +26059,22 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     });
     if(busy) html += `<div class="nl-status">${h(statusText || 'Thinking')} ${dots}</div>`;
     patchChildren(box, html);
-    if(nearEnd || busy) box.scrollTop = box.scrollHeight;
+    // A new reply opens at its top (with the question just above it), not at
+    // its bottom, so it reads from the start. While Horizon is working, the
+    // panel follows the "thinking" line at the bottom.
+    const fresh = n.chat.length !== chatSeen;
+    chatSeen = n.chat.length;
+    const lastMsg = n.chat[n.chat.length - 1];
+    const toQuestion = () => { const qs = box.querySelectorAll('.nl-msg.me'), q = qs[qs.length - 1]; if(q) box.scrollTop += q.getBoundingClientRect().top - box.getBoundingClientRect().top - 8; else box.scrollTop = box.scrollHeight; };
+    if(busy){ chatHold = 0; box.scrollTop = box.scrollHeight; }
+    else if(fresh && lastMsg && lastMsg.role === 'assistant'){
+      // Hold the reply's top in place for a moment: redraws right after it
+      // (saving, the overview) must not push it back to the bottom.
+      chatHold = Date.now() + 2000;
+      toQuestion(); requestAnimationFrame(toQuestion);
+    }
+    else if(Date.now() < chatHold) toQuestion();
+    else if(nearEnd) box.scrollTop = box.scrollHeight;
   }
   // Redraw only the messages that changed. A message that is the same as before
   // keeps its node, so a chart that is still building is never rebuilt mid-way
