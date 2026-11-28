@@ -239,10 +239,13 @@
   NLP.whatIf = function(mutate, compute){
     const keep = {}; WHATIF_FIELDS.forEach(f => { keep[f] = state[f] === undefined ? undefined : JSON.parse(JSON.stringify(state[f])); });
     let out;
+    const memo = typeof selectorsSnapshot === 'function' ? selectorsSnapshot() : null;
     try { mutate(state); if(typeof invalidateSelectors === 'function') invalidateSelectors(); out = compute(); }
     finally {
       WHATIF_FIELDS.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; });
-      if(typeof invalidateSelectors === 'function') invalidateSelectors();
+      // The state is back exactly as it was, so its saved results are good again.
+      if(memo && typeof selectorsRestore === 'function') selectorsRestore(memo);
+      else if(typeof invalidateSelectors === 'function') invalidateSelectors();
     }
     return out;
   };

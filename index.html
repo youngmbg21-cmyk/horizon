@@ -7357,6 +7357,11 @@ function memoSelect(key, fn){
   return v;
 }
 function invalidateSelectors(){ _selGen++; }
+// What-ifs change the state for a moment and put it back exactly. Keep the
+// results worked out for the real state, and give them back afterwards, so
+// each what-if does not force everything to be worked out again.
+function selectorsSnapshot(){ const keep = {}; Object.keys(_selCache).forEach(k => { if(_selCache[k].gen === _selGen) keep[k] = _selCache[k].v; }); return keep; }
+function selectorsRestore(keep){ _selGen++; Object.keys(keep || {}).forEach(k => { _selCache[k] = { gen:_selGen, v:keep[k] }; }); }
 
 // ─── COMMIT-RENDER PATTERN ──────────────────────────────────────────────────
 // The universal app-wide pattern for input fields, ported from the working
@@ -8902,7 +8907,11 @@ function getProjection() {
         perAccount[a.id] = Math.round(assetBals[idx]);
       });
       const total=Math.round(appAcc+ext);
-      const realTotal=Math.round(total/Math.pow(1+state.inflationRate/100,y));
+      // Today's money: deflate by the time that has really passed at this
+      // point (year 0 ends in December, the last point is exactly ytr years
+      // away), not by whole years.
+      const yearsPassed = y === ytr ? ytr : ((12 - CM) + 12 * y) / 12;
+      const realTotal=Math.round(total/Math.pow(1+(state.inflationRate ?? 0)/100, yearsPassed));
       const yearlyContrib=Math.round(ms*months+investments.reduce((s,a)=>s+a.monthlyContribution*months,0));
       const appYearlyContrib=Math.round(ms*months);
       data.push({ year, age:state.currentAge+y, appSavings:Math.round(appAcc), external:Math.round(ext), total, realTotal, yearlyContrib, appYearlyContrib, perAccount });
@@ -9088,7 +9097,10 @@ function getRetirementNumbers() {
     const proj = getProjection();
     const nestEgg = proj.length?proj[proj.length-1].realTotal:0;
     const realRate = ((state.retirementPostGrowth ?? 4) - (state.inflationRate ?? 0))/100/12;
-    const retMonths = Math.max(1,(state.lifeExp-state.retirementAge)*12);
+    // The simulation pays every year from the retirement age up to AND
+    // including the life-expectancy age, so the income formula counts the
+    // same number of years (it used to count one fewer).
+    const retMonths = Math.max(1,(state.lifeExp-state.retirementAge+1)*12);
     // When retirementAge >= lifeExp the user has set nonsensical ages;
     // clamp sustainableMonthly to 0 rather than dividing nestEgg by 1 month.
     const sustainableMonthly = retMonths <= 1 && state.lifeExp <= state.retirementAge
@@ -24265,13 +24277,15 @@ class HZMobile {
   te(){const c=this.cm();if(c)return this.n(c.pureExpenses,0);return this.data.expenses.reduce((s,i)=>s+this.n(i.amount,0),0);}
   disp(){return this.ti()-this.te();}
   fun(){const c=this.cm();if(c)return Math.max(0,this.n(c.pureFunFund,0));return Math.max(0,this.disp()-this.n(this.data.baseSavings,0));}
-  fv(P,PMT,rate,y){P=this.n(P,0);PMT=this.n(PMT,0);rate=this.n(rate,0);if(y<=0)return P;const rn=rate/100/12,nt=12*y;if(rn===0)return P+PMT*nt;const cf=Math.pow(1+rn,nt);return P*cf+PMT*((cf-1)/rn);}
+  // The phone app no longer keeps its own copy of the money maths: every
+  // figure comes from the shared engine (getProjection / getRetirementNumbers),
+  // so the phone and the computer always show the same numbers.
   invAssets(){return (this.data.externalAssets||[]).filter(a=>(a.assetType||'investment')==='investment');}
   penAssets(){return (this.data.externalAssets||[]).filter(a=>a.assetType==='pension');}
-  nestEgg(ytr){ytr=ytr!==undefined?ytr:this.data.retirementAge-this.data.currentAge;let t=this.fv(0,this.data.baseSavings,this.data.growthRate,ytr);this.invAssets().forEach(a=>t+=this.fv(a.balance,a.monthlyContribution,(a.growthRate!=null&&a.growthRate!=='')?a.growthRate:this.data.growthRate,ytr));return t;}
+  nestEgg(ytr){ytr=ytr!==undefined?ytr:this.data.retirementAge-this.data.currentAge;try{const p=getProjection();if(p.length){const r=p[Math.max(0,Math.min(ytr,p.length-1))];return this.n(r.total,0);}}catch(_){}return 0;}
   neNominal(){try{const f=this.fe();if(f)return this.n(f.projection.totalNominal(),0);}catch(_){} return this.nestEgg();}
   neReal(){const nu=this.nums();if(nu)return this.n(nu.nestEgg,0);return this.realVal(this.nestEgg(),this.data.retirementAge-this.data.currentAge);}
-  realVal(n,y){return n/Math.pow(1+this.data.inflationRate/100,y);}
+  realVal(n,y){try{if(typeof _inflFactor==='function')return n/(_inflFactor(y)||1);}catch(_){}return n/Math.pow(1+(this.data.inflationRate||0)/100,y);}
   lensNe(){return this.data.retLens==='today'?this.neReal():this.neNominal();}
   // Pension = Σ monthlyPayout across pension-type assets — the SAME model
   // desktop uses (pensions live in externalAssets with assetType 'pension').
@@ -24293,9 +24307,9 @@ class HZMobile {
   // Projected value of the in-app monthly savings stream (lens-aware) —
   // the desktop "Savings Projection" row; part of the nest egg but not an
   // externalAsset, so the mobile asset list was under-counting without it.
-  savProjValue(){try{const f=this.fe();return this.n(this.data.retLens==='today'?f.projection.savingsReal():f.projection.savingsNominal(),0);}catch(_){return this.fv(0,this.data.baseSavings,this.data.growthRate,this.data.retirementAge-this.data.currentAge);}}
+  savProjValue(){try{const f=this.fe();return this.n(this.data.retLens==='today'?f.projection.savingsReal():f.projection.savingsNominal(),0);}catch(_){try{const p=getProjection();return this.n(p.length?p[p.length-1].appSavings:0,0);}catch(__){return 0;}}}
   savMonthlyAvg(){try{const proj=this.fe().projection.yearly();if(proj&&proj.length)return Math.round(proj.reduce((s,p)=>s+this.n(p.appYearlyContrib,0),0)/(12*proj.length));}catch(_){} return this.n(this.data.baseSavings,0);}
-  draw(ne){return (this.n(ne,0)*0.04/12)*(1-this.n(this.data.withdrawTaxRate,0)/100);}
+  draw(){const nu=this.nums();return nu?this.n(nu.sustainableAfterTax,0):0;}
   // Net worth — desktop's Dashboard definition: Σ external asset balances.
   // (Property equity remains a Property IQ-tab concept, not part of the
   // headline so both form factors report the same figure.)
@@ -24691,7 +24705,7 @@ class HZMobile {
     // row. It is part of the nest egg but isn't an externalAsset, so listing
     // it makes the asset cards add up to the headline figure.
     const savRow=`<div style="display:flex;align-items:flex-start;gap:9px;padding:11px 0;border-bottom:1px solid var(--border)"><div style="width:9px;height:9px;border-radius:50%;background:var(--green);margin-top:5px;flex-shrink:0"></div><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="font-size:12.5px;font-weight:600;color:var(--text)">Savings Projection</span><span title="Auto-generated from your Budget monthly-savings target — edit it there to change this." style="font-size:8px;font-weight:700;letter-spacing:.05em;color:var(--text3);background:var(--bg4);border:1px solid var(--border2);border-radius:4px;padding:1px 5px">💾 DERIVED</span><span title="Read-only — set your savings in Budget" style="opacity:.55;font-size:11px">🔒</span></div><div style="display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:var(--text3);font-family:var(--fm)"><span>From Budget savings · +${this.fmt(this.savMonthlyAvg())}/mo avg</span><span>${this.n(this.data.growthRate,0)}%</span></div></div><div style="text-align:right;flex-shrink:0"><div style="font-family:var(--fm);font-weight:700;font-size:12px;color:var(--green)">${this.fmtC(this.savProjValue())}</div><div style="font-size:9px;color:var(--text3)">at retirement</div></div></div>`;
-    h+=this.retCollapse('assets','◆ Investment Assets',this.btn('+ Add','assetadd','','o'),savRow+this.invAssets().map((a,i)=>{let rp=0;try{rp=this.data.retLens==='today'?f.projection.perAccountReal(a.id):f.projection.perAccountNominal(a.id);}catch(_){ }if(!rp){const proj=this.fv(a.balance,a.monthlyContribution,(a.growthRate!=null&&a.growthRate!=='')?a.growthRate:this.data.growthRate,ytr);rp=this.data.retLens==='today'?this.realVal(proj,ytr):proj;}return `<div style="display:flex;align-items:flex-start;gap:9px;padding:11px 0;border-bottom:1px solid var(--border)"><div style="width:9px;height:9px;border-radius:50%;background:${colors[i%4]};margin-top:5px;flex-shrink:0"></div><div style="flex:1;min-width:0"><input value="${this.esc(a.name)}" data-model="aname:${a.id}" style="width:100%;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text);font-size:12.5px;font-weight:600;padding:2px 0;margin-bottom:6px"><div style="display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:var(--text3)"><span>Bal ${_csym} <input type="number" value="${Math.round(this.n(a.balance,0)*_crate)}" data-model="abal:${a.id}" style="width:72px;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text2);font-family:var(--fm);font-size:10px"></span><span>+${_csym} <input type="number" value="${Math.round(this.n(a.monthlyContribution,0)*_crate)}" data-model="acon:${a.id}" style="width:52px;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text2);font-family:var(--fm);font-size:10px">/mo</span><span><input type="number" value="${this.n(a.growthRate,this.data.growthRate)}" data-model="agro:${a.id}" style="width:32px;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text2);font-family:var(--fm);font-size:10px">%</span></div></div><div style="text-align:right;flex-shrink:0"><div style="font-family:var(--fm);font-weight:700;font-size:12px;color:${colors[i%4]}">${this.fmtC(rp)}</div><div style="font-size:9px;color:var(--text3)">at retirement</div></div><button data-act="assetrm" data-id="${a.id}" style="background:none;border:none;color:var(--red);font-size:18px;line-height:1;cursor:pointer;opacity:.55;padding:8px;margin:-6px -4px -6px 0;flex-shrink:0" aria-label="Remove">×</button></div>`;}).join(''));
+    h+=this.retCollapse('assets','◆ Investment Assets',this.btn('+ Add','assetadd','','o'),savRow+this.invAssets().map((a,i)=>{let rp=0;try{rp=this.data.retLens==='today'?f.projection.perAccountReal(a.id):f.projection.perAccountNominal(a.id);}catch(_){ }if(!rp)rp=this.n(a.balance,0);return `<div style="display:flex;align-items:flex-start;gap:9px;padding:11px 0;border-bottom:1px solid var(--border)"><div style="width:9px;height:9px;border-radius:50%;background:${colors[i%4]};margin-top:5px;flex-shrink:0"></div><div style="flex:1;min-width:0"><input value="${this.esc(a.name)}" data-model="aname:${a.id}" style="width:100%;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text);font-size:12.5px;font-weight:600;padding:2px 0;margin-bottom:6px"><div style="display:flex;flex-wrap:wrap;gap:8px;font-size:10px;color:var(--text3)"><span>Bal ${_csym} <input type="number" value="${Math.round(this.n(a.balance,0)*_crate)}" data-model="abal:${a.id}" style="width:72px;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text2);font-family:var(--fm);font-size:10px"></span><span>+${_csym} <input type="number" value="${Math.round(this.n(a.monthlyContribution,0)*_crate)}" data-model="acon:${a.id}" style="width:52px;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text2);font-family:var(--fm);font-size:10px">/mo</span><span><input type="number" value="${this.n(a.growthRate,this.data.growthRate)}" data-model="agro:${a.id}" style="width:32px;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text2);font-family:var(--fm);font-size:10px">%</span></div></div><div style="text-align:right;flex-shrink:0"><div style="font-family:var(--fm);font-weight:700;font-size:12px;color:${colors[i%4]}">${this.fmtC(rp)}</div><div style="font-size:9px;color:var(--text3)">at retirement</div></div><button data-act="assetrm" data-id="${a.id}" style="background:none;border:none;color:var(--red);font-size:18px;line-height:1;cursor:pointer;opacity:.55;padding:8px;margin:-6px -4px -6px 0;flex-shrink:0" aria-label="Remove">×</button></div>`;}).join(''));
     return h;
   }
 
