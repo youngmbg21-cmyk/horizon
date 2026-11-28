@@ -97,8 +97,7 @@
     const keepPost = state.retirementPostGrowth;
     try { return NLP.whatIf(s => WI[kind].apply(s, v), () => lifeSeries()); }
     finally {
-      if(keepPost === undefined) delete state.retirementPostGrowth; else state.retirementPostGrowth = keepPost;
-      if(typeof invalidateSelectors === 'function') invalidateSelectors();
+      if(keepPost === undefined) delete state.retirementPostGrowth; else state.retirementPostGrowth = keepPost;   // already put back by NLP.whatIf
     }
   }
   function activeWI(){

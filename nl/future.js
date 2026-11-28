@@ -128,8 +128,7 @@
         return { n, sim:n._simResult, retAge:state.retirementAge, lifeExp:state.lifeExp || 90 };
       });
     } finally {
-      extra.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; });
-      if(typeof invalidateSelectors === 'function') invalidateSelectors();
+      extra.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; });   // already put back by NLP.whatIf
     }
   }
   window.NLF = window.NLF || {};

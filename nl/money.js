@@ -439,13 +439,23 @@
     }, () => get12Months().filter(m => (m.funFund || 0) < 0).map(m => m.key));
     return { key:x.key, amount, cut:x.m.savings - amount, still:res, fixesIt:!res.includes(x.key), full:amount === 0 && x.m.savings < need };
   }
+  // A fix already prepared for a month waits in the conversation: say so
+  // instead of offering "Prepare this" again.
+  const fixPrepared = key => pendingList().some(x => x.c.kind === 'set_savings' && x.c.where === 'month' && x.c.month === key);
+  const openChat = () => { if(typeof window.nlFlip === 'function') window.nlFlip('chat'); else if(typeof window.nlOpenAssistant === 'function') window.nlOpenAssistant(); };
+  NLM.seeFix = () => openChat();
   NLM.proposeFix = function(key){
+    if(fixPrepared(key)){ NLP.toast(`The fix for ${monLabel(key)} is already prepared. It waits for you in the conversation.`); openChat(); return; }
     const x = monthsInfo().find(q => q.key === key); if(!x) return;
     const f = savingsFix(x); if(!f){ NLP.toast('There is no saving in that month to lower.', 'warn'); return; }
     const r = NLP.propose(`Save less in ${monLabel(key)} only, so it is not short.`, [{ kind:'set_savings', where:'month', month:key, amount:f.amount,
       why:`${monLabel(key)} runs short because ${whyShort(x)}. Saving ${money(f.cut)} less that month covers it${f.fixesIt ? '' : ' only partly'}.` }]);
     if(r && r.error) NLP.toast('Nothing was prepared: ' + r.error, 'warn');
+    else { NLP.toast(`Fix for ${monLabel(key)} prepared. Nothing is saved until you press Apply.`); NLP.refreshPanel(); }
   };
+  // The side-panel row for a month's fix: "Prepare this", or "Prepared" once it waits.
+  const fixLink = key => fixPrepared(key) ? { label:'See it in the conversation', onclick:'NLM.seeFix()' } : { label:'Prepare this', onclick:`NLM.proposeFix('${key}')` };
+  const fixBadge = (key, f) => fixPrepared(key) ? { text:'Prepared', kind:'steel' } : f.fixesIt ? (f.still.length ? { text:`${f.still.length} still short`, kind:'amber' } : { text:'No short month', kind:'green' }) : { text:'Helps', kind:'amber' };
   function forecastChart(info){
     return NLP.chartBox((w, hgt) => {
       const tops = info.map(x => Math.max(x.m.pureIncome, x.m.pureExpenses + x.m.savings));
@@ -899,7 +909,7 @@
         headline = r.list === 'expenses' ? `${monLong(v.key)} starts with a gap carried over from ${monLong(r.item.fromKey)}.` : `${monLong(v.key)} starts with money left over from ${monLong(r.item.fromKey)}.`;
         const prev = info.find(x => x.key === r.item.fromKey);
         groups.push({ title:'Why', rows:[door(H(prev ? (prev.short ? `${monLong(prev.key)} was short: ${whyShort(prev)}.` : `${monLong(prev.key)} ended with money left.`) : `It comes from ${monLong(r.item.fromKey)}.`), null, { label:'See it on Forecast', onclick:"NLM.tab('forecast')" })] });
-        if(me && me.short){ const f = savingsFix(me); if(f) groups.push({ title:'A way to fix it', rows:[door(H(`Save less in ${monLong(v.key)} only`), f.fixesIt ? { text:'No short month', kind:'green' } : { text:'Helps', kind:'amber' }, { label:'Prepare this', onclick:`NLM.proposeFix('${v.key}')` })] }); button = { label:`Prepare a fix for ${monLong(v.key)}`, onclick:`NLM.proposeFix('${v.key}')` }; }
+        if(me && me.short){ const f = savingsFix(me); if(f) groups.push({ title:'A way to fix it', rows:[door(H(`Save less in ${monLong(v.key)} only`), fixBadge(v.key, f), fixLink(v.key))] }); button = fixPrepared(v.key) ? { label:'See the prepared fix', onclick:'NLM.seeFix()' } : { label:`Prepare a fix for ${monLong(v.key)}`, onclick:`NLM.proposeFix('${v.key}')` }; }
         return { headline, graphic, groups, button:button || { label:'See it on Forecast', onclick:"NLM.tab('forecast')" } };
       }
       if(r.kind === 'trip') return { headline:`${r.name} is a trip cost from Plans.`, graphic, groups:[{ title:'This line', rows:[door('Trip costs are kept with the trip, so change them there.', { text:'Trip', kind:'steel' }, { label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" })] }], button:{ label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" } };
@@ -918,11 +928,11 @@
     const headline = me && me.short ? `${monLong(v.key)} runs short.` : diffs.length ? `${diffs.length} line${diffs.length > 1 ? 's' : ''} differ${diffs.length > 1 ? '' : 's'} from the bank.` : shorts.length ? `${monLong(v.key)} covers every line.` : `${monLong(v.key)} covers every line, and so does every month ahead.`;
     const groups = [];
     const fix = me && me.short ? savingsFix(me) : null;
-    if(fix) groups.push({ title:'A way to fix it, prepared for you', rows:[door(H(`Save less in ${monLong(v.key)} only`), fix.fixesIt ? (fix.still.length ? { text:`${fix.still.length} still short`, kind:'amber' } : { text:'No short month', kind:'green' }) : { text:'Helps', kind:'amber' }, { label:'Prepare this', onclick:`NLM.proposeFix('${v.key}')` }, H(whyShort(me)[0].toUpperCase() + whyShort(me).slice(1) + '.'))] });
+    if(fix) groups.push({ title:'A way to fix it, prepared for you', rows:[door(H(`Save less in ${monLong(v.key)} only`), fixBadge(v.key, fix), fixLink(v.key), H(whyShort(me)[0].toUpperCase() + whyShort(me).slice(1) + '.'))] });
     if(diffs.length) groups.push({ title:'Worth a look', rows:diffs.slice(0, 5).map(d => door(H(d.name), { text:d.status.text, kind:d.status.kind }, { label:'Prepare this change', onclick:`NLM.proposeBank(${JSON.stringify(d.name)})` }, H(`About ${d.status.pct}% ${d.status.key === 'high' ? 'more' : 'less'} at the bank than in your plan.`))) });
     if(shorts.length) groups.push({ title:'Short months', rows:shorts.filter(x => x.key !== v.key).slice(0, 2).map(x => door(H(`${monLong(x.key)} runs short`), { text:'Short', kind:'ruby' }, { label:'See why on Forecast', onclick:"NLM.tab('forecast')" })) });
     if(!txs().length) groups.push({ title:'Bank file', rows:[door('No bank file yet, so lines show your plan only.', { text:'Plan only', kind:'grey' }, { label:'Add a bank file', onclick:'NLM.pickFile()' })] });
-    const button = fix ? { label:`Prepare a fix for ${monLong(v.key)}`, onclick:`NLM.proposeFix('${v.key}')` } : diffs.length ? { label:`Prepare ${diffs.length} change${diffs.length > 1 ? 's' : ''} from the bank`, onclick:'NLM.proposeBank()' } : { label:'Add a line', onclick:'NLM.addLine()' };
+    const button = fix ? (fixPrepared(v.key) ? { label:'See the prepared fix', onclick:'NLM.seeFix()' } : { label:`Prepare a fix for ${monLong(v.key)}`, onclick:`NLM.proposeFix('${v.key}')` }) : diffs.length ? { label:`Prepare ${diffs.length} change${diffs.length > 1 ? 's' : ''} from the bank`, onclick:'NLM.proposeBank()' } : { label:'Add a line', onclick:'NLM.addLine()' };
     return { headline, graphic, groups, button };
   }
   // Fun Fund balance and savings adding up, 12 months on from a month (the
@@ -959,7 +969,7 @@
     const st = ui(), info = monthsInfo(), shorts = info.filter(x => x.short);
     const chosen = st.chosen && info.find(x => x.key === st.chosen);
     const graphic = aheadChart(chosen ? chosen.i : 0) || `<div class="nlm-gl">Fun Fund balance, next 12 months</div>${NLP.minibars(info.map(x => x.bal), [monShort(info[0].key), monShort(info[11].key)])}`;
-    const fixRows = list => list.map(x => { const f = savingsFix(x); return f ? door(H(`Save less in ${monLong(x.key)} only`), f.fixesIt ? (f.still.length ? { text:`${f.still.length} still short`, kind:'amber' } : { text:'No short month', kind:'green' }) : { text:'Helps', kind:'amber' }, { label:'Prepare this', onclick:`NLM.proposeFix('${x.key}')` }) : null; }).filter(Boolean);
+    const fixRows = list => list.map(x => { const f = savingsFix(x); return f ? door(H(`Save less in ${monLong(x.key)} only`), fixBadge(x.key, f), fixLink(x.key)) : null; }).filter(Boolean);
     if(chosen){
       const groups = [];
       if(chosen.short){
@@ -968,14 +978,14 @@
       } else if(chosen.trip) groups.push({ title:'This month', rows:[door(H(`${tripNames(chosen.trips)} is paid from Fun Fund.`), { text:'Trip', kind:'amber' }, { label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" })] });
       else groups.push({ title:'This month', rows:[door(chosen.m.hasOverride ? 'This month has its own changes.' : 'Same as your plan.', { text:'OK', kind:'green' })] });
       return { headline:chosen.short ? `${monLong(chosen.key)} runs short.` : `${monLong(chosen.key)} covers costs, saving and fun.`, graphic, groups,
-        button:chosen.short && savingsFix(chosen) ? { label:`Prepare a fix for ${monLong(chosen.key)}`, onclick:`NLM.proposeFix('${chosen.key}')` } : { label:`Open ${monLong(chosen.key)}'s lines`, onclick:`NLM.goMonth('${chosen.key}')` } };
+        button:chosen.short && savingsFix(chosen) ? (fixPrepared(chosen.key) ? { label:'See the prepared fix', onclick:'NLM.seeFix()' } : { label:`Prepare a fix for ${monLong(chosen.key)}`, onclick:`NLM.proposeFix('${chosen.key}')` }) : { label:`Open ${monLong(chosen.key)}'s lines`, onclick:`NLM.goMonth('${chosen.key}')` } };
     }
     if(!shorts.length) return { headline:'No month runs short in the next 12.', graphic, groups:[{ title:'Trips', rows:info.filter(x => x.trip).map(x => door(H(`${monLong(x.key)}: ${tripNames(x.trips)}`), { text:'Trip', kind:'amber' }, { label:'Open its lines', onclick:`NLM.goMonth('${x.key}')` })) }], button:{ label:'Plan years ahead', onclick:"NLM.tab('years')" } };
     const groups = [];
     const fr = fixRows(shorts.slice(0, 1)); if(fr.length) groups.push({ title:'A way to fix it, prepared for you', rows:fr });
     groups.push({ title:shorts.length > 3 ? `Short months, first 3 of ${shorts.length}` : 'Short months', rows:shorts.slice(0, 3).map(x => door(H(monLong(x.key)), { text:'Short', kind:'ruby' }, { label:'Open its lines', onclick:`NLM.goMonth('${x.key}')` }, H(whyShort(x)[0].toUpperCase() + whyShort(x).slice(1) + '.'))) });
     return { headline:shorts.length === 1 ? `${monLong(shorts[0].key)} is the only short month.` : `${shorts.length} months run short.`, graphic, groups,
-      button:fr.length ? { label:`Prepare a fix for ${monLong(shorts[0].key)}`, onclick:`NLM.proposeFix('${shorts[0].key}')` } : { label:`Open ${monLong(shorts[0].key)}'s lines`, onclick:`NLM.goMonth('${shorts[0].key}')` } };
+      button:fr.length ? (fixPrepared(shorts[0].key) ? { label:'See the prepared fix', onclick:'NLM.seeFix()' } : { label:`Prepare a fix for ${monLong(shorts[0].key)}`, onclick:`NLM.proposeFix('${shorts[0].key}')` }) : { label:`Open ${monLong(shorts[0].key)}'s lines`, onclick:`NLM.goMonth('${shorts[0].key}')` } };
   }
   function overviewYears(){
     const st = ui(), { rows, retireYear } = yearsModel();
