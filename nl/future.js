@@ -588,7 +588,7 @@
     }
     const chips = `<div class="nl-chips nlf-wif"><span class="nlf-wl">What if:</span>${defs.map(d => `<button type="button" class="nl-chip${st.wif.includes(d.key) ? ' on' : ''}" aria-pressed="${st.wif.includes(d.key)}" onclick="NLF.wif('${d.key}')">${st.wif.includes(d.key) ? '✓ ' : '+ '}${H(d.label)}</button>`).join('')}</div>`;
     const hasPenBars = s.pensionData.some(v => v > 0);
-    const legend = mc ? NLP.legend([{ label:'Likely', color:'var(--nl-accent)' }, { label:'Good to bad markets (middle 80%)', color:'#CFEAE2' }, { label:'Single estimate', dash:true }, { label:'Taken out each year', color:'var(--nlf-amber)' }].concat(wif ? [{ label:'What-if', dash:true }] : [])) : NLP.legend([{ label:'Money left', color:'var(--nl-accent)' }, { label:'Taken out each year', color:'var(--nlf-amber)' }].concat(hasPenBars ? [{ label:'From pensions', color:'var(--nlf-steel)' }] : []).concat(wif ? [{ label:'What-if', dash:true }] : []).concat(sug && !wif ? [{ label:'With the pension', dash:true }] : []));
+    const legend = mc ? NLP.legend([{ label:'Likely', color:'var(--nl-accent)' }, { label:'Good to bad markets (middle 80%)', color:'#CFEAE2' }, { label:'Single estimate', dash:true }, { label:'Taken from savings a year (right scale)', color:'var(--nlf-amber)' }].concat(hasPenBars ? [{ label:'From pensions', color:'var(--nlf-steel)' }] : []).concat(wif ? [{ label:'What-if', dash:true }] : [])) : NLP.legend([{ label:'Money left', color:'var(--nl-accent)' }, { label:'Taken out each year', color:'var(--nlf-amber)' }].concat(hasPenBars ? [{ label:'From pensions', color:'var(--nlf-steel)' }] : []).concat(wif ? [{ label:'What-if', dash:true }] : []).concat(sug && !wif ? [{ label:'With the pension', dash:true }] : []));
     const chartBox = (rx.length && n.totalExp) ? NLP.chartBox((w, h) => runwayChart(w, h, n, wif, sugRes, mc), 250, 'Money in retirement, by age') : NLP.empty('No retirement spending yet.', NLP.link('Add your first spending line', "NLF.rxOpen()"));
     const card = NLP.card(null, null, `<h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">${mc ? `Your plan run ${mc.runs.toLocaleString('en-GB')} times with good and bad market years. Shaded: the middle 80% of futures. Line: the likely one. Dashed: the single estimate. From retirement at ${ra}, ${lens()}.` : `Everything you own from retirement at ${ra}, ${lens()}. Amber bars: what you take out each year.`}</p>${chartBox}${(rx.length && n.totalExp) ? legend : ''}${chips}${wifLine}`);
 
@@ -651,21 +651,36 @@
     const sb = sugRes ? sugRes.sim.labels.map((a, i) => [a, sc(sugRes.sim.balData[i], a)]) : null;
     const x0 = Math.min(ages[0], wb ? wb[0][0] : Infinity), x1 = Math.max(ages[ages.length - 1], wb ? wb[wb.length - 1][0] : -Infinity);
     const band = mc ? { lo:mc.ages.map((a, i) => [a, sc(mc.p10[i], a)]), mid:mc.ages.map((a, i) => [a, sc(mc.p50[i], a)]), hi:mc.ages.map((a, i) => [a, sc(mc.p90[i], a)]) } : null;
-    const ymax = Math.max(1, ...bal.map(q => q[1]), ...(wb || []).map(q => q[1]), ...(sb || []).map(q => q[1]), ...wd.map((q, i) => q[1] + pen[i][1]), ...(band ? band.hi.map(q => q[1]) : []));
+    // With the futures band the yearly money taken out gets its own scale on
+    // the right (stacked bars in the lower third), so it can be read.
+    const twoAx = !!band;
+    const ymax = Math.max(1, ...bal.map(q => q[1]), ...(wb || []).map(q => q[1]), ...(sb || []).map(q => q[1]), ...(twoAx ? [] : wd.map((q, i) => q[1] + pen[i][1])), ...(band ? band.hi.map(q => q[1]) : []));
+    const tkR = twoAx ? NLP.ticks(0, Math.max(1, ...wd.map((q, i) => q[1] + pen[i][1])) * 1.05, 2, v => v ? MS(v) : '0') : null;
     const tk = NLP.ticks(0, ymax * 1.08, 4, v => v ? MS(v) : '0');
     const span = x1 - x0, step = span > 30 ? 5 : span > 14 ? (w < 520 ? 4 : 2) : (w < 420 ? 2 : 1);
     const xt = []; for(let a = x0; a <= x1; a++) if((a - x0) % step === 0 || a === x1) xt.push([a, String(a)]);
     if(xt.length > 1 && xt[xt.length - 1][0] - xt[xt.length - 2][0] < step / 2) xt.splice(xt.length - 2, 1);
-    return NLP.chart({ w, h, x:[x0 - 0.6, x1 + 0.6], y:[tk.min, tk.max], yt:tk.ticks, xt, pad:{ l:58, r:14, t:16, b:24 }, label:'Money in retirement, by age',
+    const padR = twoAx ? 62 : 14;
+    return NLP.chart({ w, h, x:[x0 - 0.6, x1 + 0.6], y:[tk.min, tk.max], yt:tk.ticks, xt, pad:{ l:58, r:padR, t:16, b:24 }, label:'Money in retirement, by age',
       hover:{ n:ages.length, x:i => ages[i], title:i => `Age ${ages[i]}`,
-        rows:i => (band ? [{ name:'Likely', value:M(band.mid[i][1]), color:'var(--nl-accent)' }, { name:'Good markets', value:M(band.hi[i][1]), color:'#9ED3C4' }, { name:'Bad markets', value:M(band.lo[i][1]), color:'var(--nlf-amber)' }] : []).concat([{ name:band ? 'Single estimate' : 'Money left', value:M(bal[i][1]), color:band ? 'var(--nl-ink)' : 'var(--nl-accent)' }, { name:'Taken out this year', value:M(wd[i][1]), color:'var(--nlf-amber)' }].concat(pen[i][1] > 0 ? [{ name:'From pensions this year', value:M(pen[i][1]), color:'var(--nlf-steel)' }] : []).concat(wb && wb[i] ? [{ name:'What if (not saved)', value:M(wb[i][1]), color:'var(--nlf-steel)' }] : []).concat(sb && sb[i] ? [{ name:'With the suggested pension', value:M(sb[i][1]), color:'var(--nlf-steel)' }] : [])),
+        rows:i => band ? [{ name:'Likely', value:M(band.mid[i][1]), color:'var(--nl-accent)' }, { name:'Good markets', value:M(band.hi[i][1]), color:'#9ED3C4' }, { name:'Bad markets', value:M(band.lo[i][1]), color:'#E8C98F' }, { name:'Single estimate', value:M(bal[i][1]), color:'var(--nl-ink)', dash:true },
+          { name:'Taken from savings', value:M(wd[i][1]), color:'var(--nlf-amber)', sum:true }].concat(pen[i][1] > 0 ? [{ name:'From pensions', value:M(pen[i][1]), color:'var(--nlf-steel)' }] : []).concat([{ name:'Taken out in all', value:M(wd[i][1] + pen[i][1]) }]).concat(wb && wb[i] ? [{ name:'What if (not saved)', value:M(wb[i][1]), color:'var(--nlf-steel)', dash:true }] : []) : [].concat([{ name:'Money left', value:M(bal[i][1]), color:'var(--nl-accent)' }, { name:'Taken out this year', value:M(wd[i][1]), color:'var(--nlf-amber)' }].concat(pen[i][1] > 0 ? [{ name:'From pensions this year', value:M(pen[i][1]), color:'var(--nlf-steel)' }] : []).concat(wb && wb[i] ? [{ name:'What if (not saved)', value:M(wb[i][1]), color:'var(--nlf-steel)' }] : []).concat(sb && sb[i] ? [{ name:'With the suggested pension', value:M(sb[i][1]), color:'var(--nlf-steel)' }] : [])),
         y:i => [{ v:bal[i][1], color:'var(--nl-accent)' }].concat(wb && wb[i] ? [{ v:wb[i][1], color:'var(--nlf-steel)' }] : []) },
       draw:({ sx, sy, line, area }) => {
         const bw = Math.max(2, Math.min(12, (sx(1) - sx(0)) * 0.55));
         let g = band ? `<path d="${line(band.hi)}${band.lo.slice().reverse().map(q => `L${sx(q[0]).toFixed(1)} ${sy(q[1]).toFixed(1)}`).join('')}Z" fill="#CFEAE2" opacity=".85"/>` : `<path d="${area(bal, 0)}" fill="var(--nl-accent)" opacity=".13"/>`;
+        // Bars: on the left scale normally; with the futures band, on their own
+        // right-hand scale in the lower third, stacked (savings, then pensions).
+        const base = sy(0), barTop = twoAx ? sy(tk.max) + (base - sy(tk.max)) * 0.62 : 0;
+        const yb = twoAx ? (v => base - v / tkR.max * (base - barTop)) : sy;
+        if(twoAx){
+          g += `<line x1="${sx(x0 - 0.6).toFixed(1)}" x2="${(w - padR).toFixed(1)}" y1="${barTop.toFixed(1)}" y2="${barTop.toFixed(1)}" stroke="var(--nl-line)" stroke-dasharray="2 4"/>`;
+          g += tkR.ticks.map(t => `<text class="lab" x="${(w - padR + 8).toFixed(1)}" y="${(yb(t[0]) + 4).toFixed(1)}">${H(t[1])}</text>`).join('');
+          g += `<text class="lab" x="${(w - padR + 8).toFixed(1)}" y="${(barTop - 8).toFixed(1)}" style="fill:var(--nlf-amber)">a year</text>`;
+        }
         g += wd.map((q, i) => { const p = pen[i][1], x = sx(q[0]) - bw / 2; let r = '';
-          if(q[1] > 0) r += `<rect x="${x.toFixed(1)}" y="${sy(q[1]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(sy(0) - sy(q[1])).toFixed(1)}" fill="var(--nlf-amber)" opacity=".6"/>`;
-          if(p > 0) r += `<rect x="${x.toFixed(1)}" y="${sy(q[1] + p).toFixed(1)}" width="${bw.toFixed(1)}" height="${(sy(q[1]) - sy(q[1] + p)).toFixed(1)}" fill="var(--nlf-steel)" opacity=".55"/>`;
+          if(q[1] > 0) r += `<rect x="${x.toFixed(1)}" y="${yb(q[1]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - yb(q[1])).toFixed(1)}" fill="var(--nlf-amber)" opacity="${twoAx ? '.85' : '.6'}"/>`;
+          if(p > 0) r += `<rect x="${x.toFixed(1)}" y="${yb(q[1] + p).toFixed(1)}" width="${bw.toFixed(1)}" height="${(yb(q[1]) - yb(q[1] + p)).toFixed(1)}" fill="var(--nlf-steel)" opacity="${twoAx ? '.8' : '.55'}"/>`;
           return r; }).join('');
         if(band){
           g += `<path d="${line(band.mid)}" fill="none" stroke="var(--nl-accent)" stroke-width="2.6"/>`;
@@ -685,7 +700,7 @@
           g += `<text class="lab" x="${sx(lastP[0]).toFixed(1)}" y="${Math.max(28, sy(lastP[1]) - 10).toFixed(1)}" text-anchor="end">${H(MS(lastP[1]))} at ${lastP[0]}, never runs out</text>`;
         }
         const avgW = wd.filter(q => q[1] > 0);
-        if(avgW.length && w > 420){
+        if(avgW.length && w > 420 && !twoAx){
           const top = Math.max(...wd.map((q, i) => q[1] + pen[i][1]));
           const yy = sy(top) - 7;
           if(sy(0) - yy < (sy(0) - sy(tk.max)) * 0.6) g += `<text class="lab" x="${(sx(ages[0]) + 14).toFixed(1)}" y="${yy.toFixed(1)}" style="fill:var(--nlf-amber)">Taken out each year: about ${H(MS(avgW[0][1]))} before tax</text>`;

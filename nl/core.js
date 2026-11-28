@@ -174,7 +174,7 @@
     t.style.transform = `translate(${Math.round(Math.max(8, x))}px, ${Math.round(y)}px)`;
   }
   function hideTip(){ const t = document.getElementById('nl-tip'); if(t) t.classList.remove('on'); document.querySelectorAll('svg.nl-svg .nl-guide').forEach(g => g.remove()); }
-  const tipRows = (title, rows) => `${title ? `<b>${H(title)}</b>` : ''}${(rows || []).map(r => `<span class="r"><i style="background:${r.color || 'transparent'}${r.color ? '' : ';border:1px solid var(--nl-edge)'}"></i>${H(r.name)}<em>${H(r.value)}</em></span>`).join('')}`;
+  const tipRows = (title, rows) => `${title ? `<b>${H(title)}</b>` : ''}${(rows || []).map(r => `<span class="r${r.sum ? ' sum' : ''}">${r.dash ? `<i class="dash" style="border-top-color:${r.color || 'var(--nl-ink)'}"></i>` : `<i style="background:${r.color || 'transparent'}${r.color ? '' : ';border:1px solid var(--nl-edge)'}"></i>`}${H(r.name)}<em>${H(r.value)}</em></span>`).join('')}`;
   function onHover(e){
     if(!NLP.isOn()) return;
     const el = e.target;
@@ -440,6 +440,8 @@ html.nl.nl-resizing, html.nl.nl-resizing * { cursor:col-resize !important; user-
 #nl-tip b { display:block; font-weight:600; margin-bottom:3px; }
 #nl-tip .r { display:flex; align-items:center; gap:7px; white-space:nowrap; }
 #nl-tip .r i { width:9px; height:9px; border-radius:2px; flex-shrink:0; }
+#nl-tip .r i.dash { width:14px; height:0; border-radius:0; border-top:2px dashed var(--nl-ink); background:none; }
+#nl-tip .r.sum { border-top:1px solid var(--nl-line); margin-top:3px; padding-top:3px; }
 #nl-tip .r em { font-style:normal; margin-left:auto; padding-left:12px; font-variant-numeric:tabular-nums; font-weight:500; }
 html.nl svg.nl-svg .nl-hv { cursor:crosshair; }
 html.nl [data-tip] { cursor:default; }
