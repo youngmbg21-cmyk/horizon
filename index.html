@@ -9450,12 +9450,16 @@ function getLifeWallData(gran) {
       // "Saving X%" changed with the month: 27% in Nov, 46% in Jan).
       const monthsIn = y === 0 ? 12 - CM : (y === proj.length - 1 && y > 0) ? CM : 12;
       const fullYearContrib = monthsIn > 0 ? (Number(p.yearlyContrib) || 0) * 12 / monthsIn : 0;
+      // What the Money plan saves, without money paid straight into accounts
+      // (an employer pension such as ITP1 is not taken from your income). The
+      // same measure as Today's "Saving each month: X% of income".
+      const fullYearAppContrib = monthsIn > 0 ? (Number(p.appYearlyContrib) || 0) * 12 / monthsIn : 0;
       const annualIncome   = getEffective(p.year, 0).income   * 12;
       const annualExpenses = getEffective(p.year, 0).expenses * 12;
       yearMap[p.year] = { year: p.year, age: p.age,
         netWorth: p.total, realNetWorth: p.realTotal,
         inRetirement: false, depleted: false, shortfall: 0,
-        actualIncome: annualIncome, annualExpenses, annualContrib: fullYearContrib };
+        actualIncome: annualIncome, annualExpenses, annualContrib: fullYearContrib, annualAppContrib: fullYearAppContrib };
     });
 
     if (sim) {
@@ -9502,7 +9506,8 @@ function getLifeWallData(gran) {
       const avgIncome   = Math.round(slice.reduce((s, y) => s + y.actualIncome,   0) / slice.length);
       const avgExpenses = Math.round(slice.reduce((s, y) => s + y.annualExpenses,  0) / slice.length);
       const avgContrib  = Math.round(avgAnnualContrib);
-      const savingsRate = avgIncome > 0 ? Math.round(avgContrib / avgIncome * 100) : 0;
+      const avgAppContrib = slice.reduce((s, y) => s + (y.annualAppContrib || 0), 0) / slice.length;
+      const savingsRate = avgIncome > 0 ? Math.round(avgAppContrib / avgIncome * 100) : 0;
 
       // Coverage compares AFTER-TAX income with after-tax spending, using
       // the pension actually paid in these years (not the lifetime average).
