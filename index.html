@@ -9432,13 +9432,19 @@ function getLifeWallData(gran) {
     // ── Build unified year list ─────────────────────────────────────────
     const yearMap = {};
 
-    proj.forEach(p => {
+    proj.forEach((p, y) => {
+      // The first and last projection years are part-years. The saving rate
+      // compares a year of income with a year of saving, so a part-year's
+      // contributions are scaled to a full year (before, the current brick's
+      // "Saving X%" changed with the month: 27% in Nov, 46% in Jan).
+      const monthsIn = y === 0 ? 12 - CM : (y === proj.length - 1 && y > 0) ? CM : 12;
+      const fullYearContrib = monthsIn > 0 ? (Number(p.yearlyContrib) || 0) * 12 / monthsIn : 0;
       const annualIncome   = getEffective(p.year, 0).income   * 12;
       const annualExpenses = getEffective(p.year, 0).expenses * 12;
       yearMap[p.year] = { year: p.year, age: p.age,
         netWorth: p.total, realNetWorth: p.realTotal,
         inRetirement: false, depleted: false, shortfall: 0,
-        actualIncome: annualIncome, annualExpenses, annualContrib: p.yearlyContrib };
+        actualIncome: annualIncome, annualExpenses, annualContrib: fullYearContrib };
     });
 
     if (sim) {
@@ -24558,6 +24564,8 @@ if(_origNav){
     if(rest.length){
       const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
       n.proposals[id] = { id, at:Date.now(), ask:p.ask, summary:p.summary, changes:rest, status:'pending' };
+      // The rest get their own card in the conversation, so "See it in the conversation" leads somewhere.
+      n.chat.push({ role:'assistant', content:`${rest.length === 1 ? 'This change is' : 'These changes are'} still waiting for your answer.`, at:Date.now(), proposal:id });
       save(); render();
     }
   };
@@ -24919,8 +24927,13 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
   window.nlOpenAssistant = function(){ nlFlip('chat'); setTimeout(() => $('nl-ask-input')?.focus(), 0); };
   window.nlFace = () => face;
   window.nlClear = function(){
-    const n = NL(); const old = n.chat; n.chat = []; pendingChoices = null; save(); render();
-    toast('Conversation cleared', '', { label:'Undo', fn:() => { NL().chat = old.concat(NL().chat); save(); render(); } });
+    const n = NL(); const old = n.chat; n.chat = []; pendingChoices = null;
+    // Changes still waiting go with the conversation they were prepared in;
+    // otherwise they would wait in the Overview with no card to read.
+    const waiting = Object.values(n.proposals || {}).filter(p => p.status === 'pending');
+    waiting.forEach(p => { p.status = 'dropped'; p.clearedWith = true; });
+    save(); render();
+    toast(waiting.length ? `Conversation cleared, and ${waiting.length === 1 ? 'the change that was waiting' : 'the changes that were waiting'} dropped` : 'Conversation cleared', '', { label:'Undo', fn:() => { NL().chat = old.concat(NL().chat); waiting.forEach(p => { if(p.clearedWith){ p.status = 'pending'; delete p.clearedWith; } }); save(); render(); } });
   };
 
   // ── Sheets: History and How this works ──

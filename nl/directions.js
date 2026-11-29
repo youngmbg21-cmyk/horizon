@@ -29,8 +29,12 @@
     }
     return prev[b.length];
   }
+  // Everyday words that look like other words ("lean"/"loan"/"clean", "back"/"backup",
+  // "lost"/"cost", "clear"/"cleaning"): only an exact match (or a plain plural) counts.
+  const NOFUZZY = new Set(['lean','loan','loans','clean','clear','back','lost','cost','costs','rate','rates','help','last','list','late','lend']);
   function sim(a, b){
     if(a === b) return 1;
+    if(NOFUZZY.has(a) || NOFUZZY.has(b)) return (a + 's' === b || b + 's' === a) ? 0.9 : 0;
     const sh = Math.min(a.length, b.length), lo = Math.max(a.length, b.length);
     if(sh >= 4 && (a.startsWith(b) || b.startsWith(a)) && (sh >= 5 || lo - sh <= 2)) return 0.85;
     const L = Math.min(a.length, b.length);
@@ -96,7 +100,7 @@
     T('review', 'Read the full review', { p:'nl-today', tab:'review' }, ['full review','financial review','analyse my finances','ai financial analysis','health check','review my plan','granska min ekonomi']),
     T('expenses', 'Change a monthly expense', { p:'nl-money', tab:'plan', filt:'expenses' }, ['change an expense','edit expenses','my expenses','costs','spending','bills','budget lines','monthly costs','categories','groceries budget','utgifter','kostnader','andra utgift']),
     T('income', 'Change your income', { p:'nl-money', tab:'plan', filt:'income' }, ['change my income','edit income','salary','pay','wages','earnings','paycheck','inkomst','lon','andra inkomst']),
-    T('savings-target', 'Change how much you save each month', { p:'nl-money', tab:'plan', filt:'savings', row:'sav' }, ['savings target','savings','my savings','monthly savings','save more','save less','how much i save','savings goal','sparmal','spara mer','manadssparande']),
+    T('savings-target', 'Change how much you save each month', { p:'nl-money', tab:'plan', filt:'savings', row:'sav' }, ['savings target','savings','my savings','monthly savings','save more','save less','how much i save','what i save','what we save','savings goal','sparmal','spara mer','manadssparande']),
     T('add-line', 'Add a new expense or income line', { p:'nl-money', tab:'plan' }, ['add an expense','new expense','add a cost','add a bill','add a line','new budget line','add income line','add subscription','lagg till utgift','ny kostnad']),
     T('month', 'Look at or change one month', { p:'nl-money', tab:'plan' }, ['change one month','just one month','this month only','a single month','next month','month by month','en manad','bara en manad']),
     T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['forecast','cash flow','next 12 months','coming months','short months','which months are short','projection by month','prognos','kassaflode']),
@@ -310,6 +314,10 @@
       if(m.length && m[0].s >= 0.62 && (!m[1] || m[0].s - m[1].s >= 0.06)) return { kind:'guide', task:m[0].t.id };
       return null;
     }
+    // "plan" / "my plan" (one plan, not "plans") is the Money plan.
+    if(/^((open|show( me)?|go to|take me to) )?((my|our|the) )?plan$|^(min|var) plan$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'plan' } };
+    // "I need help with my budget": asking for advice, not for the help sheet.
+    if(!hasNav && /\b(help (me )?with|need help|hjalp (mig )?med)\b/.test(s) && !/\b(assistant|horizon|app)\b/.test(s)) return null;
     // A worry or a remark about money is something to talk about, not a place to go.
     if(!hasNav && /\b(too (low|high|much|little|small|big)|went (up|down)|scary|worried|worrying|afraid|killing|lost my|for (lag|hog|lite|mycket)|orolig|radd)\b/.test(s)) return null;
     if(!hasNav && /^(when can|can (i|we) (retire|afford))\b/.test(s)) return null;
