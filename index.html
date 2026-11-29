@@ -7073,8 +7073,21 @@ let CM = CURRENT_DATE.getMonth();
 // (state.birthYear = this year − age), and every time Horizon opens, or a new
 // year starts while it is open, the age is worked out again from it. Before
 // this, "44" stayed 44 for ever and retirement slid a year later each year.
+// Age on a date of birth ('YYYY-MM-DD'), counting whether the birthday has come yet this year.
+function hzAgeFromDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); if (!m) return null;
+  const now = new Date(), y = +m[1], mo = +m[2], d = +m[3];
+  if (y < 1900 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  let a = now.getFullYear() - y;
+  if (now.getMonth() + 1 < mo || (now.getMonth() + 1 === mo && now.getDate() < d)) a--;
+  return a >= 0 && a < 130 ? a : null;
+}
+window.hzAgeFromDate = hzAgeFromDate;
 function syncAgeFromBirthYear() {
   let st; try { st = state; } catch(_) { return; } if (!st) return;
+  // A full date of birth gives the exact age; it wins over the birth year.
+  const exact = hzAgeFromDate(state.birthDate);
+  if (exact != null) { state.currentAge = Math.max(18, Math.min(99, exact)); state.birthYear = +String(state.birthDate).slice(0, 4); return; }
   const by = Number(state.birthYear), age = Number(state.currentAge);
   if (by >= 1900 && by <= CY) state.currentAge = Math.max(18, Math.min(99, CY - by));
   else if (age > 0) { state.birthYear = CY - Math.round(age); try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.assign(JSON.parse(raw), { birthYear:state.birthYear }))); } catch(_){} }
@@ -7082,10 +7095,17 @@ function syncAgeFromBirthYear() {
 // When the age is typed or changed anywhere, remember the birth year it means.
 function _rememberBirthYear() {
   const age = Number(state.currentAge);
+  const exact = hzAgeFromDate(state.birthDate);
+  if (exact != null) {
+    if (Math.max(18, Math.min(99, exact)) === Math.round(age)) return;   // agrees with the date of birth
+    delete state.birthDate;   // the age was changed somewhere else (e.g. the old look): that change wins
+  }
   if (age > 0 && Number(state.birthYear) !== CY - Math.round(age)) state.birthYear = CY - Math.round(age);
 }
 function refreshNow() {
   CURRENT_DATE = new Date();
+  // A birthday today: the age moves on without waiting for the next month.
+  try { const ex = hzAgeFromDate(state.birthDate); if (ex != null && Math.max(18, Math.min(99, ex)) !== state.currentAge) { syncAgeFromBirthYear(); if (typeof invalidateSelectors === 'function') invalidateSelectors(); } } catch(_) {}
   const ny = CURRENT_DATE.getFullYear();
   const nm = CURRENT_DATE.getMonth();
   if (ny !== CY || nm !== CM) {
@@ -9435,6 +9455,13 @@ function getLifeWallData(gran) {
       const yr   = CY + (pAge - state.currentAge);
       addEvt(yr, { type:'pension', icon:'🏛', title:t('lw.evt.pensionBegins', { name: p.name }), name: p.name,
         sub:t('lw.so.perMo', { amt: fmt(p.monthlyPayout || 0) }), when:t('dash.axis.age', { n: pAge }), year: yr, amount: 0 });
+    });
+
+    // Children: the year each one turns 18 (child costs usually start to change).
+    (Array.isArray(state.children) ? state.children : []).forEach(c => {
+      const by = Number(c && c.birthYear); if (!(by >= 1900)) return;
+      const nm = String(c.name || '').trim() || 'Your child';
+      addEvt(by + 18, { type:'child', icon:'🎓', title:`${nm} turns 18`, name:nm, sub:`Born ${by}`, when:String(by + 18), year:by + 18, amount:0 });
     });
 
     addEvt(retYear, { type:'retirement', icon:'🌅', title:t('lw.evt.retirement'),
@@ -20659,6 +20686,7 @@ ${scenLine('comfortable')}
 ${retExpItems ? `  Line items (amounts are per active scenario multiplier — Lean/Baseline/Comfortable scale them proportionally; [fixed] items are committed costs unlikely to be cut, [variable] items are discretionary):\n` + retExpItems : ''}
 
 Retirement plan figures — computed under the ACTIVE ${scenLabelMap[activeScen]} scenario (today's money):
+- Household: ${(() => { const P = state.partner || {}, pa = hzAgeFromDate(P.birthDate), kids = (Array.isArray(state.children) ? state.children : []).filter(c => c && (c.name || c.birthYear)); return [state.birthDate ? 'born ' + state.birthDate : '', P.name || pa != null ? 'partner ' + (P.name || '(name not given)') + (pa != null ? ', ' + pa + ' years old (born ' + P.birthDate + ')' : '') : '', state.hasChildren === false ? 'no children' : kids.length ? 'children: ' + kids.map(c => (c.name || 'a child') + (c.birthYear ? ' (born ' + c.birthYear + ', about ' + (CY - c.birthYear) + ')' : '')).join(', ') : 'children: not said'].filter(Boolean).join(' | '); })()}
 - Age: ${state.currentAge} | Retiring at: ${state.retirementAge} (${Math.max(0,state.retirementAge-state.currentAge)} years away) | Life expectancy: ${state.lifeExp || 90}
 - Active retirement expenses (after-tax, ${scenLabelMap[activeScen]}): ${Math.round(nums.totalExp).toLocaleString()} kr/mo  ← this is figure (B), NOT figure (A)
 - Nest egg at retirement: ${Math.round(realNestEgg).toLocaleString()} kr (today's money) — equivalent to ${Math.round(nominalNestEgg).toLocaleString()} kr nominal/future kr at retirement

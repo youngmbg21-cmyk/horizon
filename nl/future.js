@@ -329,7 +329,10 @@
       const ownerUnset = (state.externalAssets || []).filter(a => !['me','spouse','joint'].includes(a.owner)).map(a => a.name);
       const before = getRetirementNumbers();
       // Money taken from savings to fill the monthly gap before the survivor retires.
-      const survAge = Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? Math.round(+input.survivor_age) : (Number(state.currentAge) || 0);
+      // The survivor's age: what the assistant passed, else the partner's date of birth (when you die) or your own age (when your partner dies).
+      const partnerAge = typeof hzAgeFromDate === 'function' && state.partner ? hzAgeFromDate(state.partner.birthDate) : null;
+      const knownSurvAge = own === 'me' ? partnerAge : (Number(state.currentAge) || null);
+      const survAge = Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? Math.round(+input.survivor_age) : (knownSurvAge || Number(state.currentAge) || 0);
       const monthsToRet = Math.max(0, Math.round(((Number(state.retirementAge) || 65) - survAge) * 12));
       let drawn = 0; for(let m = 0; m < monthsToRet; m++){ const v = yearLeft(Math.floor(m / 12) + 1); if(v < 0) drawn -= v; }
       const after = NLP.whatIf(st => {
@@ -344,7 +347,7 @@
         st.baseExpenses = (st.baseExpenses || []).filter(x => !ends.some(e => e.name === x.name));
         if(pause){ st.baseSavings = 0; Object.values(st.yearlyBases || {}).forEach(b => { if(b && b.savings != null) b.savings = 0; }); Object.values(st.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = 0; }); }
         st.retirementExpenses = (st.retirementExpenses || []).map(x => Object.assign({}, x, { amount:(Number(x.amount) || 0) * share }));
-        if(Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 && +input.survivor_age < (st.retirementAge || 65)) st.currentAge = Math.round(+input.survivor_age);
+        if(survAge >= 18 && survAge < (st.retirementAge || 65)) st.currentAge = survAge;
       }, () => { const n = getRetirementNumbers(); return { runout:n.runoutAge || null, verdict:n.verdict }; });
       // What must be asked before the answer (unless already answered).
       const sv = SV(), must = [];
@@ -366,6 +369,8 @@
         currency_note:'All amounts SEK; convert to the display currency before quoting.',
         plan_basis:'12-month averages of the plan, not only this month',
         income_stops:incStops.map(i => ({ line:i.name, monthly:r0(i.amount) })),
+        survivor_age_used:survAge || null, survivor_age_source:Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? 'your answer' : knownSurvAge ? (own === 'me' ? 'partner date of birth in Setup' : 'age in Setup') : 'not known: ask',
+        children:state.hasChildren === false ? 'none' : (Array.isArray(state.children) && state.children.length ? state.children.map(c => ({ name:c.name || 'a child', age:c.birthYear ? new Date().getFullYear() - c.birthYear : null })) : 'not said in Setup: ask'),
         owners_not_set:ownerUnset.length ? `Nobody has said whose these are, so they are counted as the first person's: ${ownerUnset.join(', ')}. Ask the person whose each one is (they can also choose it on Future › Accounts, under Whose) before you rely on what stops.` : undefined,
         income_note:incUnclear ? `No income line is named "${who}". The unnamed income lines are treated as stopping, so only ${surv}'s own income (your answer) is counted. Ask the person whose income each line is if that is wrong.` : undefined,
         survivor_income:{ used:r0(survIncome), plan_average:r0(survPlan), this_month:r0(survNow), source:lastSurv.survSource },
@@ -1176,6 +1181,8 @@
     const rows = [];
     if(w.key === 'spend' || w.trips.length) rows.push({ text:`Trips: ${H(ellip(w.trips.map(t => t.title).join(', '), 80))}`, badge:{ text:w.key === 'spend' ? 'Wobble' : 'Planned', kind:w.key === 'spend' ? 'amber' : 'grey' }, link:{ label:'Open Plans', onclick:"NLP.go('nl-plans')" } });
     if(w.isRet) rows.push({ text:'The years you stop working and start taking from savings', badge:{ text:'Change-over', kind:'amber' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });
+    const kidEv = b.events.filter(e => e.type === 'child');
+    if(kidEv.length) rows.push({ text:H(kidEv.map(e => e.title).join(', ')), badge:{ text:'Family', kind:'steel' }, link:{ label:'Open Setup', onclick:"NLP.go('nl-setup')" } });
     if(w.pens.length) rows.push({ text:`Pension starts: ${H(w.pens.map(p => p.name).join(', '))}`, badge:{ text:'Info', kind:'steel' }, link:{ label:'Open Accounts', onclick:"NLP.tab('nl-future','accounts')" } });
     if(w.key === 'depleted' || w.key === 'short') rows.push({ text:'Your savings can’t cover your spending here', badge:{ text:'Shortfall', kind:'ruby' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });
     if(w.key === 'penfund') rows.push({ text:'Savings run out, pensions cover the spending', badge:{ text:'Pension-funded', kind:'amber' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });

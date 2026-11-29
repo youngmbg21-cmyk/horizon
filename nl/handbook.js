@@ -135,7 +135,7 @@ window.NL_HANDBOOK = [
     'Saved reviews and studies are listed here. Press one twice to open it.'] },
   // ── Setup and Settings ──
   { id:'profile', title:'Change your details', steps:['@go',
-    'Change your name, citizenship, home base, household, age or income.',
+    'Change your name, citizenship, home base, household, date of birth, partner, children or income.',
     'Press **Save changes** in the side panel.'] },
   { id:'retire-age', title:'Change your retirement age', steps:['@go',
     ['Type your age in the **Retire at** box.', '#nls-row-retire'],
