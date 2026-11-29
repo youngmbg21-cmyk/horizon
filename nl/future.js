@@ -24,7 +24,7 @@
   const investments = () => (state.externalAssets || []).filter(a => (a.assetType || 'investment') === 'investment');
   const pensions = () => (state.externalAssets || []).filter(a => a.assetType === 'pension');
   const toDisp = v => Math.round((Number(v) || 0) * rate());
-  const fromDisp = v => parseNum(v) / (rate() || 1);
+  const fromDisp = v => parseMoney(v) / (rate() || 1);
   const ellip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
   // ── "Your plan": the saved settings what-ifs and scenario presses move away from ──
@@ -667,7 +667,7 @@
     if(f === 'name'){ const nv = String(v || '').trim(); if(!nv || nv === e.name) return; const old = e.name; change(`${old} renamed to ${nv}`, ['retirementExpenses'], s => { s.retirementExpenses[i].name = nv; }); return; }
     if(noNum(v)) return;
     const amt = Math.max(0, Math.round(fromDisp(v)));
-    if(amt === Math.round(e.amount) || parseNum(v) === toDisp(e.amount)) return;
+    if(amt === Math.round(e.amount) || parseMoney(v) === toDisp(e.amount)) return;
     change(`${e.name}: ${M(e.amount)} → ${M(amt)} a month`, ['retirementExpenses'], s => { s.retirementExpenses[i].amount = amt; });
   };
   NLF.rxDel = i => { const e = (state.retirementExpenses || [])[i]; if(!e) return; document.querySelectorAll('#panel-' + P + ' .nlf-rx input[id]').forEach(x => x.removeAttribute('id')); change(`${e.name} removed`, ['retirementExpenses'], s => { s.retirementExpenses.splice(i, 1); }); };
@@ -972,7 +972,7 @@
     if(f === 'name'){ nv = String(v || '').trim(); if(!nv || nv === a.name) return; label = `${a.name} renamed to ${nv}`; }
     else if(f === 'growthRate'){ nv = Math.round(parseNum(v) * 10) / 10; if(!(nv >= -10 && nv <= 30)){ NLP.toast('Growth must be between −10% and 30% a year.', 'warn'); return; } if(nv === (a.growthRate ?? state.growthRate)) return; label = `${a.name}: growth ${pct(a.growthRate ?? state.growthRate)} → ${pct(nv)}`; }
     else if(f === 'startAge'){ nv = Math.round(parseNum(v)); if(!(nv >= 40 && nv <= 100)){ NLP.toast('The start age must be between 40 and 100.', 'warn'); return; } if(nv === a.startAge) return; label = `${a.name}: pays from age ${nv}`; }
-    else { nv = Math.max(0, Math.round(fromDisp(v))); if(nv === Math.round(a[f] || 0) || parseNum(v) === toDisp(a[f] || 0)) return;
+    else { nv = Math.max(0, Math.round(fromDisp(v))); if(nv === Math.round(a[f] || 0) || parseMoney(v) === toDisp(a[f] || 0)) return;
       const what = { balance:'balance', monthlyContribution:'added a month', monthlyPayout:'pays a month' }[f] || f;
       label = `${a.name}: ${what} ${M(a[f] || 0)} → ${M(nv)}`; }
     change(label, ['externalAssets'], s => { s.externalAssets[idx][f] = nv; });

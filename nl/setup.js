@@ -366,7 +366,7 @@
         field = f === 'age' ? 'age' : 'retire'; v = n; shown = n;
       }
       else if(f === 'income'){
-        const n = /\d/.test(String(raw)) ? parseNum(raw) : NaN; if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
+        const n = /\d/.test(String(raw)) ? parseMoney(raw) : NaN; if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
         field = 'income'; v = n / curRate(); shown = NLP.money(v) + ' a month';
       }
       else if(f === 'goals'){ field = 'goals'; v = raw.slice(0, 600); shown = v; }

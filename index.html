@@ -7016,6 +7016,17 @@ function parseNum(v){
   return isFinite(n) ? (neg ? -n : n) * mult : 0;
 }
 window.parseNum = parseNum;
+// Money boxes only: money never has three decimals, so "27.500" (one dot and
+// exactly three digits after it) is 27 500 written the Swedish/European way,
+// not 27.5. Rate and percent boxes keep using parseNum, where 14.270 is a decimal.
+function parseMoney(v){
+  if(typeof v === 'number') return isFinite(v) ? v : 0;
+  const s = String(v == null ? '' : v).trim();
+  const m = /^([^\d]*?)(\d{1,3})\.(\d{3})(?!\d)(.*)$/.exec(s);
+  if(m && !/[.,]\d/.test(m[4])) return parseNum(m[1] + m[2] + m[3] + m[4]);
+  return parseNum(s);
+}
+window.parseMoney = parseMoney;
 // True when an input's text holds a number. Inline oninput handlers use it
 // to skip writes while a box is empty / mid-edit, so clearing a field to
 // retype never persists parseNum('') = 0; the onchange re-render then

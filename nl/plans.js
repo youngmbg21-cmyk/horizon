@@ -244,7 +244,7 @@
       <input type="month" id="nlp-dcm-${i}" data-act="d-cost" data-i="${i}" data-f="month" value="${H(c.month)}" aria-label="Month">
       <span class="nlp-amt"><input type="number" inputmode="decimal" min="0" step="100" id="nlp-dca-${i}" data-act="d-cost" data-i="${i}" data-f="amount" class="nl-num-in" value="${H(c.amount)}" aria-label="Amount in ${H(symNow())}" placeholder="0"><i>${H(symNow())}</i></span>
       ${d.costs.length > 1 ? `<button type="button" class="nl-link" data-act="d-cost-del" data-i="${i}">Remove</button>` : '<span></span>'}</div>`).join('');
-    const hasCost = d.costs.some(c => Number(c.amount) > 0 && c.month);
+    const hasCost = d.costs.some(c => parseMoney(c.amount) > 0 && c.month);
     return `<tr class="nlp-openrow nlp-new"><td class="mk">+</td><td colspan="4"><div class="nlp-editor">
       <div class="nlp-erow${tried && !d.name.trim() ? ' need' : ''}"><span class="lb">Trip</span><input type="text" id="nlp-dname" data-act="d" data-f="name" value="${H(d.name)}" placeholder="Where to, e.g. Rome" aria-label="Trip name"></div>
       <div class="nlp-erow"><span class="lb">Country</span><input type="text" id="nlp-dcountry" data-act="d" data-f="country" value="${H(d.country)}" placeholder="Optional" aria-label="Country"></div>
@@ -386,7 +386,7 @@
           const shownWas = Math.round((Number(ex.amount) || 0) * rateNow());
           if(String(v).trim() === '' || !isFinite(Number(v))){ el.value = shownWas; return; }
           if(Number(v) === shownWas) return;
-          v = Math.max(0, Math.round((Number(v) || 0) / rateNow()));
+          v = Math.max(0, Math.round(parseMoney(v) / rateNow()));
         }
         if(f === 'date' && !/^\d{4}-\d{2}$/.test(v)){ el.value = keyOf(ex); return; }
         if(f === 'name') v = String(v).trim() || ex.name;
@@ -416,11 +416,11 @@
 
   function saveDraftTrip(){
     const st = S(), d = st.draft, r = rateNow();
-    const costs = d.costs.filter(c => Number(c.amount) > 0 && /^\d{4}-\d{2}$/.test(c.month));
+    const costs = d.costs.filter(c => parseMoney(c.amount) > 0 && /^\d{4}-\d{2}$/.test(c.month));
     if(!d.name.trim() || !costs.length){ st.draftTried = true; NLP.rerender(); return; }
     const id = genId();
     const trip = { id, name:d.name.trim(), country:d.country.trim(), spent:0, status:'planning', icon:'✈️',
-      expenses:costs.map(c => ({ id:genId(), name:String(c.name || '').trim() || 'Cost', date:c.month, amount:Math.round(Number(c.amount) / r) })) };
+      expenses:costs.map(c => ({ id:genId(), name:String(c.name || '').trim() || 'Cost', date:c.month, amount:Math.round(parseMoney(c.amount) / r) })) };
     st.adding = null; st.draft = null; st.chosen = id; st.open = null;
     NLP.record(`New trip: ${trip.name}`, s => { if(!Array.isArray(s.trips)) s.trips = []; s.trips.push(trip); });
   }
@@ -446,7 +446,7 @@
     if(f === 'costOfLiving'){
       const shownWas = Math.round((Number(p.costOfLiving) || 0) * rateNow());
       if(String(val).trim() === '' || !isFinite(Number(val)) || Number(val) === shownWas){ NLP.rerender(); return; }
-      v = Math.max(0, Math.round((Number(val) || 0) / rateNow()));
+      v = Math.max(0, Math.round(parseMoney(val) / rateNow()));
     }
     if(f === 'taxRate' && String(val).trim() === ''){ NLP.rerender(); return; }
     if(f === 'taxRate') v = Math.max(0, Math.min(80, Number(val) || 0));

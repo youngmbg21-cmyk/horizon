@@ -23,7 +23,7 @@
   const rateNow = () => (typeof rate === 'function' ? rate() : 1) || 1;
   const curSym = () => (typeof CURRENCY_SYMBOLS !== 'undefined' && CURRENCY_SYMBOLS[state.currency]) || state.currency || 'kr';
   const toShown = v => Math.round((Number(v) || 0) * rateNow());
-  const fromShown = v => Math.round(parseNum(v) / rateNow());
+  const fromShown = v => Math.round(parseMoney(v) / rateNow());
   const nlHistory = () => (state.nl && Array.isArray(state.nl.history)) ? state.nl.history : [];
   const txs = () => Array.isArray(state.transactions) ? state.transactions : [];
   const LISTF = { expenses:{ base:'baseExpenses', eff:'expenseItems' }, income:{ base:'baseIncome', eff:'incomeItems' } };
@@ -323,7 +323,7 @@
     const r0 = (NLM._rows || {})[st.open]; if(!r0) return;
     // The box shows a rounded amount in the chosen currency. Left untouched, the
     // stored amount must stay exactly as it was (4 415 kr must not become 4 418).
-    const amountKept = parseNum(raw) === toShown(r0.amount) ? (Number(r0.amount) || 0) : amount;
+    const amountKept = parseMoney(raw) === toShown(r0.amount) ? (Number(r0.amount) || 0) : amount;
     return saveLineAs(st, v, ed, r0, amountKept);
   };
   function saveLineAs(st, v, ed, r, amount){
