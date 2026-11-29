@@ -82,7 +82,11 @@
       } else baseRender.call(spec, el);
       dress(spec.panel, el);
     };
-    spec.overview = function(){ const e = NLP.extOf(spec.panel); if(e) return e.overview ? e.overview() : null; return baseOver ? baseOver.call(spec) : null; };
+    spec.overview = function(){
+      // Right after a saved change: what it means (nl/x-explain.js), until the person moves on.
+      if(window.NLXE && NLXE.active()){ const o = NLXE.overview(); if(o) return o; }
+      const e = NLP.extOf(spec.panel); if(e) return e.overview ? e.overview() : null; return baseOver ? baseOver.call(spec) : null;
+    };
     pages[spec.panel] = spec;
     if(typeof VALID_PANELS !== 'undefined' && !VALID_PANELS.includes(spec.panel)) VALID_PANELS.push(spec.panel);
     host(spec.panel);
@@ -187,7 +191,7 @@
   NLP.link = (label, onclick) => `<button type="button" class="nl-link" onclick="${H(onclick)}">${H(label)}</button>`;
   NLP.quote = text => `<span class="nl-q">“${H(text)}”</span>`;
   NLP.card = (title, sub, body) => `<section class="nl-cc">${title ? `<h2 class="nl-ct">${H(title)}</h2>` : ''}${sub ? `<p class="nl-cs">${H(sub)}</p>` : ''}${body}</section>`;
-  NLP.legend = items => `<div class="nl-legend">${items.map(i => `<span><i class="${i.dash ? 'dash' : ''}" style="${i.dash ? '' : 'background:' + i.color}"></i>${H(i.label)}</span>`).join('')}</div>`;
+  NLP.legend = items => `<div class="nl-legend">${items.map(i => `<span><i class="${i.dash ? 'dash' : i.dot ? 'dots' : ''}" style="${i.dash || i.dot ? (i.color ? 'border-color:' + i.color : '') : 'background:' + i.color}"></i>${H(i.label)}</span>`).join('')}</div>`;
   NLP.empty = (text, actionHtml) => `<div class="nl-empty"><p>${H(text)}</p>${actionHtml || ''}</div>`;
   NLP.counts = items => `<div class="nl-counts">${items.map(i => `<div class="${i.kind || ''}"><b>${H(i.value)}</b>${H(i.label)}</div>`).join('')}</div>`;
   NLP.minibars = (values, labels) => { const mx = Math.max(1, ...values.map(v => Math.abs(v))); return `<div class="nl-minibars">${values.map(v => v < 0 ? '<i class="neg" title="below zero"></i>' : `<i style="height:${Math.max(3, Math.round(v / mx * 100))}%"></i>`).join('')}</div>${labels ? `<div class="nl-mbl"><span>${H(labels[0])}</span><span>${H(labels[1])}</span></div>` : ''}`; };
@@ -258,7 +262,15 @@
   document.addEventListener('pointerleave', hideTip);
 
   // Round tick values for an axis 0…max (or min…max).
-  NLP.ticks = function(min, max, count, fmtFn){
+  NLP.ticks = function(min0, max0, count, fmtFn){
+    // The steps are chosen in the currency on screen (kronor, dollars…), so a
+    // dollar chart reads $500K, $1.0M, not $518K. The tick values handed back
+    // are in the plan's own currency, like everything the charts draw.
+    const k = (typeof rate === 'function' ? Number(rate()) : 1) || 1;
+    const back = t => { t.min /= k; t.max /= k; t.ticks.forEach(x => { x[0] /= k; }); return t; };
+    return back(ticksIn(min0 * k, max0 * k, count, v => fmtFn ? fmtFn(v / k) : String(Math.round(v / k))));
+  };
+  function ticksIn(min, max, count, fmtFn){
     const span = Math.max(1, max - min), raw = span / Math.max(1, count || 4);
     // All these charts show money: one with nothing in it (under 10 either way)
     // gets a single 0 line, not "2, 1, 1, 0". Steps are whole amounts.
@@ -267,7 +279,7 @@
     const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, out = [];
     for(let v = lo; v <= hi + step / 2; v += step) out.push([v, fmtFn ? fmtFn(v) : String(v)]);
     return { min:lo, max:hi, ticks:out };
-  };
+  }
   // Mount a chart box: draw(w,h) → svg string. Redraws on resize.
   const observers = new WeakMap();
   NLP.mountCharts = function(root){
@@ -577,6 +589,7 @@ svg.nl-svg .gl { stroke:#EDEDF1; stroke-width:1; }
 .nl-legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; color:var(--nl-detail); margin-top:4px; }
 .nl-legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
 .nl-legend i.dash { height:0; width:14px; border-top:2px dashed #48639A; border-radius:0; vertical-align:3px; }
+.nl-legend i.dots { height:12px; width:0; border-left:2px dotted #48639A; border-radius:0; vertical-align:-1px; margin:0 8px 0 4px; background:none; }
 .nl-fcards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:0 0 12px; }
 .nl-fcards > div { border:1px solid var(--nl-line); border-radius:12px; padding:14px 16px; min-width:0; box-shadow:0 1px 2px rgba(17,17,19,.04); background:var(--nl-surface); }
 .nl-fcards span { display:block; font-size:12.5px; color:var(--nl-detail); }

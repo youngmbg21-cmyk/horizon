@@ -31,6 +31,7 @@ module.exports = [
   ['decisions', 'nl-notebook/decisions'], ['mina beslut', 'nl-notebook/decisions'], ['write down a decision', 'nl-notebook/decisions'],
   ['waiting', 'nl-money/waiting'], ['propose a change', 'nl-money/waiting'], ['plan together', 'nl-money/waiting'],
   ['how do i set a goal', 'chapter:goal'],
+  ['explain my changes', 'nl-settings/general'], ['what does my change mean', 'nl-settings/general'],
   // b) things inside pages
   ['December', 'nl-money/plan@2026-12'], ['show me December', 'nl-money/plan@2026-12'], ['january', 'nl-money/plan@2027-01'], ['march 2027', 'nl-money/plan@2027-03'],
   ['december forecast', 'nl-money/forecast#2026-12'], ['februari', 'nl-money/plan@2027-02'], ['maj', 'nl-money/plan@2027-05'],

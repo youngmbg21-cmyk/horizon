@@ -599,6 +599,8 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       const RN = (NLP.today && NLP.today.remNames) || {};
       body += row('reminders', 'Reminders', `<div class="nls-val">${offR.length ? `${7 - offR.length} of 7 on` : 'All 7 on'}</div>` + det(offR.length ? 'Off: ' + offR.map(k => H(RN[k] || k)).join(', ') : 'Shown on Today › Needs you only when something is due.'),
         offR.map(k => NLP.link('Turn on ' + (RN[k] || k).toLowerCase(), `NLP.today.remOn('${k}')`)).join(' '));
+      if(window.NLXE){ const on = NLXE.on();
+        body += row('explain', 'Explain my changes', `<span class="nl-seg" role="group" aria-label="Explain my changes"><button type="button" aria-pressed="${on}" onclick="NLXE.set(true)">On</button><button type="button" aria-pressed="${!on}" onclick="NLXE.set(false)">Off</button></span>` + det('After you save a change, the side panel says what it means for the next 12 months, your savings, your pension and your retirement spending.')); }
       const ab = aboutSummary();
       body += row('about', 'About you', `<div class="nls-val">${ab || '<span class="nls-hint">Not set up yet</span>'}</div>` + det(Object.keys(words()).length ? 'From your setup chat' : 'From your setup'), `${!onboardOK() ? NLP.badge('Needed', 'amber') + ' ' : ''}${NLP.link(onboardOK() ? 'Change in Setup' : 'Finish setup', "NLP.go('nl-setup')")}`);
       // Savings growth lives on Future → Accounts (the Savings row).
