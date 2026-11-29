@@ -426,6 +426,21 @@
     const b = await blobOf(id); if(!b){ NLP.toast('The file isn’t on this device.', 'warn'); return; }
     saveBlob(b, m.name);
   };
+  // Every file kept on this device, one download each. The daily backup holds
+  // the plan and notes but not these files, so this is how to keep them safe.
+  NBK.downloadAll = async function(){
+    const list = (Array.isArray(state.nlFiles) ? state.nlFiles : []).filter(m => m && m.id);
+    if(!list.length){ NLP.toast('There are no files in Notebook yet.'); return; }
+    let got = 0, missing = 0;
+    NLP.toast(`Downloading ${plural(list.length, 'file')}… your browser may ask to allow several downloads.`);
+    for(const m of list){
+      const b = await blobOf(m.id).catch(() => null);
+      if(!b){ missing++; continue; }
+      saveBlob(b, m.name); got++;
+      await new Promise(r => setTimeout(r, 450));
+    }
+    NLP.toast(missing ? `${plural(got, 'file')} downloaded. ${plural(missing, 'file')} ${missing === 1 ? 'is' : 'are'} not on this device.` : `All ${plural(got, 'file')} downloaded. Keep them somewhere safe.`, missing ? 'warn' : '');
+  };
   function saveBlob(b, name){
     const url = URL.createObjectURL(b), a = document.createElement('a');
     a.href = url; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
@@ -736,7 +751,7 @@
         { title:'Sync', rows:sr ? [sr] : [] },
       ],
       button:tpl ? { label:'Fill ' + short(tpl.name, 22) + ' from my plan', onclick:`NBK.fill('${tpl.id}')` } : { label:'Choose files to add', onclick:'NBK.pick()' },
-      links:[{ label:'Choose files', short:'Add', onclick:'NBK.pick()' }].concat(all.some(f => f.kind === 'sheet' || f.kind === 'csv') ? [{ label:'Fill a template', short:'Fill', onclick:'NBK.fillAny()' }] : []),
+      links:[{ label:'Choose files', short:'Add', onclick:'NBK.pick()' }].concat(all.some(f => f.kind === 'sheet' || f.kind === 'csv') ? [{ label:'Fill a template', short:'Fill', onclick:'NBK.fillAny()' }] : []).concat(all.length ? [{ label:'Download all files', short:'Download all', onclick:'NBK.downloadAll()' }] : []),
     };
   }
   function fileOverview(m){

@@ -123,7 +123,7 @@
     T('growth', 'Change how fast your savings grow', { p:'nl-future', tab:'accounts', row:'sav' }, ['savings growth','growth rate','return rate','expected return','interest rate on savings','change growth','avkastning','tillvaxt']),
     T('edit-account', 'Change an account', { p:'nl-future', tab:'accounts' }, ['change an account','edit account','account balance','monthly contribution','contribution','andra konto','insattning']),
     T('wall', 'Read your life wall', { p:'nl-future', tab:'wall' }, ['life wall','bricks','my whole life','year by year life','livsvagg']),
-    T('files', 'Add a document', { p:'nl-notebook', tab:'files' }, ['upload a file','add a document','upload document','my documents','pdf','attach','ladda upp fil','dokument']),
+    T('files', 'Add a document', { p:'nl-notebook', tab:'files' }, ['upload a file','add a document','download my files','save my files','download all files','upload document','my documents','pdf','attach','ladda upp fil','dokument']),
     T('template', 'Fill a template with your plan', { p:'nl-notebook', tab:'files' }, ['fill a template','template','fill in a form','fill excel','mall','fyll i mall']),
     T('notes', 'Write a note', { p:'nl-notebook', tab:'notes' }, ['write a note','new note','journal entry','diary','notes','skriv anteckning','dagbok']),
     T('reports', 'Find a saved report', { p:'nl-notebook', tab:'reports' }, ['saved reports','my reports','saved analysis','old reviews','rapporter']),
