@@ -37,9 +37,22 @@
       growthRate:state.growthRate ?? null, retirementPostGrowth:state.retirementPostGrowth ?? null, assetGrowth:g };
   }
   function ensurePlan(){ if(!state.nlPlan || typeof state.nlPlan !== 'object'){ state.nlPlan = planSnap(); save(); } return state.nlPlan; }
+  // Only what is tried here on Runway (a lifestyle press, or "Use this" on a
+  // what-if) moves away from the plan. A change saved on purpose anywhere else
+  // (Setup, Settings, Accounts, the assistant) simply becomes the plan, so
+  // "Back to my plan" can never undo it.
+  const TRY_KEYS = { retirementAge:'retirementAge', retirementScenario:'retirementScenario', lifeExp:'lifeExp', growthRate:'growth', retirementPostGrowth:'growth', externalAssets:'growth' };
+  function markTried(fields){ const p = ensurePlan(); const t = new Set(p.tried || []); fields.forEach(f => { if(TRY_KEYS[f]) t.add(TRY_KEYS[f]); }); p.tried = [...t]; }
+  function followPlan(){
+    const p = state.nlPlan; if(!p) return;
+    const c = planSnap(), t = new Set(p.tried || []);
+    ['retirementAge','retirementScenario','lifeExp'].forEach(k => { if(!t.has(k)) p[k] = c[k]; });
+    if(!t.has('growth')){ p.growthRate = c.growthRate; p.retirementPostGrowth = c.retirementPostGrowth; p.assetGrowth = c.assetGrowth; }
+  }
   // What differs from the plan, in words.
   function planDiffs(){
     const p = state.nlPlan; if(!p) return [];
+    followPlan();
     const c = planSnap(), out = [];
     if(c.retirementScenario !== p.retirementScenario) out.push(`${SC[c.retirementScenario] || c.retirementScenario} (your plan: ${SC[p.retirementScenario] || p.retirementScenario})`);
     if(c.retirementAge !== p.retirementAge) out.push(`retire at ${c.retirementAge} (your plan: ${p.retirementAge})`);
@@ -59,10 +72,11 @@
       if(p.retirementPostGrowth == null) delete s.retirementPostGrowth; else s.retirementPostGrowth = p.retirementPostGrowth;
       (s.externalAssets || []).forEach(a => { if(a.id in (p.assetGrowth || {})){ if(p.assetGrowth[a.id] == null) delete a.growthRate; else a.growthRate = p.assetGrowth[a.id]; } });
     }, true);
+    state.nlPlan.tried = []; save();
   };
   NLF.planKeep = () => {
     const before = state.nlPlan;
-    state.nlPlan = planSnap(); save();
+    state.nlPlan = Object.assign(planSnap(), { tried:[] }); save();
     NLP.toast('This is now your plan · saved', '', { label:'Undo', fn:() => { state.nlPlan = before; save(); NLP.toast('Change undone'); } });
   };
 
@@ -149,11 +163,12 @@
   NLF.wifKeep = () => {
     const defs = activeWifs(); if(!defs.length) return;
     const fields = [...new Set(defs.flatMap(d => d.fields))];
+    markTried(fields);
     if(change('Now using: ' + defs.map(d => d.label).join(' + '), fields, s => defs.forEach(d => d.mut(s)))) U().wif = [];
   };
   NLF.scen = sc => {
     if(!SC[sc] || (state.retirementScenario || 'baseline') === sc) return;
-    ensurePlan();
+    markTried(['retirementScenario']);
     state.retirementScenario = sc;               // same path as the classic Retirement Plan page
     U().wif = (U().wif || []).filter(k => k !== 'comfy');
     save();
