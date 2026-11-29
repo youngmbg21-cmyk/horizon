@@ -236,7 +236,7 @@
     return { inc:avg(inc).map(x => Object.assign(x, { thisMonth:now.get('i:' + x.name) ?? 0 })), exp:avg(exp).map(x => Object.assign(x, { months:months.get(x.name) || 0, max:max.get(x.name) || 0 })), sav:sav / 12 };
   }
   const r0 = v => Math.round(Number(v) || 0);
-  const ownerOf = a => a.owner === 'spouse' ? 'spouse' : 'me';
+  const ownerOf = a => a.owner === 'spouse' ? 'spouse' : a.owner === 'joint' ? 'joint' : 'me';
 
   NLP.addTool({
     def:{ name:'survivor_picture',
@@ -310,6 +310,8 @@
       const monthsCover = short ? (cash < 0 ? months : null) : null;
       const pens = getPensionAssets() || [];
       const pensStop = pens.filter(p => ownerOf(p) === own);
+      // Accounts and pensions whose owner was never chosen count as the first person's.
+      const ownerUnset = (state.externalAssets || []).filter(a => !['me','spouse','joint'].includes(a.owner)).map(a => a.name);
       const before = getRetirementNumbers();
       // Money taken from savings to fill the monthly gap before the survivor retires.
       const survAge = Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? Math.round(+input.survivor_age) : (Number(state.currentAge) || 0);
@@ -349,6 +351,7 @@
         currency_note:'All amounts SEK; convert to the display currency before quoting.',
         plan_basis:'12-month averages of the plan, not only this month',
         income_stops:incStops.map(i => ({ line:i.name, monthly:r0(i.amount) })),
+        owners_not_set:ownerUnset.length ? `Nobody has said whose these are, so they are counted as the first person's: ${ownerUnset.join(', ')}. Ask the person whose each one is (they can also choose it on Future › Accounts, under Whose) before you rely on what stops.` : undefined,
         income_note:incUnclear ? `No income line is named "${who}". The unnamed income lines are treated as stopping, so only ${surv}'s own income (your answer) is counted. Ask the person whose income each line is if that is wrong.` : undefined,
         survivor_income:{ used:r0(survIncome), plan_average:r0(survPlan), this_month:r0(survNow), source:lastSurv.survSource },
         costs_end:ends.map(x => ({ line:x.name, monthly:r0(x.amount), why:x.why })), costs_continue_total:r0(expAfter),
@@ -839,6 +842,7 @@
         <label>Balance now<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-ac-b-${H(a.id)}" value="${toDisp(a.balance)}" onchange="NLF.accSet('${H(a.id)}','balance',this.value)"><span class="nlf-u">${H(sym())}</span></label>
         <label>Added a month<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-ac-c-${H(a.id)}" value="${toDisp(a.monthlyContribution)}" onchange="NLF.accSet('${H(a.id)}','monthlyContribution',this.value)"><span class="nlf-u">${H(sym())}</span></label>
         <label>Growth<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-ac-g-${H(a.id)}" value="${a.growthRate ?? state.growthRate}" onchange="NLF.accSet('${H(a.id)}','growthRate',this.value)"><span class="nlf-u">% a year</span></label>
+        ${whoRow(a, true)}
         <div class="nl-inrow">${NLP.link('Remove this account', `NLF.accDel('${H(a.id)}')`)}${NLP.link('Done', 'NLF.accClose()')}</div></div>` : '';
       rows.push(`<tr data-nl-row="${H(a.id)}"><td class="mk">${sw(s.col)}</td><td><span class="nm">${H(a.name)}</span><span class="sub">${a.accountType === 'isk' ? 'Investment, taxed each year as ISK' : `Investment, ${Math.round(a.taxRate ?? 30)}% tax when taken out`}</span>${ed}</td><td class="k">${kindOf(a)}</td><td class="r">${M(a.balance)}</td><td class="r">${M(a.monthlyContribution)}</td><td class="r">${pct(a.growthRate ?? state.growthRate)}</td>${chg(a.id)}<td class="r">${M(atRet(a.id))}</td></tr>`);
     });
@@ -860,6 +864,7 @@
         <label>Pays a month<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-pe-p-${H(p.id)}" value="${toDisp(p.monthlyPayout)}" onchange="NLF.accSet('${H(p.id)}','monthlyPayout',this.value)"><span class="nlf-u">${H(sym())} before tax</span></label>
         <label>From age<input type="text" inputmode="numeric" class="nl-num-in nlf-short" id="nlf-pe-a-${H(p.id)}" value="${p.startAge ?? ra}" onchange="NLF.accSet('${H(p.id)}','startAge',this.value)"></label>
         <label>Income tax<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-pe-t-${H(p.id)}" value="${state.pensionTaxRate ?? 25}" onchange="NLF.penTax(this.value)"><span class="nlf-u">% on all pensions</span></label>
+        ${whoRow(p, false)}
         <div class="nl-inrow">${NLP.link('Remove this pension', `NLF.accDel('${H(p.id)}')`)}${NLP.link('Done', 'NLF.accClose()')}</div></div>` : '';
       rows.push(`<tr data-nl-row="${H(p.id)}"><td class="mk">${sw('var(--nlf-amber)')}</td><td><span class="nm">${H(p.name)}</span><span class="sub">Pays from age ${p.startAge ?? ra}${p.endAge ? ` to ${p.endAge}` : ', for life'}, about ${pct(state.pensionTaxRate ?? 25)} income tax</span>${ed}</td><td class="k">Pension</td><td class="r">—</td><td class="r">—</td><td class="r">—</td>${base ? '<td class="r"></td>' : ''}<td class="r">${M(p.monthlyPayout)}<span class="sub">a month</span></td></tr>`);
     });
@@ -933,11 +938,21 @@
     if(nv === Number(state.pensionTaxRate ?? 25)) return;
     change(`Income tax on pensions ${pct(state.pensionTaxRate ?? 25)} → ${pct(nv)}`, ['pensionTaxRate'], s => { s.pensionTaxRate = nv; });
   };
+  // Whose is it? Used when one of you dies: that person's pensions stop and
+  // nothing more is paid into their accounts. Joint accounts carry on.
+  const youName = () => String(state.userName || '').trim() || 'You';
+  const whoWord = o => o === 'spouse' ? 'Your partner' : o === 'joint' ? 'Both of you' : youName();
+  function whoRow(a, joint){
+    const cur = a.owner === 'spouse' ? 'spouse' : a.owner === 'joint' && joint ? 'joint' : a.owner === 'me' ? 'me' : '';
+    const opts = [['me', youName()], ['spouse', 'Your partner']].concat(joint ? [['joint', 'Both']] : []);
+    return `<div class="nlf-who"><span>Whose</span><span class="nlf-who-b">${opts.map(([k, l]) => `<button type="button" class="nl-gp${cur === k ? ' on' : ''}" aria-pressed="${cur === k}" onclick="NLF.accSet('${H(a.id)}','owner','${k}')">${H(l)}</button>`).join('')}</span>${cur ? '' : '<em>Not set yet</em>'}</div>`;
+  }
   NLF.accClose = () => { U().open = null; NLP.renderPage(P); };
   NLF.accSet = (id, f, v) => {
     const a = (state.externalAssets || []).find(x => x.id === id); if(!a) return;
     const idx = state.externalAssets.indexOf(a);
     let nv, label;
+    if(f === 'owner'){ nv = ['me','spouse','joint'].includes(v) ? v : 'me'; if(a.owner === nv) return; change(`${a.name} belongs to ${nv === 'me' ? youName() : nv === 'spouse' ? 'your partner' : 'both of you'}`, ['externalAssets'], s => { s.externalAssets[idx].owner = nv; }); return; }
     if(f !== 'name' && noNum(v)) return;
     if(f === 'name'){ nv = String(v || '').trim(); if(!nv || nv === a.name) return; label = `${a.name} renamed to ${nv}`; }
     else if(f === 'growthRate'){ nv = Math.round(parseNum(v) * 10) / 10; if(!(nv >= -10 && nv <= 30)){ NLP.toast('Growth must be between −10% and 30% a year.', 'warn'); return; } if(nv === (a.growthRate ?? state.growthRate)) return; label = `${a.name}: growth ${pct(a.growthRate ?? state.growthRate)} → ${pct(nv)}`; }
@@ -1194,6 +1209,9 @@ html.nl { --nlf-amber:#8A5A0A; --nlf-steel:#48639A; --nlf-ruby:#8F2A22; --nlf-c1
 #panel-nl-future .nlf-u { font-size:12.5px; color:var(--nl-detail); white-space:nowrap; }
 #panel-nl-future .nlf-acc label { display:grid; grid-template-columns:120px minmax(0,150px) auto; justify-content:start; gap:10px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--nl-line); font-size:13px; color:var(--nl-detail); font-weight:400; }
 #panel-nl-future .nlf-acc .nl-num-in { width:100%; }
+#panel-nl-future .nlf-who { display:grid; grid-template-columns:120px auto auto; justify-content:start; gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid var(--nl-line); font-size:13px; color:var(--nl-detail); }
+#panel-nl-future .nlf-who-b { display:flex; gap:6px; flex-wrap:wrap; }
+#panel-nl-future .nlf-who em { font-style:normal; font-size:12px; color:#8A5A0A; }
 #panel-nl-future .nlf-acc label.nlf-wide { grid-template-columns:120px minmax(0,1fr); justify-content:stretch; }
 #panel-nl-future .nlf-acc .nl-num-in.nlf-short { max-width:70px; }
 #panel-nl-future .nlf-chg .sub { display:block; color:var(--nl-detail); font-size:12px; }

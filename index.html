@@ -20511,7 +20511,7 @@ ${facts.block}`;
     const usesGlobal = (a.growthRate == null || a.growthRate === (state.growthRate || 7));
     const at = a.accountType || 'standard';
     const taxDesc = at === 'isk' ? `ISK/KF annual drag ${a.taxRate ?? 0.88}%` : at === 'notax' ? 'no tax' : `exit tax on gains ${a.taxRate ?? 30}%`;
-    return `    · ${a.name} (owner: ${a.owner === 'spouse' ? 'spouse' : 'me'}): balance ${Math.round(a.balance).toLocaleString()} kr | contrib ${Math.round(a.monthlyContribution || 0).toLocaleString()} kr/mo | growth ${gr}%${usesGlobal ? ' (global default)' : ' (custom)'} | ${taxDesc}`;
+    return `    · ${a.name} (owner: ${a.owner === 'spouse' ? 'spouse' : a.owner === 'joint' ? 'joint (both)' : a.owner === 'me' ? 'me' : 'me (not chosen yet)'}): balance ${Math.round(a.balance).toLocaleString()} kr | contrib ${Math.round(a.monthlyContribution || 0).toLocaleString()} kr/mo | growth ${gr}%${usesGlobal ? ' (global default)' : ' (custom)'} | ${taxDesc}`;
   }).join('\n');
   // Per-pension detail for AI context (Bug 6)
   const pensionAccounts = (state.externalAssets || []).filter(a => a.assetType === 'pension');
@@ -20519,7 +20519,7 @@ ${facts.block}`;
     const pStart = p.startAge ?? state.retirementAge;
     const pEnd = p.endAge ? `age ${p.endAge}` : 'no end';
     const gapYears = pStart > state.retirementAge ? ` ← STARTS ${pStart - state.retirementAge} YRS AFTER RETIREMENT` : ' ← active at retirement';
-    return `    · ${p.name} (owner: ${p.owner === 'spouse' ? 'spouse' : 'me'}): ${Math.round(p.monthlyPayout || 0).toLocaleString()} kr/mo gross | starts age ${pStart} | ends ${pEnd}${gapYears}`;
+    return `    · ${p.name} (owner: ${p.owner === 'spouse' ? 'spouse' : p.owner === 'joint' ? 'joint (both)' : p.owner === 'me' ? 'me' : 'me (not chosen yet)'}): ${Math.round(p.monthlyPayout || 0).toLocaleString()} kr/mo gross | starts age ${pStart} | ends ${pEnd}${gapYears}`;
   }).join('\n');
   // Compute all three retirement-expense scenarios so the AI can quote any
   // of them accurately and never has to multiply manually. The active
