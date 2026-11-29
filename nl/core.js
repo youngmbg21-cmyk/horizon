@@ -32,7 +32,57 @@
   //                      button:{label,onclick}, links:[{label, short, onclick}] }   (all optional)
   NLP.SECTIONS = { today:'nl-today', money:'nl-money', plans:'nl-plans', future:'nl-future', notebook:'nl-notebook' };
   NLP.OLD_FOR = { 'nl-today':'dashboard', 'nl-money':'review', 'nl-plans':'funfund', 'nl-future':'retirement', 'nl-notebook':'journal', 'nl-setup':'settings', 'nl-settings':'settings' };
+  // ── Extra tabs: a tab that lives in its own file (nl/x-*.js) ─────────────
+  // NLP.addTab(panel, { key, label, after?, count()?, render()→html, wire(body)?, actions()?, overview()? })
+  // The page draws itself as always; then the extra tabs are added to its head
+  // row, and when one of them is the open tab its body takes the page's place.
+  const exts = NLP._exts = {};
+  NLP.addTab = function(panel, ext){
+    (exts[panel] || (exts[panel] = [])).push(ext);
+    if(NLP.isOn() && typeof state !== 'undefined' && state.activePanel === panel && pages[panel]) NLP.renderPage(panel);
+  };
+  NLP.extOf = panel => { const t = NLP.ui(panel).tab; return (exts[panel] || []).find(e => e.key === t) || null; };
+  function dress(panel, el){
+    const list = exts[panel]; if(!list || !list.length) return;
+    const head = el.querySelector('.nl-head'); if(!head) return;
+    const row = head.querySelector('.nl-tabs-row');
+    if(!row || !row.querySelector(`[onclick^="NLP.tab('${panel}'"]`)) return;   // a sub-view (an open file, a note): leave it alone
+    const cur = NLP.extOf(panel);
+    list.forEach(e => {
+      let n = null; try { n = e.count ? e.count() : null; } catch(_){ n = null; }
+      if(n === 0 && e !== cur && !e.keep) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('role', 'tab'); b.className = 'nl-tab' + (e === cur ? ' on' : ''); b.setAttribute('aria-selected', String(e === cur));
+      b.setAttribute('onclick', `NLP.tab('${panel}','${e.key}')`);
+      b.innerHTML = NLP.h(e.label) + (n != null ? `<i>${NLP.h(n)}</i>` : '');
+      const after = e.after && row.querySelector(`[onclick="NLP.tab('${panel}','${e.after}')"]`);
+      if(after) after.after(b); else row.appendChild(b);
+    });
+    if(!cur) return;
+    row.querySelectorAll('.nl-tab.on').forEach(b => { if(b.getAttribute('onclick') !== `NLP.tab('${panel}','${cur.key}')`){ b.classList.remove('on'); b.setAttribute('aria-selected', 'false'); } });
+    const wrap = head.parentNode;
+    [...wrap.childNodes].forEach(n => { if(n !== head && !(n.nodeType === 1 && n.matches('input[type=file]'))) n.remove(); });
+    const acts = head.querySelector('.nl-acts'); if(acts) acts.remove();
+    let a = ''; try { a = cur.actions ? cur.actions() : ''; } catch(_){ a = ''; }
+    if(a) head.insertAdjacentHTML('beforeend', `<div class="nl-acts">${a}</div>`);
+    const body = document.createElement('div'); body.className = 'nlx-body nlx-' + cur.key;
+    try { body.innerHTML = cur.render(); } catch(err){ console.warn('[nl] tab failed', cur.key, err); body.innerHTML = `<div class="nl-empty">This tab couldn’t be drawn: ${NLP.h(err.message)}</div>`; }
+    head.after(body);
+    try { if(cur.wire) cur.wire(body); } catch(err){ console.warn('[nl] tab wire', err); }
+  }
   NLP.register = function(spec){
+    const baseRender = spec.render, baseOver = spec.overview;
+    spec.render = function(el){
+      const st = NLP.ui(spec.panel);
+      if(NLP.extOf(spec.panel)){
+        // The page draws its own first tab (it does not know the extra one); the extra tab's body then takes its place.
+        const keep = { tab:st.tab, chosen:st.chosen, open:st.open };
+        st.tab = undefined; st.chosen = null; st.open = null;
+        try { baseRender.call(spec, el); } finally { st.tab = keep.tab; st.chosen = keep.chosen; st.open = keep.open; }
+      } else baseRender.call(spec, el);
+      dress(spec.panel, el);
+    };
+    spec.overview = function(){ const e = NLP.extOf(spec.panel); if(e) return e.overview ? e.overview() : null; return baseOver ? baseOver.call(spec) : null; };
     pages[spec.panel] = spec;
     if(typeof VALID_PANELS !== 'undefined' && !VALID_PANELS.includes(spec.panel)) VALID_PANELS.push(spec.panel);
     host(spec.panel);

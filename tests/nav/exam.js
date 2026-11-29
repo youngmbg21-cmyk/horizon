@@ -24,6 +24,13 @@ module.exports = [
   ['setup', 'nl-setup/all'], ['my profile', 'nl-setup/all'], ['profil', 'nl-setup/all'],
   ['needed details', 'nl-setup/needed'], ['filled in details', 'nl-setup/filled'], ['optional details', 'nl-setup/optional'],
   ['sync', 'nl-settings/sync'], ['backup', 'nl-settings/sync'], ['assistant settings', 'nl-settings/assistant'],
+  ['this week', 'nl-today/week'], ['what is new this week', 'nl-today/week'], ['monday note', 'nl-today/week'], ['veckans nyheter', 'nl-today/week'],
+  ['goals', 'nl-plans/goals'], ['my goals', 'nl-plans/goals'], ['set a goal', 'nl-plans/goals'], ['mina mål', 'nl-plans/goals'],
+  ['life changes', 'nl-plans/life'], ['i got a new job', 'nl-plans/life'], ['nytt jobb', 'nl-plans/life'],
+  ['compare two futures', 'nl-future/compare'], ['two futures', 'nl-future/compare'], ['jämför två framtider', 'nl-future/compare'],
+  ['decisions', 'nl-notebook/decisions'], ['mina beslut', 'nl-notebook/decisions'], ['write down a decision', 'nl-notebook/decisions'],
+  ['waiting', 'nl-money/waiting'], ['propose a change', 'nl-money/waiting'], ['plan together', 'nl-money/waiting'],
+  ['how do i set a goal', 'chapter:goal'],
   // b) things inside pages
   ['December', 'nl-money/plan@2026-12'], ['show me December', 'nl-money/plan@2026-12'], ['january', 'nl-money/plan@2027-01'], ['march 2027', 'nl-money/plan@2027-03'],
   ['december forecast', 'nl-money/forecast#2026-12'], ['februari', 'nl-money/plan@2027-02'], ['maj', 'nl-money/plan@2027-05'],
