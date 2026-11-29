@@ -7058,12 +7058,28 @@ const CAT_COLORS = ['#00e8a0','#4d9fff','#f5a623','#8b5cf6','#ec4899','#00d4ff',
 let CURRENT_DATE = new Date();
 let CY = CURRENT_DATE.getFullYear();
 let CM = CURRENT_DATE.getMonth();
+// Age moves on by itself. The age the person types is kept as a birth year
+// (state.birthYear = this year − age), and every time Horizon opens, or a new
+// year starts while it is open, the age is worked out again from it. Before
+// this, "44" stayed 44 for ever and retirement slid a year later each year.
+function syncAgeFromBirthYear() {
+  let st; try { st = state; } catch(_) { return; } if (!st) return;
+  const by = Number(state.birthYear), age = Number(state.currentAge);
+  if (by >= 1900 && by <= CY) state.currentAge = Math.max(18, Math.min(99, CY - by));
+  else if (age > 0) { state.birthYear = CY - Math.round(age); try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.assign(JSON.parse(raw), { birthYear:state.birthYear }))); } catch(_){} }
+}
+// When the age is typed or changed anywhere, remember the birth year it means.
+function _rememberBirthYear() {
+  const age = Number(state.currentAge);
+  if (age > 0 && Number(state.birthYear) !== CY - Math.round(age)) state.birthYear = CY - Math.round(age);
+}
 function refreshNow() {
   CURRENT_DATE = new Date();
   const ny = CURRENT_DATE.getFullYear();
   const nm = CURRENT_DATE.getMonth();
   if (ny !== CY || nm !== CM) {
     CY = ny; CM = nm;
+    syncAgeFromBirthYear();   // a new year: everyone is a year older
     if (typeof invalidateSelectors === 'function') invalidateSelectors();
     return true; // month rolled over
   }
@@ -7738,6 +7754,7 @@ function saveVault(){
 function save() {
   clearTimeout(saveTimer);
   state.version = STATE_VERSION;
+  _rememberBirthYear();
   // Invalidate selector memo cache — any save could change computed values.
   _selGen++;
   // Notify subscribers before the debounced write, so UI reacts instantly.
@@ -22599,6 +22616,7 @@ renderAIPChips();
 
 // ══ INIT ═════════════════════════════════════════════════════════════════════
 loadState();
+syncAgeFromBirthYear();
 // Safety net for installs that predate the lang field — defaultState()
 // now seeds 'en', but a state restored from a pre-Phase-1 snapshot
 // won't have the key. Fall back explicitly rather than trusting the
