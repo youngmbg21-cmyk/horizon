@@ -739,6 +739,37 @@
       links:[{ label:'Choose files', short:'Add', onclick:'NBK.pick()' }].concat(all.some(f => f.kind === 'sheet' || f.kind === 'csv') ? [{ label:'Fill a template', short:'Fill', onclick:'NBK.fillAny()' }] : []),
     };
   }
+  // ── Figures in a letter: money amounts on a line that says what they are ──
+  // Read from the words already kept for the file; nothing is sent anywhere.
+  const FIG_KINDS = [
+    { k:'balance', label:'Balance', re:/(balance|saldo|account (?:held|holds|value)|\bvarde\b|market value|innehav|kapital|total value|skuld|remaining debt|loan amount)/, where:'Future › Accounts', go:"NLX.go('nl-future','accounts')" },
+    { k:'paidin', label:'Paid in', re:/(paid in\b|pays in\b|contribution|inbetal|insattning|avsattning)/, where:'Future › Accounts', go:"NLX.go('nl-future','accounts')" },
+    { k:'pension', label:'Pension', re:/pension/, where:'Future › Accounts', go:"NLX.go('nl-future','accounts')" },
+    { k:'pay', label:'Pay', re:/(salary|net pay|gross pay|wages|\blon\b|nettolon|bruttolon|manadslon|utbetalas|paid out)/, where:'Money plan › Income', go:"NLX.go('nl-money','plan')" },
+    { k:'cost', label:'Cost', re:/(premium|premie|\bfee\b|avgift|\brent\b|\bhyra\b|to pay|att betala|amount due|per month|a month|monthly|per manad|\/man\b|manadsavgift|instalment|amortering)/, where:'Money plan › Expenses', go:"NLX.go('nl-money','plan')" },
+  ];
+  const figFold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function findFigures(chunks){
+    const out = [], seen = new Set();
+    (chunks || []).forEach((c, i) => {
+      if(out.length >= 5 || c.cells) return;
+      String(c.t || '').split('\n').forEach(line => {
+        if(out.length >= 5) return;
+        const f = figFold(line), kind = FIG_KINDS.find(x => x.re.test(f)); if(!kind) return;
+        const re = /(\d{1,3}(?:[  .,]\d{3})+|\d{4,7})(?:[.,]\d{1,2})?\s*(kr\b|sek\b|kronor|:-|eur\b|€|usd\b|\$)?/gi;
+        let m, best = null;
+        while((m = re.exec(line))){
+          const digits = m[1].replace(/[  .,]/g, ''), n = Number(digits);
+          if(!(n >= 100) || (!m[2] && /^(19|20)\d\d$/.test(digits))) continue;
+          if(!best || (m[2] && !best.cur) || (!!m[2] === !!best.cur && n > best.n)) best = { n, text:m[0].trim(), cur:m[2] || '' };
+        }
+        if(!best) return;
+        const key = kind.k + ':' + best.n; if(seen.has(key)) return; seen.add(key);
+        out.push({ i, line:line.replace(/\s+/g, ' ').trim(), kind, amount:best.text, monthly:/(per month|a month|monthly|per manad|\/man\b|i manaden|manadsvis)/.test(f), w:c.w });
+      });
+    });
+    return out;
+  }
   function fileOverview(m){
     const s = statusOf(m), L = local[m.id], all = files();
     const n = all.indexOf(m) + 1;
@@ -756,11 +787,17 @@
     else if(s.key === 'cant' && m.libFail) button = { label:'Try reading it again', onclick:`NBK.retry('${m.id}')` };
     else if(m.template) button = { label:'Fill this template from my plan', onclick:`NBK.fill('${m.id}')` };
     else button = { label:'Open ' + short(m.name, 24), onclick:`NBK.openFile('${m.id}')` };
+    const figs = (s.key === 'read' || s.key === 'used') && L && !m.template ? findFigures(L.chunks) : [];
+    if(figs.length && s.key === 'read') heads.read = `${name} is read. Horizon found ${plural(figs.length, 'figure')} in it.`;
+    const figRows = figs.map(g => ({ text:`${pq(g.line, 110)}${cite(m.id, g.i, n)}`, badge:{ text:g.kind.label, kind:'steel' },
+      why:`${g.monthly ? 'Each month · ' : ''}${H(g.w)} · belongs in <button type="button" class="nl-link" onclick="${H(g.kind.go)}">${H(g.kind.where)}</button>`,
+      link:{ label:'Open at these words', onclick:`NBK.openFile('${m.id}',${g.i})` } }));
     return {
       headline:heads[s.key] || name,
       graphic:NLP.counts([{ value:m.pages || m.rows || m.paras || 0, label:{ pdf:'pages', sheet:'rows', csv:'rows', text:'lines', word:'paragraphs' }[m.kind] || 'pages read', kind:'ok' }, { value:L ? L.chunks.length : 0, label:'passages read' }, { value:cited ? cited.size : 0, label:'quoted last', kind:cited && cited.size ? 'on' : '' }]),
       groups:[
-        { title:blanks.length ? 'Lines to fill' : 'Key words', rows:top.map(x => ({ text:`${pq(blanks.length ? x.c.cells[0] : bestLine(x.c.t), 90, m.kind === 'sheet' || m.kind === 'csv')}${cite(m.id, x.i, n)}`, badge:blanks.length ? { text:'Empty', kind:'amber' } : x.i === m.keyChunk ? { text:'Key line', kind:'steel' } : null, why:H(x.c.w) + (blanks.length && x.c.cells[2] ? ' · ' + pq(x.c.cells[2], 50, true) : ''), link:{ label:'Open at these words', onclick:`NBK.openFile('${m.id}',${x.i})` } })) },
+        { title:'Figures Horizon found', rows:figRows },
+        { title:blanks.length ? 'Lines to fill' : 'Key words', rows:(figRows.length ? top.slice(0, 1) : top).map(x => ({ text:`${pq(blanks.length ? x.c.cells[0] : bestLine(x.c.t), 90, m.kind === 'sheet' || m.kind === 'csv')}${cite(m.id, x.i, n)}`, badge:blanks.length ? { text:'Empty', kind:'amber' } : x.i === m.keyChunk ? { text:'Key line', kind:'steel' } : null, why:H(x.c.w) + (blanks.length && x.c.cells[2] ? ' · ' + pq(x.c.cells[2], 50, true) : ''), link:{ label:'Open at these words', onclick:`NBK.openFile('${m.id}',${x.i})` } })) },
         { title:'Why it can’t be read', rows:s.key === 'cant' ? [{ text:H(m.why || 'Horizon couldn’t read it.'), badge:{ text:'Kept', kind:'grey' }, why:'The file is kept safe here either way.' }] : [] },
         { title:'Filled copy', rows:fillRow },
         { title:'About the file', rows:[{ text:`${H(KIND_LABEL[m.kind] || 'File')}, ${H(sizeLabel(m.size || 0))}, added ${H(dayLabel(m.addedAt).toLowerCase())}`, badge:m.remotePath ? { text:'Synced', kind:'green' } : { text:'This device', kind:'grey' }, link:L && L.chunks.length ? { label:'Ask Horizon about this file', onclick:`NBK.askAbout('${m.id}')` } : null }] },

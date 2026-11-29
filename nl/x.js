@@ -1,0 +1,119 @@
+/* ══ NEW LOOK (L+S) · shared helpers for the extra tabs (nl/x-*.js) ════════
+   - NLX.store(): where the extra tabs keep their own data (state.nl.x), so
+     it saves and syncs with everything else and never touches the plan.
+   - NLX.figNow() / NLX.figIf(mutate): the plan's headline figures, from the
+     app's own engine (FE.retirement.monteCarlo, getProjection through
+     NLP.lifeSeries). "If" figures are worked out on a temporary copy of the
+     plan (NLP.whatIf) and never saved.
+   Nothing here shows when the new look is off. Design rules: docs/LS-DESIGN.md. */
+(function(){
+  'use strict';
+  if(!window.NLP || !NLP.addTab) return;
+  const X = window.NLX = {};
+  const H = NLP.h;
+
+  // ── Saved data ───────────────────────────────────────────────────────────
+  X.store = function(){
+    if(!state.nl || typeof state.nl !== 'object') state.nl = {};
+    const n = state.nl;
+    if(!n.x || typeof n.x !== 'object') n.x = {};
+    const x = n.x;
+    ['goals','decisions','asks','people'].forEach(k => { if(!Array.isArray(x[k])) x[k] = []; });
+    if(!x.week || typeof x.week !== 'object') x.week = {};
+    if(!x.week.snaps || typeof x.week.snaps !== 'object') x.week.snaps = {};
+    if(!x.week.left || typeof x.week.left !== 'object') x.week.left = {};
+    return x;
+  };
+  X.id = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  X.js = s => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  X.day = at => new Date(at).toLocaleDateString('en-GB', { day:'numeric', month:'short' });
+  X.monthYear = at => new Date(at).toLocaleDateString('en-GB', { month:'short', year:'numeric' });
+  X.rate = () => (typeof rate === 'function' ? rate() : 1) || 1;
+  X.sym = () => (typeof sym === 'function' ? sym() : 'kr');
+  X.shown = v => Math.round((Number(v) || 0) * X.rate());                       // plan amount → the number shown in a box
+  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s) return null; const n = (typeof parseNum === 'function' ? parseNum(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? Math.round(n / X.rate()) : null; };
+  X.plural = (n, one, many) => n === 1 ? one : many;
+  X.go = (panel, tab) => { const u = NLP.ui(panel); u.tab = tab; u.chosen = null; u.open = null; NLP.go(panel); };
+
+  // ── The plan's figures ───────────────────────────────────────────────────
+  const EXTRA = ['lifeExp','retirementPostGrowth','growthRate'];
+  const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+  X.whatIf = function(mutate, compute){
+    const keep = {}; EXTRA.forEach(f => { keep[f] = clone(state[f]); });
+    try { return NLP.whatIf(mutate, compute); }
+    finally { EXTRA.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; }); if(typeof invalidateSelectors === 'function') invalidateSelectors(); }
+  };
+  const figCache = new Map();
+  const figKey = () => JSON.stringify([CY, CM, state.displayMode, state.currency, state.baseIncome, state.baseExpenses, state.baseSavings, state.yearlyBases, state.monthlyOverrides, state.trips, state.retirementAge, state.currentAge,
+    state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
+  function compute(){
+    const k = figKey();
+    if(figCache.has(k)) return figCache.get(k);
+    if(figCache.size > 60) figCache.clear();
+    let mc = null; try { mc = FE.retirement.monteCarlo ? FE.retirement.monteCarlo() : null; } catch(_){ mc = null; }
+    let life = null; try { life = NLP.lifeSeries ? NLP.lifeSeries() : null; } catch(_){ life = null; }
+    let months = []; try { months = get12Months(); } catch(_){ months = []; }
+    const f = {
+      pct: mc ? mc.pct : null,
+      retAge: Number(state.retirementAge) || 0, cur: Number(state.currentAge) || 0, lifeExp: Number(state.lifeExp) || 90,
+      scenario: state.retirementScenario || 'baseline', save: Number(state.baseSavings) || 0,
+      atRet: life ? life.atRet : null, atEnd: life ? life.atEnd : null, endAge: life ? life.endAge : null, runout: life ? life.runout : null,
+      pts: life ? life.pts : [], retStart: life ? life.retStart : 0,
+      shortN: months.filter(m => (Number(m.funFund) || 0) < 0).length,
+      income: (state.baseIncome || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
+      costs: (state.baseExpenses || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
+    };
+    figCache.set(k, f);
+    return f;
+  }
+  X.figNow = () => compute();
+  X.figIf = mutate => X.whatIf(mutate, compute);
+  // The same "save more" change the Future page uses: the plan's amount and every
+  // year or month that has its own amount move together.
+  X.addSaving = (s, d) => {
+    s.baseSavings = Math.max(0, (Number(s.baseSavings) || 0) + d);
+    Object.values(s.yearlyBases || {}).forEach(b => { if(b && b.savings != null) b.savings = Math.max(0, (Number(b.savings) || 0) + d); });
+    Object.values(s.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = Math.max(0, (Number(o.savings) || 0) + d); });
+  };
+  X.of100 = p => p == null ? 'no answer yet' : `${p} of 100`;
+  X.SC = { lean:'Lean', baseline:'Baseline', comfortable:'Comfortable' };
+
+  // ── Small pieces of the side panel ───────────────────────────────────────
+  X.steps = items => `<div class="nlx-steps">${items.map(i => `<div class="${i[1] || ''}">${H(i[0])}</div>`).join('')}</div>`;
+  X.bars2 = rows => `<div class="nlx-two">${rows.map(r => `<span>${H(r.label)}</span><u><b class="${r.soft ? 'soft' : ''}" style="width:${Math.max(2, Math.min(100, Math.round(r.pct || 0)))}%"></b></u><em>${H(r.value)}</em>`).join('')}</div>`;
+  X.door = (text, badge, link, why) => ({ text, badge, link, why });
+  X.sec = t => `<h3 class="nlx-sec">${H(t)}</h3>`;
+
+  NLP.css('nlx-css', `
+.nlx-body { min-width:0; }
+.nlx-sec { font:500 11.5px/1.4 var(--nl-sans); letter-spacing:.07em; text-transform:uppercase; color:var(--nl-quiet); margin:22px 0 4px; }
+.nlx-body > .nlx-sec:first-child { margin-top:4px; }
+.nlx-body table.nl-tbl .st { width:1%; white-space:nowrap; }
+.nlx-body table.nl-tbl td.mk { width:34px; }
+.nlx-pills { display:flex; gap:8px; flex-wrap:wrap; margin:6px 0 12px; }
+.nlx-form { max-width:820px; margin:0 0 6px; }
+.nlx-form .nl-field { grid-template-columns:190px minmax(0,1fr) auto; }
+.nlx-form .nl-field input[type=text] { border-bottom:1px solid var(--nl-edge); }
+.nlx-form .nl-field input::placeholder, .nlx-body input::placeholder { color:var(--nl-detail); font-weight:400; }
+.nlx-form .acts { display:flex; gap:16px; align-items:center; padding:12px 0 4px; }
+.nlx-body .nlx-in { border:0; border-bottom:1px solid var(--nl-edge); background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); padding:2px 0; width:100%; outline:0; min-width:0; }
+.nlx-body .nlx-in:focus { border-bottom-color:var(--nl-accent); }
+.nlx-body .nlx-unit { color:var(--nl-detail); font-size:13px; margin-left:5px; white-space:nowrap; }
+.nlx-body select.nlx-in { width:auto; max-width:100%; }
+.nlx-who { display:inline-flex; width:22px; height:22px; border-radius:50%; align-items:center; justify-content:center; font:600 11px/1 var(--nl-sans); background:#E6ECF6; color:#48639A; }
+.nlx-who.b { background:#FBEEDB; color:#8A5A0A; }
+.nlx-ctl { display:flex; gap:10px 28px; flex-wrap:wrap; align-items:center; margin:0 0 12px; }
+.nlx-ctl label { display:inline-flex; align-items:baseline; gap:8px; color:var(--nl-detail); font-size:13.5px; white-space:nowrap; }
+.nlx-ctl .nl-num-in { width:74px; }
+html.nl .nl-side .nlx-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+html.nl .nl-side .nlx-steps div { border-top:3px solid var(--nl-edge); padding-top:5px; font-size:12.5px; color:var(--nl-detail); overflow-wrap:anywhere; }
+html.nl .nl-side .nlx-steps div.ok { border-color:var(--nl-accent); color:var(--nl-ink); }
+html.nl .nl-side .nlx-steps div.now { border-color:#8A5A0A; color:var(--nl-ink); font-weight:500; }
+html.nl .nl-side .nlx-two { display:grid; grid-template-columns:minmax(0,auto) minmax(40px,1fr) auto; gap:6px 10px; align-items:center; font-size:12.5px; color:var(--nl-detail); }
+html.nl .nl-side .nlx-two u { display:block; height:10px; border-radius:5px; background:var(--nl-pill); text-decoration:none; overflow:hidden; }
+html.nl .nl-side .nlx-two b { display:block; height:100%; border-radius:5px; background:var(--nl-accent); }
+html.nl .nl-side .nlx-two b.soft { background:#9FD0C0; }
+html.nl .nl-side .nlx-two em { font-style:normal; color:var(--nl-ink); font-variant-numeric:tabular-nums; white-space:nowrap; }
+html.nl .nl-side .nlx-small { font-size:12.5px; color:var(--nl-detail); margin:0 0 6px; }
+`);
+})();
