@@ -6985,27 +6985,48 @@ function parseNum(v){
   if(typeof v === 'number') return isFinite(v) ? v : 0;
   let s = String(v).trim();
   if(!s) return 0;
-  // Strip thousand separators (regular space, non-breaking space,
-  // narrow no-break space, apostrophe) and currency noise letters.
-  s = s.replace(/[\s\u00a0\u202f']/g, '');
-  // Normalise the Swedish comma to a period. If both are present
-  // (e.g. "1,234.56"), assume period is the decimal and drop commas.
+  // Words and signs around the number are noise: "$27,500", "kr 27 500",
+  // "27 500 kr", "27,500:-". A minus (either the keyboard "-" or the "−"
+  // the app prints) before the first digit makes it negative. A lone
+  // "k" or "m" straight after the number means thousand / million.
+  const firstDigit = s.search(/\d/);
+  if(firstDigit === -1) return 0;
+  const neg = /[-\u2212]/.test(s.slice(0, firstDigit));
+  const tail = (/[\d.,\s\u00a0\u202f']*([a-zA-Z]*)/.exec(s.slice(firstDigit)) || [])[1] || '';
+  const mult = /^k$/i.test(tail) ? 1e3 : /^m$/i.test(tail) ? 1e6 : 1;
+  s = s.slice(firstDigit).replace(/[\s\u00a0\u202f']/g, '');
+  s = (/^[\d.,]+/.exec(s) || [''])[0].replace(/[.,]+$/, '');
   const hasDot = s.indexOf('.') !== -1;
   const hasComma = s.indexOf(',') !== -1;
   if(hasDot && hasComma){
-    // Period dominates — treat comma as a thousand separator.
-    s = s.replace(/,/g, '');
+    // Both: the one that comes last is the decimal mark ("1,234.56" or "1.234,56").
+    if(s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
+    else s = s.replace(/,/g, '');
   } else if(hasComma){
     // "27,500" or "1,250,000": commas before groups of exactly three digits
     // are thousand separators (English style), not a decimal point.
     // Otherwise ("27,5") it is the Swedish decimal comma.
-    if(/^[-+]?\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, '');
-    else s = s.replace(/,/g, '.');
+    if(/^\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, '');
+    else s = s.replace(',', '.');
+  } else if(hasDot){
+    // "1.250.000": two or more dots can only be thousand separators.
+    if(/^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '');
   }
   const n = parseFloat(s);
-  return isFinite(n) ? n : 0;
+  return isFinite(n) ? (neg ? -n : n) * mult : 0;
 }
 window.parseNum = parseNum;
+// Money boxes only: money never has three decimals, so "27.500" (one dot and
+// exactly three digits after it) is 27 500 written the Swedish/European way,
+// not 27.5. Rate and percent boxes keep using parseNum, where 14.270 is a decimal.
+function parseMoney(v){
+  if(typeof v === 'number') return isFinite(v) ? v : 0;
+  const s = String(v == null ? '' : v).trim();
+  const m = /^([^\d]*?)(\d{1,3})\.(\d{3})(?!\d)(.*)$/.exec(s);
+  if(m && !/[.,]\d/.test(m[4])) return parseNum(m[1] + m[2] + m[3] + m[4]);
+  return parseNum(s);
+}
+window.parseMoney = parseMoney;
 // True when an input's text holds a number. Inline oninput handlers use it
 // to skip writes while a box is empty / mid-edit, so clearing a field to
 // retype never persists parseNum('') = 0; the onchange re-render then
@@ -7048,12 +7069,28 @@ const CAT_COLORS = ['#00e8a0','#4d9fff','#f5a623','#8b5cf6','#ec4899','#00d4ff',
 let CURRENT_DATE = new Date();
 let CY = CURRENT_DATE.getFullYear();
 let CM = CURRENT_DATE.getMonth();
+// Age moves on by itself. The age the person types is kept as a birth year
+// (state.birthYear = this year − age), and every time Horizon opens, or a new
+// year starts while it is open, the age is worked out again from it. Before
+// this, "44" stayed 44 for ever and retirement slid a year later each year.
+function syncAgeFromBirthYear() {
+  let st; try { st = state; } catch(_) { return; } if (!st) return;
+  const by = Number(state.birthYear), age = Number(state.currentAge);
+  if (by >= 1900 && by <= CY) state.currentAge = Math.max(18, Math.min(99, CY - by));
+  else if (age > 0) { state.birthYear = CY - Math.round(age); try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.assign(JSON.parse(raw), { birthYear:state.birthYear }))); } catch(_){} }
+}
+// When the age is typed or changed anywhere, remember the birth year it means.
+function _rememberBirthYear() {
+  const age = Number(state.currentAge);
+  if (age > 0 && Number(state.birthYear) !== CY - Math.round(age)) state.birthYear = CY - Math.round(age);
+}
 function refreshNow() {
   CURRENT_DATE = new Date();
   const ny = CURRENT_DATE.getFullYear();
   const nm = CURRENT_DATE.getMonth();
   if (ny !== CY || nm !== CM) {
     CY = ny; CM = nm;
+    syncAgeFromBirthYear();   // a new year: everyone is a year older
     if (typeof invalidateSelectors === 'function') invalidateSelectors();
     return true; // month rolled over
   }
@@ -7728,6 +7765,7 @@ function saveVault(){
 function save() {
   clearTimeout(saveTimer);
   state.version = STATE_VERSION;
+  _rememberBirthYear();
   // Invalidate selector memo cache — any save could change computed values.
   _selGen++;
   // Notify subscribers before the debounced write, so UI reacts instantly.
@@ -8717,8 +8755,32 @@ function _get13MonthChain() {
       m.surplus  = m.income - m.expenses;
       m.funFund  = m.income - m.expenses - m.savings;
     }
+    _keepFunFundEndSoon();
     return months;
   });
+}
+// The Fun Fund carries from month to month. Each month's ending balance
+// (with everything carried into it) is kept while it is the current month,
+// and stays as it was once the month is over. Next month starts from that
+// kept balance, so a gap or a surplus from two or more months back is not
+// forgotten on the 1st of the month. (Before, last month was worked out on
+// its own, with nothing carried in, so forecasts changed by themselves.)
+let _ffEndTimer = null;
+function _keepFunFundEndSoon(){
+  if (_ffEndTimer) return;
+  // Later, and from the real plan: this may run inside a what-if.
+  _ffEndTimer = setTimeout(() => {
+    _ffEndTimer = null;
+    try {
+      const m = get12Months()[0]; if (!m || !Number.isFinite(m.funFund)) return;
+      const ends = (state.funFundEnds && typeof state.funFundEnds === 'object') ? state.funFundEnds : (state.funFundEnds = {});
+      const v = Math.round(m.funFund);
+      if (ends[m.key] === v) return;
+      ends[m.key] = v;
+      Object.keys(ends).sort().slice(0, -24).forEach(k => { delete ends[k]; });
+      save();
+    } catch(_) {}
+  }, 0);
 }
 
 // Rolling 12-month window = current month + 11 forward. The canonical
@@ -8774,6 +8836,8 @@ function getPrevMonthEntry() {
     const pureIncome   = sumArr(incomeItems,  'amount');
     const pureExpenses = sumArr(expenseItems, 'amount');
     const pureFunFund  = pureIncome - pureExpenses - v.savings;
+    // Last month's balance as it really ended, carry included (see _keepFunFundEndSoon).
+    const kept = state.funFundEnds && Number.isFinite(state.funFundEnds[key]) ? state.funFundEnds[key] : null;
     const _mn = monthNames();
     return {
       key,
@@ -8783,7 +8847,7 @@ function getPrevMonthEntry() {
       incomeItems, expenseItems,
       income: pureIncome, expenses: pureExpenses,
       surplus: pureIncome - pureExpenses,
-      funFund: pureFunFund,
+      funFund: kept != null ? kept : pureFunFund,
       pureIncome, pureExpenses, pureFunFund,
       isCurrent: false,
       hasOverride: v.hasOverride,
@@ -9035,6 +9099,9 @@ function _simulateRetirementYears({nestEgg, totalExp, taxRate, realRateMonthly, 
     // What savings must pay, before tax, to fill the after-tax gap the pension leaves.
     const gapVsPension = Math.max(0, annualNetNeeded - annualPen * pNet) / wNet;
     const depleted = balance <= 0;
+    // Nothing saved at all, and the pension does not cover the year: the
+    // money has "run out" from this age (it never had anything to cross zero from).
+    if (depleted && runoutAge === null && gapVsPension > 0.5) runoutAge = age;
     // In solvent years the portfolio covers the full gap. Once depleted,
     // portfolio withdrawal is zero regardless of what would have been
     // "needed" — the chart and coverage metric must see the real income,
@@ -9238,25 +9305,32 @@ function getMonteCarlo(){
     const proj = getProjection(), ytr = Math.max(0, proj.length - 1);
     const contrib = proj.map((p, y) => (Number(p.yearlyContrib) || 0) / Math.pow(1 + infl, y));
     const start = (getInvestmentAssets() || []).reduce((t, a) => t + (Number(a.balance) || 0), 0);
-    // Deterministic accumulation at the mean, to scale the random runs to the plan.
-    let det = start; for(let y = 0; y < ytr; y++) det = det * (1 + muPre) + contrib[y];
-    const k = det > 0 && nums.nestEgg > 0 ? nums.nestEgg / det : 1;
     const gap = ages.map((a, i) => Math.max(0, (Number(sim.needed && sim.needed[i]) || 0) - (Number(sim.pensionData && sim.pensionData[i]) || 0)));
-    let seed = 20261128;
-    const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-    const gauss = () => { let u = 0, v = 0; while(!u) u = rnd(); while(!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    // Two seeded streams of market years: one before retirement, one after.
+    // Every run always draws the same number of years, so two plans meet the
+    // same markets and only the plan's own change moves the answer.
+    const stream = seed => { const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+      return () => { let u = 0, v = 0; while(!u) u = rnd(); while(!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }; };
+    const gaussPre = stream(20261128), gaussPost = stream(20261129);
     const paths = ages.map(() => new Float64Array(MC_RUNS));
     const atRet = new Float64Array(MC_RUNS);
+    for(let r = 0; r < MC_RUNS; r++){
+      let b = start;
+      for(let y = 0; y < ytr; y++) b = Math.max(0, b * (1 + muPre + MC_VOL_BEFORE * gaussPre()) + contrib[y]);
+      atRet[r] = b;
+    }
+    // Scale so the middle run at retirement is the plan's own nest egg.
+    const mid = Array.from(atRet).sort((a, b) => a - b)[Math.floor((MC_RUNS - 1) / 2)];
+    const k = mid > 0 && nums.nestEgg > 0 ? nums.nestEgg / mid : 1;
     let lasts = 0;
     const runouts = [];
     for(let r = 0; r < MC_RUNS; r++){
-      let b = start;
-      for(let y = 0; y < ytr; y++) b = Math.max(0, b * (1 + muPre + MC_VOL_BEFORE * gauss()) + contrib[y]);
-      b *= k; atRet[r] = b;
+      let b = (atRet[r] *= k);
       let out = null;
       for(let i = 0; i < ages.length; i++){
         paths[i][r] = Math.max(0, b);
-        if(b > 0){ b = b * (1 + muPost + MC_VOL_AFTER * gauss()) - gap[i]; if(b <= 0){ b = 0; if(gap[i] > 0 && out == null) out = ages[i]; } }
+        const g = gaussPost();
+        if(b > 0){ b = b * (1 + muPost + MC_VOL_AFTER * g) - gap[i]; if(b <= 0){ b = 0; if(gap[i] > 0 && out == null) out = ages[i]; } }
         else if(gap[i] > 0 && out == null) out = ages[i];
       }
       if(out == null) lasts++; else runouts.push(out);
@@ -9264,10 +9338,11 @@ function getMonteCarlo(){
     const q = (arr, p) => { const s = Array.from(arr).sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1))))]; };
     const p10 = paths.map(x => q(x, 0.1)), p50 = paths.map(x => q(x, 0.5)), p90 = paths.map(x => q(x, 0.9));
     const badI = p10.findIndex((v, i) => v <= 0 && gap[i] > 0);
+    const outAt = arr => { const i = arr.findIndex((v, j) => v <= 0 && gap[j] > 0); return i >= 0 ? ages[i] : null; };
     return { runs:MC_RUNS, pct:Math.round(lasts / MC_RUNS * 100), lasts, ages, p10, p50, p90,
       atRet:{ p10:q(atRet, 0.1), p50:q(atRet, 0.5), p90:q(atRet, 0.9) },
       atEnd:{ p10:p10[p10.length - 1], p50:p50[p50.length - 1], p90:p90[p90.length - 1] },
-      badRunout:badI >= 0 ? ages[badI] : null, lifeExp:ages[ages.length - 1] };
+      badRunout:badI >= 0 ? ages[badI] : null, likelyRunout:outAt(p50), kindRunout:outAt(p90), lifeExp:ages[ages.length - 1] };
   });
 }
 
@@ -9368,13 +9443,19 @@ function getLifeWallData(gran) {
     // ── Build unified year list ─────────────────────────────────────────
     const yearMap = {};
 
-    proj.forEach(p => {
+    proj.forEach((p, y) => {
+      // The first and last projection years are part-years. The saving rate
+      // compares a year of income with a year of saving, so a part-year's
+      // contributions are scaled to a full year (before, the current brick's
+      // "Saving X%" changed with the month: 27% in Nov, 46% in Jan).
+      const monthsIn = y === 0 ? 12 - CM : (y === proj.length - 1 && y > 0) ? CM : 12;
+      const fullYearContrib = monthsIn > 0 ? (Number(p.yearlyContrib) || 0) * 12 / monthsIn : 0;
       const annualIncome   = getEffective(p.year, 0).income   * 12;
       const annualExpenses = getEffective(p.year, 0).expenses * 12;
       yearMap[p.year] = { year: p.year, age: p.age,
         netWorth: p.total, realNetWorth: p.realTotal,
         inRetirement: false, depleted: false, shortfall: 0,
-        actualIncome: annualIncome, annualExpenses, annualContrib: p.yearlyContrib };
+        actualIncome: annualIncome, annualExpenses, annualContrib: fullYearContrib };
     });
 
     if (sim) {
@@ -20340,15 +20421,41 @@ const HZ_ID_HIDDEN = '[number hidden]';
 function hzMaskIds(text){
   if(typeof text !== 'string' || !text) return text;
   let t = text;
-  // Swedish personal identity / coordination number: (19|20)YYMMDD-XXXX, also without the dash.
-  t = t.replace(/\b(?:19|20)?\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]|6[1-9]|[78]\d|9[01])[-+]?\d{4}\b/g, HZ_ID_HIDDEN);
-  // IBAN (two letters, two digits, then groups).
-  t = t.replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, HZ_ID_HIDDEN);
-  // Card numbers: 16 digits in one run or in dashed groups of four; long digit runs (12+).
-  t = t.replace(/\b\d{4}(-?)\d{4}\1\d{4}\1\d{4}\d{0,3}\b/g, HZ_ID_HIDDEN);
-  t = t.replace(/\b\d{12,19}\b/g, HZ_ID_HIDDEN);
-  // Any number that follows a word naming an account, policy, customer or reference number, or a code.
-  t = t.replace(/((?:person(?:nummer|nr)|personal (?:id(?:entity)? )?number|samordningsnummer|konto(?:nummer|nr)?|account(?: no\.?| number| nr)?|clearing(?:nummer|nr)?|bankgiro|plusgiro|iban|bic|swift|policy(?: no\.?| number)?|försäkringsnummer|försäkringsnr|avtalsnummer|avtalsnr|kundnummer|kundnr|customer(?: no\.?| number)|medlemsnummer|member(?:ship)? number|referensnummer|reference(?: no\.?| number)?|ocr(?:-nummer)?|pin(?:-kod)?|lösenord|password|passcode|säkerhetskod|security code|cvc|cvv)\s*[:#.]?\s*)([A-Z]{0,4}[- ]?\d[\d \-\/.,]{2,}\d)/gi, '$1' + HZ_ID_HIDDEN);
+  const HID = HZ_ID_HIDDEN;
+  // Swedish personal identity / coordination number: (19|20)YYMMDD-XXXX, also
+  // without the dash, with a space, or with spaces round the dash.
+  t = t.replace(/(?<!\d)(?:19|20)?\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]|6[1-9]|[78]\d|9[01])(?:\s?[-+]\s?|\s)?\d{4}(?!\d)/g, HID);
+  // IBAN (two letters, two digits, then groups), in capitals or small letters.
+  t = t.replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/gi, m => /\d{6}/.test(m.replace(/\s/g, '')) ? HID : m);
+  // Card numbers: 16 digits in one run or in groups of four (dashes or spaces);
+  // 15-digit cards in 4-6-5; long digit runs (12+).
+  t = t.replace(/(?<!\d)\d{4}([- ]?)\d{4}\1\d{4}\1\d{4}\d{0,3}(?!\d)/g, HID);
+  t = t.replace(/(?<!\d)3[47]\d{2}[- ]?\d{6}[- ]?\d{5}(?!\d)/g, HID);
+  t = t.replace(/(?<!\d)\d{12,19}(?!\d)/g, HID);
+  // Passwords and short codes: whatever follows the word.
+  t = t.replace(/((?<![a-zåäö])(?:lösenord|losenord|password|passcode|säkerhetskod|security code)\s*[:=]\s*)\S+/gi, '$1' + HID);
+  t = t.replace(/((?<![a-zåäö])(?:cvc|cvv|pin(?:-?kod| code)?)\s*[:#=]?\s*)\d{3,8}(?!\d)/gi, '$1' + HID);
+  // A number that follows a word naming an account, policy, customer or reference
+  // number. Money and dates are never hidden: a number followed by kr/SEK/€…, a
+  // date, a year, or (after a loose word such as "account" or "policy") anything
+  // written like an amount stays as it is.
+  const STRONG = '[a-zåäö]*(?:nummer|number)|[a-zåäö]+[ -]?nr\\.?|[a-zåäö]+ no\\.?|bankgiro|plusgiro|bg|pg|iban|bic|ocr|clearing|customer id|kund-?id|acct\\.?|ref\\.?';
+  const LOOSE = 'konto|account|policy|reference|referens|avtal|customer|kund';
+  const isDate = v => /^(?:19|20)\d{2}[-\/.](?:0?[1-9]|1[0-2])(?:[-\/.](?:0?[1-9]|[12]\d|3[01]))?$/.test(v) || /^(?:19|20)\d{2}$/.test(v);
+  const isAmount = v => /^\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{1,2})?$/.test(v) || /^\d+[.,]\d{1,2}$/.test(v);
+  const afterMoney = rest => /^\s?(?:kr|sek|eur|usd|kes|:-|€|\$|£|%|kronor|per |a month|i månaden|\/mån)/i.test(rest);
+  const rule = (words, loose) => new RegExp('((?<![a-zåäö])(?:' + words + ')\\s*[:#.]?\\s*)((?:[A-Z]{1,4}[- ]?)?\\d[\\d \\-\\/.,]*\\d)', 'gi');
+  const hide = loose => (m, lead, val, off, all) => {
+    const pre = (/^[A-Za-z]+/.exec(val) || [''])[0];
+    if(pre && pre !== pre.toUpperCase()) return m;                 // a normal word, not a letter prefix
+    const v = val.replace(/[ .,\-\/]+$/, ''), digits = v.replace(/\D/g, '');
+    if(digits.length < 4 || isDate(v.replace(/^[A-Z]+[- ]?/, ''))) return m;
+    if(afterMoney(all.slice(off + m.length))) return m;
+    if(loose && isAmount(v)) return m;
+    return lead + HID + val.slice(v.length);
+  };
+  t = t.replace(rule(STRONG), hide(false));
+  t = t.replace(rule(LOOSE), hide(true));
   return t;
 }
 if(typeof window !== 'undefined') window.hzMaskIds = hzMaskIds;
@@ -20421,7 +20528,7 @@ ${facts.block}`;
     const usesGlobal = (a.growthRate == null || a.growthRate === (state.growthRate || 7));
     const at = a.accountType || 'standard';
     const taxDesc = at === 'isk' ? `ISK/KF annual drag ${a.taxRate ?? 0.88}%` : at === 'notax' ? 'no tax' : `exit tax on gains ${a.taxRate ?? 30}%`;
-    return `    · ${a.name} (owner: ${a.owner === 'spouse' ? 'spouse' : 'me'}): balance ${Math.round(a.balance).toLocaleString()} kr | contrib ${Math.round(a.monthlyContribution || 0).toLocaleString()} kr/mo | growth ${gr}%${usesGlobal ? ' (global default)' : ' (custom)'} | ${taxDesc}`;
+    return `    · ${a.name} (owner: ${a.owner === 'spouse' ? 'spouse' : a.owner === 'joint' ? 'joint (both)' : a.owner === 'me' ? 'me' : 'me (not chosen yet)'}): balance ${Math.round(a.balance).toLocaleString()} kr | contrib ${Math.round(a.monthlyContribution || 0).toLocaleString()} kr/mo | growth ${gr}%${usesGlobal ? ' (global default)' : ' (custom)'} | ${taxDesc}`;
   }).join('\n');
   // Per-pension detail for AI context (Bug 6)
   const pensionAccounts = (state.externalAssets || []).filter(a => a.assetType === 'pension');
@@ -20429,7 +20536,7 @@ ${facts.block}`;
     const pStart = p.startAge ?? state.retirementAge;
     const pEnd = p.endAge ? `age ${p.endAge}` : 'no end';
     const gapYears = pStart > state.retirementAge ? ` ← STARTS ${pStart - state.retirementAge} YRS AFTER RETIREMENT` : ' ← active at retirement';
-    return `    · ${p.name} (owner: ${p.owner === 'spouse' ? 'spouse' : 'me'}): ${Math.round(p.monthlyPayout || 0).toLocaleString()} kr/mo gross | starts age ${pStart} | ends ${pEnd}${gapYears}`;
+    return `    · ${p.name} (owner: ${p.owner === 'spouse' ? 'spouse' : p.owner === 'joint' ? 'joint (both)' : p.owner === 'me' ? 'me' : 'me (not chosen yet)'}): ${Math.round(p.monthlyPayout || 0).toLocaleString()} kr/mo gross | starts age ${pStart} | ends ${pEnd}${gapYears}`;
   }).join('\n');
   // Compute all three retirement-expense scenarios so the AI can quote any
   // of them accurately and never has to multiply manually. The active
@@ -22552,6 +22659,7 @@ renderAIPChips();
 
 // ══ INIT ═════════════════════════════════════════════════════════════════════
 loadState();
+syncAgeFromBirthYear();
 // Safety net for installs that predate the lang field — defaultState()
 // now seeds 'en', but a state restored from a pre-Phase-1 snapshot
 // won't have the key. Fall back explicitly rather than trusting the
@@ -24039,14 +24147,15 @@ if(_origNav){
     return out;
   };
   window.nlAutoInfo = () => ({ off:lsGet('autoBackup') === 'off', lastFile:lsGet('lastFileAt') });
-  window.nlAutoSetOff = function(off){ lsSet('autoBackup', off ? 'off' : null); if(!off) autoBackup(); toast(off ? 'Automatic backups are off on this device.' : 'Automatic backups are on. Today’s copy is kept.'); };
+  window.nlAutoSetOff = function(off){ lsSet('autoBackup', off ? 'off' : null); if(!off) autoBackup(); toast(off ? 'Automatic backups are off on this device.' : 'Automatic backups are on. Today’s copy is kept.');
+    if(window.NLP && NLP.renderPage && state.activePanel) NLP.renderPage(state.activePanel); if(typeof window.nlRender === 'function') window.nlRender(); };
   window.nlMarkFileSaved = function(){ lsSet('lastFileAt', new Date().toISOString()); if(typeof bus !== 'undefined') bus.emit('state:changed', { panel:state.activePanel }); };
   window.nlAutoBackupNow = () => autoBackup();
   async function copyOf(id){ if(id === 'first') return idbGet('backup'); return idbGet('auto:' + id); }
   window.nlAutoDownload = async function(id){
     let c = null; try { c = await copyOf(id); } catch(_){}
     if(!c || !c.data){ toast('That copy is no longer on this device.', 'warn'); return; }
-    downloadJSON('horizon-backup-' + String(c.at).slice(0, 10) + '.json', c.data);
+    downloadJSON('horizon-backup-' + (d => isNaN(d) ? String(c.at).slice(0, 10) : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date(c.at)) + '.json', c.data);
     window.nlMarkFileSaved();
   };
   let pendingCopy = null;
@@ -24071,7 +24180,9 @@ if(_origNav){
     if(!c || !c.data){ toast('That copy is no longer on this device.', 'warn'); return; }
     await autoBackup('Before going back to ' + shortDay(c.at));
     try {
+      const here = state.activePanel, hereSec = state.activeSection;   // stay on this page: only the data goes back
       _restoreFullBackup(JSON.parse(JSON.stringify(c.data)));
+      state.activePanel = here; state.activeSection = hereSec;
       invalidateSelectors(); save(); renderAll(); syncBar();
       toast('Back to ' + shortDay(c.at) + '. Today’s data is kept as a copy.');
     } catch(err){ toast('That copy could not be restored: ' + err.message, 'warn'); }
@@ -24288,7 +24399,7 @@ if(_origNav){
       if(!state.yearlyBases) state.yearlyBases = {};
       const b = state.yearlyBases[String(c.year)] || (state.yearlyBases[String(c.year)] = {});
       if(!Array.isArray(b[L[1]])) b[L[1]] = copy;
-      if(!('cascade' in b)) b.cascade = true;
+      if(!('cascade' in b) || !['income','expenses','savings'].some(f => f !== L[1] && b[f] != null)) b.cascade = true;
       return b[L[1]];
     }
     const pm = parseMonth(c.month);
@@ -24303,7 +24414,12 @@ if(_origNav){
     if(c.where === 'year'){
       if(!state.yearlyBases) state.yearlyBases = {};
       const b = state.yearlyBases[String(c.year)] || (state.yearlyBases[String(c.year)] = {});
-      b.savings = amount; if(!('cascade' in b)) b.cascade = true; return;
+      // "From YEAR" must flow on even when an earlier "only YEAR" edit switched the flow off.
+      const ownOther = ['income','expenses'].some(f => b[f] != null);
+      b.savings = amount;
+      if(!ownOther || b.cascade !== false) b.cascade = true;
+      else { const n = state.yearlyBases[String(+c.year + 1)] || (state.yearlyBases[String(+c.year + 1)] = {}); n.savings = amount; if(!('cascade' in n)) n.cascade = true; }
+      return;
     }
     const pm = parseMonth(c.month);
     if(!state.monthlyOverrides) state.monthlyOverrides = {};
@@ -24391,10 +24507,24 @@ if(_origNav){
       return;
     }
     const arr = writableList(c);
-    if(c.kind === 'add_line'){ arr.push({ id:genId(), name:c.name, amount:c.amount, type:c.type }); return; }
+    // "Your plan" and "from YEAR" must also reach later years and months that keep
+    // their own copy of the list (made by an earlier change to another line). A
+    // copy is changed only where the line still has the amount it had here, so a
+    // later change the person made on purpose is left alone.
+    const flow = fn => {
+      if(c.where !== 'plan' && c.where !== 'year') return;
+      const f = LISTS[c.list][1], from = c.where === 'year' ? +c.year : -Infinity;
+      Object.keys(state.yearlyBases || {}).map(Number).filter(y => y > from).sort((a, b) => a - b).forEach(y => { const l = state.yearlyBases[y] && state.yearlyBases[y][f]; if(Array.isArray(l) && l !== arr) fn(l); });
+      Object.keys(state.monthlyOverrides || {}).filter(k => +k.slice(0, 4) >= from).forEach(k => { const l = state.monthlyOverrides[k] && state.monthlyOverrides[k][f]; if(Array.isArray(l) && l !== arr) fn(l); });
+    };
+    if(c.kind === 'add_line'){ arr.push({ id:genId(), name:c.name, amount:c.amount, type:c.type });
+      flow(l => { if(!l.some(x => norm(x.name) === norm(c.name))) l.push({ id:genId(), name:c.name, amount:c.amount, type:c.type }); }); return; }
     const i = arr.findIndex(x => norm(x.name) === norm(c.name));
     if(i < 0) throw new Error(`${c.name} is no longer in the plan`);
-    if(c.kind === 'remove_line') arr.splice(i, 1); else arr[i].amount = c.amount;
+    const was = Number(arr[i].amount) || 0;
+    const same = l => l.findIndex(x => norm(x.name) === norm(c.name) && Math.round(Number(x.amount) || 0) === Math.round(was));
+    if(c.kind === 'remove_line'){ arr.splice(i, 1); flow(l => { const j = same(l); if(j >= 0) l.splice(j, 1); }); }
+    else { arr[i].amount = c.amount; flow(l => { const j = same(l); if(j >= 0) l[j].amount = c.amount; }); }
   }
 
   // ── Prepare (assistant), Apply / Drop / Undo (person) ──
@@ -24424,7 +24554,9 @@ if(_origNav){
     const live = liveChanges(p); if(!live.length) return;
     const before = snapshot();
     try {
-      live.forEach(c => { const r = checkChange(c); if(r.error) throw new Error(r.error); });
+      live.forEach(c => { const r = checkChange(c); if(r.error) throw new Error(r.error);
+        // Say what really changes now: the plan or the currency may have moved since the card was prepared.
+        if(r.change && r.change.label){ c.label = r.change.label; if(r.change.short) c.short = r.change.short; } });
       live.forEach(applyChange);
     } catch(err){
       FIELDS.forEach(f => { state[f] = before[f]; });
@@ -24450,6 +24582,8 @@ if(_origNav){
     if(rest.length){
       const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
       n.proposals[id] = { id, at:Date.now(), ask:p.ask, summary:p.summary, changes:rest, status:'pending' };
+      // The rest get their own card in the conversation, so "See it in the conversation" leads somewhere.
+      n.chat.push({ role:'assistant', content:`${rest.length === 1 ? 'This change is' : 'These changes are'} still waiting for your answer.`, at:Date.now(), proposal:id });
       save(); render();
     }
   };
@@ -24532,10 +24666,10 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     return turns;
   }
   const cleanReply = t => String(t || '').replace(/```[\s\S]*?```/g, '').trim();
-  async function send(text){
+  async function send(text, opts){
     text = String(text || '').trim(); if(!text || busy) return;
     const n = NL();
-    n.chat.push({ role:'user', content:text, at:Date.now(), page:state.activePanel || '' });
+    if(!(opts && opts.noEcho)) n.chat.push({ role:'user', content:text, at:Date.now(), page:state.activePanel || '' });
     n.chat = n.chat.slice(-200);
     pendingChoices = null; currentAsk = text;
     save(); nlFlip('chat');
@@ -24559,7 +24693,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
         let res;
         try { res = await _aiChatRequest(key, body, withFallback); }
         catch(netErr){ if(!withFallback) throw netErr; withFallback = false; res = await _aiChatRequest(key, body, false); }
-        if(res.status === 401) throw new Error('Your Claude key was not accepted. Check it in Settings, under AI Keys.');
+        if(res.status === 401) throw new Error('Your Claude key was not accepted. Check it in Settings, under Assistant.');
         if(res.status === 429) throw new Error('Too many requests right now. Wait a moment and try again.');
         if(res.status === 400 && withFallback){
           const t = await res.text();
@@ -24587,7 +24721,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
           results.push((() => {
           let out;
           if(c.name === 'propose_changes'){ statusText = 'Preparing changes'; out = prepare(c.input); if(out.ok) proposalId = out.id; }
-          else if(c.name === 'ask_choice'){ const o = (c.input && c.input.options || []).map(String).slice(0,4); choices = { question:String(c.input && c.input.question || ''), options:o }; out = { ok:true, note:'Shown as buttons. Stop here and wait for their answer.' }; }
+          else if(c.name === 'ask_choice'){ const o = [].concat((c.input && c.input.options) || []).map(String).slice(0,4); choices = { question:String(c.input && c.input.question || ''), options:o }; out = { ok:true, note:'Shown as buttons. Stop here and wait for their answer.' }; }
           else { statusText = _aiToolLabel(c.name, c.input).replace(/…$/, ''); const r = _aiToolResultText(c.name, c.input); return { type:'tool_result', tool_use_id:c.id, content:r.text, ...(r.isError ? { is_error:true } : {}) }; }
           return { type:'tool_result', tool_use_id:c.id, content:JSON.stringify(out), ...(out.error ? { is_error:true } : {}) };
           })());
@@ -24596,7 +24730,11 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
         convo.push({ role:'user', content:results });
         if(step === AI_CHAT_MAX_STEPS - 1) reply = textNow;
       }
-    } catch(err){ failed = err.message || String(err); }
+    } catch(err){ failed = err.message || String(err);
+      // Plain words for the two failures a person can do nothing technical about.
+      if(/failed to fetch|networkerror|load failed/i.test(failed)) failed = 'Horizon could not reach the assistant. Check the internet connection and try again.';
+      else if(/unexpected token|not valid json|is not a function|cannot read prop/i.test(failed)) failed = 'The assistant sent an answer Horizon could not read. Please try again.';
+    }
     busy = false; statusText = '';
     if(failed) n.chat.push({ role:'assistant', kind:'error', content:failed, retry:text, at:Date.now() });
     else {
@@ -24638,7 +24776,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     render();
     return true;
   };
-  window.nlRetry = function(i){ const m = NL().chat[i]; if(m && m.retry){ NL().chat.splice(i, 1); NL().chat.splice(i - 1, 1); send(m.retry); } };
+  window.nlRetry = function(i){ const m = NL().chat[i]; if(m && m.retry){ const c = NL().chat; c.splice(i, 1); const q = c[i - 1], mine = q && q.role === 'user' && !q.kind; if(mine) c.splice(i - 1, 1); send(m.retry, mine ? undefined : { noEcho:true }); } };
   window.nlChoose = function(opt){ send(opt); };
 
   // ── Drawing the two faces ──
@@ -24776,7 +24914,9 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     items.push({ t:'History', s:'History', fn:'nlShowHistory()' });
     items.push({ t:'How this works', s:'Help', fn:'nlShowHow()' });
     if(face === 'chat' && n.chat.length) items.push({ t:'Clear the conversation', s:'Clear', fn:'nlClear()' });
-    const draw = (short, count) => { row.innerHTML = items.slice(0, count).map(i => `<button class="nl-link${i.main ? ' main' : ''}" type="button" onclick="${i.fn}">${short ? i.s : i.t}</button>`).join(''); };
+    // Names typed by the person can sit in a label or a link; they must never become HTML.
+    const att = v => String(v == null ? '' : v).replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const draw = (short, count) => { row.innerHTML = items.slice(0, count).map(i => `<button class="nl-link${i.main ? ' main' : ''}" type="button" onclick="${att(i.fn)}">${att(short ? i.s : i.t)}</button>`).join(''); };
     let count = items.length; draw(false, count);
     if(row.scrollWidth > row.clientWidth + 1){ draw(true, count); while(row.scrollWidth > row.clientWidth + 1 && count > 1){ count--; draw(true, count); } }
   }
@@ -24805,8 +24945,13 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
   window.nlOpenAssistant = function(){ nlFlip('chat'); setTimeout(() => $('nl-ask-input')?.focus(), 0); };
   window.nlFace = () => face;
   window.nlClear = function(){
-    const n = NL(); const old = n.chat; n.chat = []; pendingChoices = null; save(); render();
-    toast('Conversation cleared', '', { label:'Undo', fn:() => { NL().chat = old.concat(NL().chat); save(); render(); } });
+    const n = NL(); const old = n.chat; n.chat = []; pendingChoices = null;
+    // Changes still waiting go with the conversation they were prepared in;
+    // otherwise they would wait in the Overview with no card to read.
+    const waiting = Object.values(n.proposals || {}).filter(p => p.status === 'pending');
+    waiting.forEach(p => { p.status = 'dropped'; p.clearedWith = true; });
+    save(); render();
+    toast(waiting.length ? `Conversation cleared, and ${waiting.length === 1 ? 'the change that was waiting' : 'the changes that were waiting'} dropped` : 'Conversation cleared', '', { label:'Undo', fn:() => { NL().chat = old.concat(NL().chat); waiting.forEach(p => { if(p.clearedWith){ p.status = 'pending'; delete p.clearedWith; } }); save(); render(); } });
   };
 
   // ── Sheets: History and How this works ──

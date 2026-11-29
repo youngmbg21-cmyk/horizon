@@ -176,7 +176,8 @@
     const t = (tabs || []).filter(x => x.on || x.count == null || x.count !== 0 || x.keep);
     return `<div class="nl-head"><h1 class="nl-title">${H(title)}</h1>${t.length ? `<div class="nl-tabs-row" role="tablist">${t.map(x => `<button type="button" role="tab" class="nl-tab${x.on ? ' on' : ''}${x.filter ? ' filt' : ''}" aria-selected="${!!x.on}" ${x.onclick ? `onclick="${H(x.onclick)}"` : (panel ? `onclick="NLP.tab('${panel}','${x.key}')"` : '')}>${H(x.label)}${x.count != null ? `<i>${H(x.count)}</i>` : ''}</button>`).join('')}</div>` : ''}${actions ? `<div class="nl-acts">${actions}</div>` : ''}</div>`;
   };
-  NLP.tab = (panel, key) => { const st = NLP.ui(panel); st.tab = key; st.chosen = null; st.open = null; NLP.renderPage(panel); };
+  NLP.tab = (panel, key) => { const st = NLP.ui(panel); if(st.tab !== key && Array.isArray(st.wif)) st.wif = [];   // a what-if is only a look: leaving the tab ends it
+    st.tab = key; st.chosen = null; st.open = null; NLP.renderPage(panel); };
   NLP.tabOf = (panel, dflt) => NLP.ui(panel).tab || dflt;
   NLP.badge = (text, kind) => `<span class="nl-b ${kind || 'grey'}">${H(text)}</span>`;
   NLP.pill = (label, onclick, attrs) => `<button type="button" class="nl-gp" onclick="${H(onclick)}" ${attrs || ''}>${H(label)}</button>`;
@@ -444,7 +445,8 @@
       if(e.key === 'ArrowRight'){ e.preventDefault(); setPanelW(w - 24, true); }
       if(e.key === 'Home'){ e.preventDefault(); setPanelW(PANEL_W_DEFAULT, true); }
     });
-    window.addEventListener('resize', () => { const w = side.getBoundingClientRect().width; if(w > panelMax()) setPanelW(panelMax(), false); });
+    window.addEventListener('resize', () => { if(document.documentElement.classList.contains('nl-phone')) return;   // on a phone the panel is a full-width sheet
+      const w = side.getBoundingClientRect().width; if(w > panelMax()) setPanelW(panelMax(), false); });
   }
   initResize();
 

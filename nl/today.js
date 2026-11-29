@@ -141,12 +141,10 @@
     const run = months.map(m => num(m.funFund));
     const short = months.filter(m => num(m.funFund) < 0);
     const trips = tripsInWindow(months);
-    let tripCause = false;
-    if(short.length && trips.length){
-      const runNoTrips = NLP.whatIf(s => { s.trips = []; }, () => get12Months().map(m => num(m.funFund)));
-      tripCause = Math.min(...runNoTrips) >= 0;
-    }
-    return { nums, life, months, ti12, sv12, savePct, bricks, green, amber, red, run, short, trips, tripCause, items:needs({ nums, life, months, short, trips, tripCause }).concat(reminders()) };
+    // Trips that don't fit: the same check Plans › Trips uses, so both pages agree.
+    const noFit = (state.trips || []).filter(t => window.NLPplans && NLPplans.statusOf && NLPplans.statusOf(t).key === 'nofit').map(t => t.name);
+    const tripCause = noFit.length > 0;
+    return { noFit, nums, life, months, ti12, sv12, savePct, bricks, green, amber, red, run, short, trips, tripCause, items:needs({ nums, life, months, short, trips, tripCause, noFit }).concat(reminders()) };
   }
 
   // ── Needs you: each item says what, why, and where it is fixed ────────
@@ -178,13 +176,11 @@
       });
     }
     if(d.tripCause){
-      const firstShort = d.short[0].key;
-      const cause = [...new Set(d.trips.filter(t => t.key <= firstShort).map(t => t.trip))];
-      const names = cause.length ? cause : [...new Set(d.trips.map(t => t.trip))];
+      const names = d.noFit;
       out.push({
-        id:'trips', text:names.length === 1 ? `${names[0]} doesn’t fit the next 12 months` : 'Trips take the Fun Fund below zero',
-        detail:`Without ${names.length === 1 ? 'this trip' : 'the trips'} the Fun Fund would stay above zero${names.length > 1 ? ': ' + listWords(names.slice(0, 3)) : ''}`,
-        why:`Without ${names.length === 1 ? 'this trip' : 'these trips'} every month would stay above zero.`,
+        id:'trips', text:names.length === 1 ? `${names[0]} doesn’t fit the next 12 months` : `${names.length} trips don’t fit the next 12 months`,
+        detail:names.length === 1 ? 'It takes the Fun Fund below zero. Plans › Trips shows ways to make it fit.' : `${listWords(names.slice(0, 3))}${names.length > 3 ? ' and more' : ''}. Plans › Trips shows ways to make them fit.`,
+        why:`${names.length === 1 ? 'This trip takes' : 'These trips take'} the Fun Fund below zero.`,
         badge:{ text:'Needs you now', kind:'ruby' }, act:'See ways to make it fit', go:"NLP.today.go('trips')",
       });
     }
@@ -253,7 +249,7 @@
     (state.trips || []).forEach(t => (t.expenses || []).forEach(e => {
       const d = Date.parse(e.date || ''); if(!d) return;
       const days = Math.ceil((d - Date.now()) / 864e5); if(days < 0 || days > 14) return;
-      add('trip', { sub:String(t.id) + ':' + String(e.id || e.name), period:String(e.date), text:`${t.name}: ${e.name}, ${NLP.money(e.amount)}`, detail:`Due ${new Date(d).toLocaleDateString('en-GB', { day:'numeric', month:'short' })}, from Plans › Trips`, why:'A trip cost is coming up soon.', badge:{ text:days === 0 ? 'Today' : `In ${days} ${plural(days, 'day', 'days')}`, kind:'steel' }, act:'Open the trip', run:() => goTab('nl-plans', 'trips') });
+      add('trip', { sub:String(t.id) + ':' + String(e.id || e.name), period:String(e.date), text:`${t.name}: ${e.name}, ${NLP.money(e.amount)}`, detail:`Due ${new Date(d).toLocaleDateString('en-GB', { day:'numeric', month:'short' })}, from Plans › Trips`, why:'A trip cost is coming up soon.', badge:{ text:days === 0 ? 'Today' : `In ${days} ${plural(days, 'day', 'days')}`, kind:'steel' }, act:'Open the trip', run:() => { goTab('nl-plans', 'trips'); setTimeout(() => { if(window.NLPplans && NLPplans.choose) NLPplans.choose(t.id); }, 80); } });
     }));
     // 4. Pensions: each April, when the yearly statements arrive.
     if(now.getMonth() === 3)
@@ -281,7 +277,7 @@
     const yearly = { 2:!r.off.tax, 3:!r.off.pension || !r.off.tax, 4:!r.off.tax, 8:!r.off.insurance };
     const monthly = !r.off.bank || !r.off.backup;
     const cells = ['J','F','M','A','M','J','J','A','S','O','N','D'].map((l, i) => `<span><i class="${yearly[i] ? 'y' : monthly ? 'm' : ''}${i === m ? ' n' : ''}"></i>${l}</span>`).join('');
-    const parts = [monthly ? 'Light: every month (bank file, backup)' : '', Object.values(yearly).some(Boolean) ? 'Dark: ' + [!r.off.tax ? 'tax return Mar–May' : '', !r.off.pension ? 'pensions Apr' : '', !r.off.insurance ? 'insurance Sep' : ''].filter(Boolean).join(', ') : ''].filter(Boolean).join('. ');
+    const parts = [monthly ? 'Light: every month (' + [!r.off.bank ? 'bank file' : '', !r.off.backup ? 'backup' : ''].filter(Boolean).join(', ') + ')' : '', Object.values(yearly).some(Boolean) ? 'Dark: ' + [!r.off.tax ? 'tax return Mar–May' : '', !r.off.pension ? 'pensions Apr' : '', !r.off.insurance ? 'insurance Sep' : ''].filter(Boolean).join(', ') : ''].filter(Boolean).join('. ');
     return `<div class="tdy-cap">Reminders this year</div><div class="tdy-cal">${cells}</div><div class="nlp-small tdy-cal-t">${H(parts)}.</div>`;
   }
   function comingUp(){
@@ -561,8 +557,10 @@
     else if(r.verdictKey === 'borderline') lead = `You’re nearly on track: your money lasts to about ${r.runout}.`;
     else lead = `Your money runs out at ${r.runout}, before ${L}.`;
     const groups = [];
-    if(n) groups.push({ title:'Needs you', rows:items.map(it => ({ text:H(it.text), badge:it.badge, link:{ label:it.act, onclick:it.go } })) });
-    let button = n ? { label:items[0].act, onclick:items[0].go } : null;
+    // Plan items carry a ready link (go); reminders carry an action (run).
+    const goOf = it => it.go || `NLP.today.remAct('${it.id}')`;
+    if(n) groups.push({ title:'Needs you', rows:items.map(it => ({ text:H(it.text), badge:it.badge, link:{ label:it.act, onclick:goOf(it) } })) });
+    let button = n ? { label:items[0].act, onclick:goOf(items[0]) } : null;
     if(wi){
       const a = runWhatIf(wi.kind, wi.val);
       const lasts = a.runout && a.runout < L ? `runs out at ${a.runout}` : `lasts past ${L}`;

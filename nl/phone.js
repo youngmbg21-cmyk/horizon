@@ -46,7 +46,7 @@ html.nl.nl-phone .nl-page .nl-wrap { padding:12px 16px 24px; }
 html.nl.nl-phone .nl-head { flex-wrap:wrap; gap:6px 16px; }
 html.nl.nl-phone .nl-title { font-size:22px; padding-bottom:4px; }
 html.nl.nl-phone .nl-head .nl-tabs-row { order:3; flex-basis:100%; }
-html.nl.nl-phone .nl-acts { padding-bottom:4px; }
+html.nl.nl-phone .nl-acts { padding-bottom:4px; flex-wrap:wrap; min-width:0; max-width:100%; }
 html.nl.nl-phone .nl-two { grid-template-columns:minmax(0,1fr); }
 html.nl.nl-phone .nl-fcards { grid-template-columns:repeat(2,minmax(0,1fr)); }
 html.nl.nl-phone .nl-field { grid-template-columns:minmax(0,1fr) auto; }
@@ -98,6 +98,16 @@ html.nl.nl-phone table.nl-tbl td[colspan] { flex:1 1 100%; }
   function openSheet(){ if(isPhone()) document.getElementById('nl-side')?.classList.add('open'); }
   function closeSheet(){ document.getElementById('nl-side')?.classList.remove('open'); }
   NLP.openSheet = openSheet; NLP.closeSheet = closeSheet;
+  // A button in the sheet that acts on the page (a what-if, an editor, a row, a
+  // tab) would act behind the open sheet, where it cannot be seen: close the
+  // sheet so the result shows. Buttons that work inside the sheet (the
+  // assistant, History, Apply, Undo) keep it open.
+  document.addEventListener('click', e => {
+    if(!isPhone()) return;
+    const b = e.target.closest && e.target.closest('#nl-side [onclick]'); if(!b) return;
+    const oc = b.getAttribute('onclick') || '';
+    if(/^(NLF|NLM|NBK|NLPplans|NLS)\.|^NLP\.(tab|go|choose|today|review)\b|^nlSetup/.test(oc) && !/NLP\.ask|propose|prepare/i.test(oc)) setTimeout(closeSheet, 0);
+  }, true);   // capture: the button may be redrawn (and so detached) by its own action
 
   function sync(){
     if(!isPhone()) return;

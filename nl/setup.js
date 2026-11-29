@@ -163,7 +163,7 @@
       v = `<div class="nls-pills"><span class="nl-seg" role="group" aria-label="Relationship">${MARITAL.map(x => `<button type="button" data-pick="marital" data-v="${x[0]}" aria-pressed="${m === x[0]}">${x[1]}</button>`).join('')}</span>`
         + `<span class="nl-seg" role="group" aria-label="People at home">${[[1,'Just me'],[2,'Two of us']].map(x => `<button type="button" data-pick="people" data-v="${x[0]}" aria-pressed="${p === x[0]}">${x[1]}</button>`).join('')}</span></div>`;
     }
-    else if(k === 'age') v = `<span class="nls-num"><input type="number" class="nl-num-in" id="nls-age" data-f="age" data-nl-keep="no" min="18" max="99" step="1" value="${H(val('age') || '')}"> <span>years old</span></span>`;
+    else if(k === 'age') v = `<span class="nls-num"><input type="number" class="nl-num-in" id="nls-age" data-f="age" data-nl-keep="no" min="18" max="99" step="1" value="${H(val('age') || '')}"> <span>years old${state.birthYear ? ` · goes up by itself each January` : ''}</span></span>`;
     else if(k === 'retire') v = `<span class="nls-num"><input type="number" class="nl-num-in" id="nls-retire" data-f="retire" data-nl-keep="no" min="19" max="100" step="1" value="${H(val('retire') || '')}"> <span>years old</span></span>`;
     else if(k === 'income'){
       const lines = incomeLines(), cur = H(typeof sym === 'function' ? sym() : '');
@@ -366,7 +366,7 @@
         field = f === 'age' ? 'age' : 'retire'; v = n; shown = n;
       }
       else if(f === 'income'){
-        const n = Number(String(raw).replace(/[^\d.]/g, '')); if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
+        const n = /\d/.test(String(raw)) ? parseMoney(raw) : NaN; if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
         field = 'income'; v = n / curRate(); shown = NLP.money(v) + ' a month';
       }
       else if(f === 'goals'){ field = 'goals'; v = raw.slice(0, 600); shown = v; }
@@ -614,7 +614,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       const si = syncInfo();
       body += syncRows(si);
       const ai = autoInfo();
-      body += row('autobackup', 'Automatic backups', `<div class="nls-val">${ai.off ? 'Off on this device' : 'On, every day'}</div>` + det(ai.off ? 'Turn it on to keep a copy of everything each day you open Horizon.' : 'A copy of everything on this device each day you open Horizon. Keeps 14 days and 12 months. Never your Claude key.'),
+      body += row('autobackup', 'Automatic backups', `<div class="nls-val">${ai.off ? 'Off on this device' : 'On, every day'}</div>` + det(ai.off ? 'Turn it on to keep a copy of your plan each day you open Horizon.' : 'A copy of your plan, notes and settings each day you open Horizon. Keeps 14 days and 12 months. Never your Claude key, and not the files in Notebook: keep those yourself (Notebook › Files › Download all files).'),
         ai.off ? `${NLP.badge('Off', 'grey')} ${NLP.link('Turn on', 'nlAutoSetOff(false)')}` : `${NLP.badge('On', 'green')} ${NLP.link('Turn off', 'nlAutoSetOff(true)')}`);
       const lf = dayDate(ai.lastFile);
       body += row('backup', 'Save to a file', `<div class="nls-val">Last file: ${lf ? H(lf.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' })) : 'never'}</div>` + det('Copies here go if this browser is cleared. Save one as a file each month.'),
@@ -685,7 +685,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       if(key === 'currency'){ v = v.toUpperCase(); if(/EURO/.test(v)) v = 'EUR'; if(/DOLLAR/.test(v)) v = 'USD'; if(/KRONA|KRONOR/.test(v)) v = 'SEK'; if(/SHILLING/.test(v)) v = 'KES'; if(typeof CURRENCY_SYMBOLS !== 'undefined' && !CURRENCY_SYMBOLS[v]) return { error:'Currency must be SEK, USD, EUR or KES.' }; }
       else if(key === 'displayMode'){ v = /fut|nom/i.test(v) ? 'nominal' : /today|real/i.test(v) ? 'real' : ''; if(!v) return { error:'Use today or future.' }; }
       else if(key === 'lang'){ v = /^(sv|swe|sven)/i.test(v) ? 'sv' : /^(en|eng)/i.test(v) ? 'en' : ''; if(!v) return { error:'Use en or sv.' }; }
-      else { const s = SET[key], n = Number(v.replace(/[^\d.]/g, '')); if(!(n >= s.min && n <= s.max)) return { error:`${s.label} must be between ${s.min} and ${s.max}.` }; v = n; }
+      else { const s = SET[key], n = /\d/.test(String(v)) ? parseNum(v) : NaN; if(!(n >= s.min && n <= s.max)) return { error:`${s.label} must be between ${s.min} and ${s.max}.` }; v = n; }
       if(String(SET[key].get()) === String(v)) return { ok:true, note:'It is already set to that. Nothing to suggest.' };
       tui().sug[key] = { value:v, why:input.why ? String(input.why).slice(0, 200) : '' };
       if(state.activePanel === SETTINGS) NLP.renderPage(SETTINGS); else NLP.refreshPanel();

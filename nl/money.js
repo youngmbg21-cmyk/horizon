@@ -23,7 +23,7 @@
   const rateNow = () => (typeof rate === 'function' ? rate() : 1) || 1;
   const curSym = () => (typeof CURRENCY_SYMBOLS !== 'undefined' && CURRENCY_SYMBOLS[state.currency]) || state.currency || 'kr';
   const toShown = v => Math.round((Number(v) || 0) * rateNow());
-  const fromShown = v => Math.round(parseNum(v) / rateNow());
+  const fromShown = v => Math.round(parseMoney(v) / rateNow());
   const nlHistory = () => (state.nl && Array.isArray(state.nl.history)) ? state.nl.history : [];
   const txs = () => Array.isArray(state.transactions) ? state.transactions : [];
   const LISTF = { expenses:{ base:'baseExpenses', eff:'expenseItems' }, income:{ base:'baseIncome', eff:'incomeItems' } };
@@ -77,7 +77,13 @@
   }
   const hasWord = (text, kw) => { const i = text.indexOf(kw); if(i < 0) return false; return i === 0 || /[^a-zåäöéü0-9]/.test(text[i - 1]); };
   function bankMonths(){
-    const ms = [...new Set(txs().map(t => String(t.date || '').slice(0, 7)).filter(k => /^\d{4}-\d{2}$/.test(k)))].sort();
+    const dates = txs().map(t => String(t.date || '')).filter(d => /^\d{4}-\d{2}-\d{2}/.test(d)).sort();
+    let ms = [...new Set(txs().map(t => String(t.date || '').slice(0, 7)).filter(k => /^\d{4}-\d{2}$/.test(k)))].sort();
+    // A file usually starts and ends part-way through a month. A part-month would
+    // be averaged as if it were a whole one (and make a line look cheaper than it
+    // is), so it is left out when whole months remain.
+    if(ms.length > 1 && dates.length && +dates[dates.length - 1].slice(8, 10) < 25 && dates[dates.length - 1].slice(0, 7) === ms[ms.length - 1]) ms = ms.slice(0, -1);
+    if(ms.length > 1 && dates.length && +dates[0].slice(8, 10) > 7 && dates[0].slice(0, 7) === ms[0]) ms = ms.slice(1);
     return ms.slice(-3);
   }
   // { found, names:[bank words], avg (SEK a month), months:[keys], count }
@@ -315,7 +321,13 @@
       if(ok !== false){ st.open = null; st.edit = null; st.filt = field; st.chosen = (field === 'expenses' ? 'e:' : 'i:') + norm(name); NLP.renderPage(PANEL); }
       return;
     }
-    const r = (NLM._rows || {})[st.open]; if(!r) return;
+    const r0 = (NLM._rows || {})[st.open]; if(!r0) return;
+    // The box shows a rounded amount in the chosen currency. Left untouched, the
+    // stored amount must stay exactly as it was (4 415 kr must not become 4 418).
+    const amountKept = parseMoney(raw) === toShown(r0.amount) ? (Number(r0.amount) || 0) : amount;
+    return saveLineAs(st, v, ed, r0, amountKept);
+  };
+  function saveLineAs(st, v, ed, r, amount){
     if(r.kind === 'savings'){
       const ok = NLP.record(`Savings target: ${money(r.amount)} → ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => writeSavings(s, ed.where, v, amount));
       if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
@@ -331,7 +343,7 @@
       it.amount = amount; it.type = type;
     });
     if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
-  };
+  }
   NLM.removeLine = function(){
     const st = ui(), v = viewMonth(), ed = st.edit || {};
     const r = (NLM._rows || {})[st.open]; if(!r || r.kind !== 'line') return;
@@ -401,7 +413,7 @@
       if(st.open === r.id && (r.kind === 'line' || r.kind === 'savings')) h += editorHtml(r, v);
     });
     if(st.open === 'add') h += editorHtml('add', v);
-    if(!shown.length && st.open !== 'add') h += `<tr><td></td><td colspan="${span}"><span class="sub">No ${f === 'suggested' ? 'suggested' : f} lines in ${H(monLabel(v.key))}.</span></td></tr>`;
+    if(!shown.length && st.open !== 'add') h += `<tr><td></td><td colspan="${span}"><span class="sub">No ${f === 'suggested' ? 'suggested' : f === 'expenses' ? 'expense' : f} lines in ${H(monLabel(v.key))}.</span></td></tr>`;
     h += `</tbody></table></div>`;
     if(f !== 'savings' && f !== 'suggested' && st.open !== 'add') h += `<p class="nlm-foot">${NLP.link(f === 'income' ? '+ Add an income line' : '+ Add a line', 'NLM.addLine()')}</p>`;
     return h;
@@ -663,7 +675,7 @@
     const rowHtml = (r, n) => {
       const src = yearSource(r), sugs = yearSugs(r.year);
       let sub = H(src.text);
-      if(r.overrideMonths) sub += ` · ${r.overrideMonths} month${r.overrideMonths > 1 ? 's' : ''} with their own changes`;
+      if(r.overrideMonths) sub += ` · ${r.overrideMonths} ${r.overrideMonths > 1 ? 'months with their own changes' : 'month with its own changes'}`;
       if(r.trips) sub += ` · trips ${H(money(r.trips))}`;
       if(r.year === retireYear) sub += `. You retire this year, at ${r.age}. <span class="nl-inrow">${NLP.link('See retirement on Future', "NLP.go('nl-future')")}</span>`;
       let extra = '';
@@ -678,7 +690,7 @@
       if(hide.has(r.year)){
         let j = k; while(j + 1 < rows.length && hide.has(rows[j + 1].year)) j++;
         const first = rows[k].year, last = rows[j].year, cnt = j - k + 1, src = yearSource(r).text.toLowerCase();
-        h += `<tr><td class="mk">·</td><td colspan="6"><span class="sub nlm-runs">${first} to ${last}: ${cnt} more years, ${H(src)}. ${NLP.link('Show all', 'NLM.yearsAll()')}</span></td></tr>`;
+        h += `<tr><td class="mk">·</td><td colspan="6"><span class="sub nlm-runs">${first === last ? first : first + ' to ' + last}: ${cnt} more year${cnt === 1 ? '' : 's'}, ${H(src)}. ${NLP.link('Show all', 'NLM.yearsAll()')}</span></td></tr>`;
         k = j + 1; continue;
       }
       h += rowHtml(r, k + 1); k++;
@@ -918,11 +930,11 @@
         if(me && me.short){ const f = savingsFix(me); if(f) groups.push({ title:'A way to fix it', rows:[door(H(`Save less in ${monLong(v.key)} only`), fixBadge(v.key, f), fixLink(v.key))] }); button = fixPrepared(v.key) ? { label:'See the prepared fix', onclick:'NLM.seeFix()' } : { label:`Prepare a fix for ${monLong(v.key)}`, onclick:`NLM.proposeFix('${v.key}')` }; }
         return { headline, graphic, groups, button:button || { label:'See it on Forecast', onclick:"NLM.tab('forecast')" } };
       }
-      if(r.kind === 'trip') return { headline:`${r.name} is a trip cost from Plans.`, graphic, groups:[{ title:'This line', rows:[door('Trip costs are kept with the trip, so change them there.', { text:'Trip', kind:'steel' }, { label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" })] }], button:{ label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" } };
-      if(isSug(r)) return { headline:`${r.name} has a change waiting for you.`, graphic, groups:[], button:null };
+      if(r.kind === 'trip') return { headline:`${H(r.name)} is a trip cost from Plans.`, graphic, groups:[{ title:'This line', rows:[door('Trip costs are kept with the trip, so change them there.', { text:'Trip', kind:'steel' }, { label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" })] }], button:{ label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" } };
+      if(isSug(r)) return { headline:`${H(r.name)} has a change waiting for you.`, graphic, groups:[], button:null };
       if(r.kind === 'savings') return { headline:`Your savings target, ${monLong(v.key)}.`, graphic, groups:[{ title:'Where it comes from', rows:[door(H(r.src.text), r.src.only ? { text:'This month only', kind:'steel' } : { text:'Plan', kind:'grey' })] }], button:{ label:'Change the savings target', onclick:`NLM.open('sav')` } };
       const b = r.bank, s = r.status;
-      headline = s.key === 'high' ? `${r.name} runs about ${s.pct}% higher at the bank than in your plan.` : s.key === 'low' ? `${r.name} runs about ${s.pct}% lower at the bank than in your plan.` : s.key === 'match' ? `${r.name} matches the bank.` : txs().length ? `${r.name} is not seen in the bank file.` : `${r.name} comes from your plan.`;
+      headline = s.key === 'high' ? `${H(r.name)} runs about ${s.pct}% higher at the bank than in your plan.` : s.key === 'low' ? `${H(r.name)} runs about ${s.pct}% lower at the bank than in your plan.` : s.key === 'match' ? `${H(r.name)} matches the bank.` : txs().length ? `${H(r.name)} is not seen in the bank file.` : `${H(r.name)} comes from your plan.`;
       if(b && b.found) groups.push({ title:'In the bank file', rows:[door(quotes(b.names), { text:s.text, kind:s.kind }, null, H(`${b.count} row${b.count > 1 ? 's' : ''}, ${rangeText(b.months)}, averaged over ${b.months.length} month${b.months.length > 1 ? 's' : ''}.`))] });
       if(b && b.found && b.byMonth && b.byMonth.length){
         const mx = Math.max(1, plan0(r), ...b.byMonth.map(x => x.total));
@@ -938,7 +950,7 @@
       return { headline, graphic, groups, button, links };
     }
     const shorts = info.filter(x => x.short);
-    const headline = me && me.short ? `${monLong(v.key)} runs short.` : diffs.length ? `${diffs.length} line${diffs.length > 1 ? 's' : ''} differ${diffs.length > 1 ? '' : 's'} from the bank.` : shorts.length ? `${monLong(v.key)} covers every line.` : `${monLong(v.key)} covers every line, and so does every month ahead.`;
+    const headline = !me ? `${monLabel(v.key)}: the lines in your plan.` : me.short ? `${monLong(v.key)} runs short.` : diffs.length ? `${diffs.length} line${diffs.length > 1 ? 's' : ''} differ${diffs.length > 1 ? '' : 's'} from the bank.` : shorts.length ? `${monLong(v.key)} covers every line.` : `${monLong(v.key)} covers every line, and so does every month ahead.`;
     const groups = [];
     const fix = me && me.short ? savingsFix(me) : null;
     if(fix) groups.push({ title:'A way to fix it, prepared for you', rows:[door(H(`Save less in ${monLong(v.key)} only`), fixBadge(v.key, fix), fixLink(v.key), H(whyShort(me)[0].toUpperCase() + whyShort(me).slice(1) + '.'))] });
@@ -1074,7 +1086,7 @@
 #panel-nl-money .nlm-flow-row { display:grid; grid-template-columns:minmax(0,9.5em) minmax(60px,1fr) max-content; gap:10px; align-items:center; padding:4px 0; font-size:13px; }
 #panel-nl-money .nlm-flow-l { min-width:0; line-height:1.25; }
 #panel-nl-money .nlm-flow-l b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-weight:500; overflow:hidden; overflow-wrap:anywhere; }
-#panel-nl-money .nlm-flow-l span { display:block; font-size:11.5px; color:var(--nl-detail); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#panel-nl-money .nlm-flow-l span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-size:11.5px; color:var(--nl-detail); overflow:hidden; overflow-wrap:anywhere; }
 #panel-nl-money .nlm-flow-track { position:relative; height:14px; border-radius:3px; background:#F4F4F6; }
 #panel-nl-money .nlm-flow-bar { position:absolute; top:0; bottom:0; border-radius:3px; }
 #panel-nl-money .nlm-flow-zero { position:absolute; top:-3px; bottom:-3px; width:1px; background:var(--nl-quiet); z-index:1; }

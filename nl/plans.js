@@ -244,7 +244,7 @@
       <input type="month" id="nlp-dcm-${i}" data-act="d-cost" data-i="${i}" data-f="month" value="${H(c.month)}" aria-label="Month">
       <span class="nlp-amt"><input type="number" inputmode="decimal" min="0" step="100" id="nlp-dca-${i}" data-act="d-cost" data-i="${i}" data-f="amount" class="nl-num-in" value="${H(c.amount)}" aria-label="Amount in ${H(symNow())}" placeholder="0"><i>${H(symNow())}</i></span>
       ${d.costs.length > 1 ? `<button type="button" class="nl-link" data-act="d-cost-del" data-i="${i}">Remove</button>` : '<span></span>'}</div>`).join('');
-    const hasCost = d.costs.some(c => Number(c.amount) > 0 && c.month);
+    const hasCost = d.costs.some(c => parseMoney(c.amount) > 0 && c.month);
     return `<tr class="nlp-openrow nlp-new"><td class="mk">+</td><td colspan="4"><div class="nlp-editor">
       <div class="nlp-erow${tried && !d.name.trim() ? ' need' : ''}"><span class="lb">Trip</span><input type="text" id="nlp-dname" data-act="d" data-f="name" value="${H(d.name)}" placeholder="Where to, e.g. Rome" aria-label="Trip name"></div>
       <div class="nlp-erow"><span class="lb">Country</span><input type="text" id="nlp-dcountry" data-act="d" data-f="country" value="${H(d.country)}" placeholder="Optional" aria-label="Country"></div>
@@ -276,7 +276,7 @@
     const fits = list.filter(p => p.verdict === 'feasible');
     const best = list.slice().sort((a, b) => a.ratio - b.ratio)[0];
     const title = fits.length === list.length
-      ? `Your retirement income covers all ${list.length === 2 ? 'both' : list.length} places; ${best.name} leaves the most spare.`
+      ? `Your retirement income covers ${list.length === 1 ? 'your one place' : list.length === 2 ? 'both places' : 'all ' + list.length + ' places'}; ${best.name} leaves the most spare.`
       : fits.length
         ? `${fits.length} of ${list.length} places fit your retirement income; ${best.name} leaves the most spare.`
         : `None of your ${list.length} places fits comfortably yet; ${best.name} comes closest.`;
@@ -381,7 +381,13 @@
       if(a === 'cost' && tr){
         const exId = el.closest('[data-ex]').dataset.ex, f = el.dataset.f, ex = (tr.expenses || []).find(x => String(x.id) === exId); if(!ex) return;
         let v = el.value;
-        if(f === 'amount') v = Math.max(0, Math.round((Number(v) || 0) / rateNow()));
+        if(f === 'amount'){
+          // An emptied box is not "0", and an untouched rounded amount keeps its exact stored value.
+          const shownWas = Math.round((Number(ex.amount) || 0) * rateNow());
+          if(String(v).trim() === '' || !isFinite(Number(v))){ el.value = shownWas; return; }
+          if(Number(v) === shownWas) return;
+          v = Math.max(0, Math.round(parseMoney(v) / rateNow()));
+        }
         if(f === 'date' && !/^\d{4}-\d{2}$/.test(v)){ el.value = keyOf(ex); return; }
         if(f === 'name') v = String(v).trim() || ex.name;
         if(String(f === 'date' ? keyOf(ex) : ex[f]) === String(v)) return;
@@ -410,12 +416,12 @@
 
   function saveDraftTrip(){
     const st = S(), d = st.draft, r = rateNow();
-    const costs = d.costs.filter(c => Number(c.amount) > 0 && /^\d{4}-\d{2}$/.test(c.month));
+    const costs = d.costs.filter(c => parseMoney(c.amount) > 0 && /^\d{4}-\d{2}$/.test(c.month));
     if(!d.name.trim() || !costs.length){ st.draftTried = true; NLP.rerender(); return; }
     const id = genId();
     const trip = { id, name:d.name.trim(), country:d.country.trim(), spent:0, status:'planning', icon:'✈️',
-      expenses:costs.map(c => ({ id:genId(), name:String(c.name || '').trim() || 'Cost', date:c.month, amount:Math.round(Number(c.amount) / r) })) };
-    st.adding = null; st.chosen = id; st.open = null;
+      expenses:costs.map(c => ({ id:genId(), name:String(c.name || '').trim() || 'Cost', date:c.month, amount:Math.round(parseMoney(c.amount) / r) })) };
+    st.adding = null; st.draft = null; st.chosen = id; st.open = null;
     NLP.record(`New trip: ${trip.name}`, s => { if(!Array.isArray(s.trips)) s.trips = []; s.trips.push(trip); });
   }
   // Places live outside the side panel's Undo list, so they carry their own
@@ -437,7 +443,12 @@
   function editPlace(id, f, val){
     const p = (state.places || []).find(x => String(x.id) === String(id)); if(!p) return;
     let v = val;
-    if(f === 'costOfLiving') v = Math.max(0, Math.round((Number(val) || 0) / rateNow()));
+    if(f === 'costOfLiving'){
+      const shownWas = Math.round((Number(p.costOfLiving) || 0) * rateNow());
+      if(String(val).trim() === '' || !isFinite(Number(val)) || Number(val) === shownWas){ NLP.rerender(); return; }
+      v = Math.max(0, Math.round(parseMoney(val) / rateNow()));
+    }
+    if(f === 'taxRate' && String(val).trim() === ''){ NLP.rerender(); return; }
     if(f === 'taxRate') v = Math.max(0, Math.min(80, Number(val) || 0));
     if(f === 'notes') v = String(val).trim();
     if(p[f] === v) return;
@@ -477,8 +488,8 @@
       const ahead = all.filter(x => x.s.key !== 'done');
       const run = ff.runningBalance;
       const headline = !all.length ? 'No trips planned yet.'
-        : bad.length ? `${bad[0].t.name}${bad.length > 1 ? ` and ${bad.length - 1} more` : ''} ${bad.length > 1 ? 'don’t' : 'doesn’t'} fit the next 12 months of Fun Fund.`
-        : ahead.length ? `All ${ahead.length} trip${ahead.length > 1 ? 's' : ''} ahead fit the Fun Fund.` : 'Every trip is done; nothing is planned ahead.';
+        : bad.length ? `${H(bad[0].t.name)}${bad.length > 1 ? ` and ${bad.length - 1} more` : ''} ${bad.length > 1 ? 'don’t' : 'doesn’t'} fit the next 12 months of Fun Fund.`
+        : ahead.length ? (ahead.length === 1 ? 'Your one trip ahead fits the Fun Fund.' : `All ${ahead.length} trips ahead fit the Fun Fund.`) : 'Every trip is done; nothing is planned ahead.';
       const neg = run.filter(v => v < 0).length;
       const graphic = run.length ? `<div class="nlp-small">Fun Fund at the end of each month${neg ? `, below zero in ${neg} of 12` : ''}</div>${NLP.minibars(run, [NLP.monthShort(ff.windowMonths[0].key), NLP.monthShort(ff.windowMonths[run.length - 1].key)])}` : '';
       const rows = ahead.slice(0, 6).map(x => ({ text:H(x.t.name), badge:{ text:x.s.text, kind:x.s.kind }, why:H(typeof _tripMonthRange === 'function' ? _tripMonthRange(x.t) : ''), link:{ label:x.s.key === 'nofit' ? 'See ways to make it fit' : 'Show in the table', onclick:`NLPplans.choose('${js(x.t.id)}')` } }));
@@ -491,10 +502,10 @@
     const future = costsOf(tr).filter(ex => keyOf(ex) >= curKey());
     const thisTrip = { title:'This trip', rows:[{ text:`${costsOf(tr).length} cost${costsOf(tr).length === 1 ? '' : 's'}, ${future.length} still ahead`, badge:{ text:s.text, kind:s.kind }, link:{ label:String(st.open) === String(tr.id) ? 'Close the costs' : 'Open its costs to edit', onclick:`NLPplans.open('${js(tr.id)}')` } }] };
     const ask = { label:`Ask about ${short(name, 16)}`, short:'Ask', onclick:`NLP.ask('${js(`How does the ${name} trip affect my Fun Fund?`)}')` };
-    if(s.key === 'done') return { headline:`${name} is done: every cost is in the past.`, graphic:stepsGraphic(tr, null), groups:[thisTrip], button:{ label:'Open its costs to edit', onclick:`NLPplans.open('${js(tr.id)}')` }, links:[ask] };
+    if(s.key === 'done') return { headline:`${H(name)} is done: every cost is in the past.`, graphic:stepsGraphic(tr, null), groups:[thisTrip], button:{ label:'Open its costs to edit', onclick:`NLPplans.open('${js(tr.id)}')` }, links:[ask] };
     if(s.key !== 'nofit'){
       const n = s.fit.fitMessageArgs && s.fit.fitMessageArgs.n;
-      const headline = !(s.fit.budget > 0) ? `${name} has no costs yet.` : `${name} fits the Fun Fund${n && n !== '?' ? `; it takes about ${n} month${n > 1 ? 's' : ''} of it` : ''}.`;
+      const headline = !(s.fit.budget > 0) ? `${H(name)} has no costs yet.` : `${H(name)} fits the Fun Fund${n && n !== '?' ? `; it takes about ${n} month${n > 1 ? 's' : ''} of it` : ''}.`;
       return { headline, graphic:stepsGraphic(tr, future[0] || null), groups:[thisTrip], button:{ label:'Open its costs to edit', onclick:`NLPplans.open('${js(tr.id)}')` }, links:[ask] };
     }
     const w = waysFor(tr), ex = w.cost, pv = st.preview;
@@ -510,7 +521,7 @@
     if(ex && w.fits) button = { label:bestButtonLabel(ex, w.fits.to), onclick:`NLPplans.prepare('move')` };
     else if(ex && w.saveLess) button = { label:'Save less for a while', onclick:`NLPplans.prepare('save')` };
     else button = { label:'Prepare a way to fit it', disabledWhy:'No later month or smaller saving makes it fit within a year.' };
-    return { headline:`${name} doesn’t fit the next 12 months of Fun Fund.`, graphic:stepsGraphic(trF, ex),
+    return { headline:`${H(name)} doesn’t fit the next 12 months of Fun Fund.`, graphic:stepsGraphic(trF, ex),
       groups:[{ title:'Ways to make it fit, prepared by Horizon', rows }, thisTrip], button, links:[ask] };
   }
   function overviewPlaces(){
@@ -528,7 +539,7 @@
     if(!p){
       if(!list.length) return { headline:'No places to retire yet.', groups:[], button:{ label:'Add a place', onclick:'NLPplans.addPlace()' } };
       const c = { feasible:0, conditional:0, infeasible:0 }; list.forEach(x => { c[x.verdict] = (c[x.verdict] || 0) + 1; });
-      const headline = c.feasible === list.length ? `All ${list.length} places fit your retirement income.` : `${c.feasible} of ${list.length} places fit your retirement income.`;
+      const headline = c.feasible === list.length ? (list.length === 1 ? 'Your one place fits your retirement income.' : list.length === 2 ? 'Both places fit your retirement income.' : `All ${list.length} places fit your retirement income.`) : `${c.feasible} of ${list.length} places fit your retirement income.`;
       const graphic = NLP.counts([{ value:c.feasible, label:'fit', kind:'ok' }, { value:c.conditional, label:'tight', kind:c.conditional ? 'on' : '' }, { value:c.infeasible, label:'don’t fit' }]);
       const rows = list.slice(0, 6).map(x => { const dd = deepDiveOf(x.id), run = isRunning(x.id); return { text:H(x.name), badge:run ? { text:'Running', kind:'steel' } : dd ? { text:'Deep dive saved', kind:'green' } : { text:'Estimate', kind:'grey' }, link:{ label:'Show in the table', onclick:`NLPplans.choose('${js(x.id)}')` } }; });
       const next = list.filter(x => !deepDiveOf(x.id)).sort((a, b) => a.ratio - b.ratio)[0];
@@ -538,9 +549,9 @@
     const best = list.slice().sort((a, b) => a.ratio - b.ratio)[0];
     const share = Math.max(0, p.ratio);
     let headline;
-    if(p.verdict === 'feasible') headline = best && best.id !== p.id ? `${p.name} fits, but leaves less spare than ${best.name}.` : `${p.name} fits, and leaves the most spare of your places.`;
-    else if(p.verdict === 'conditional') headline = `${p.name} is tight: living costs take most of your income there.`;
-    else headline = `${p.name} costs more than your retirement income allows.`;
+    if(p.verdict === 'feasible') headline = best && best.id !== p.id ? `${H(p.name)} fits, but leaves less spare than ${H(best.name)}.` : `${H(p.name)} fits, and leaves the most spare of your places.`;
+    else if(p.verdict === 'conditional') headline = `${H(p.name)} is tight: living costs take most of your income there.`;
+    else headline = `${H(p.name)} costs more than your retirement income allows.`;
     const v = VERDICT[p.verdict] || VERDICT.infeasible;
     const graphic = `<div class="nlp-small">${H(p.name)}, of your income after tax</div><div class="nlp-cap"><i class="${v.cls}" style="width:${Math.min(100, share * 100).toFixed(1)}%"></i></div><div class="nlp-small">${share >= 1 ? `Living costs are ${pct(share)}% of it; nothing spare.` : `${pct(share)}% on living costs, ${100 - pct(share)}% spare.`}</div>`;
     const dd = deepDiveOf(p.id), run = isRunning(p.id);
@@ -559,6 +570,8 @@
   let pollT = null;
   const poll = () => { clearInterval(pollT); pollT = setInterval(() => { const any = retirePlaces().some(p => isRunning(p.id)); if(NLP.isOn() && state.activePanel === PANEL) NLP.rerender(); if(!any) clearInterval(pollT); }, 2000); };
   window.NLPplans = {
+    // The one trip check, shared with Today, so the two pages never disagree.
+    statusOf(tr){ try { return tripStatus(tr); } catch(_){ return { key:'' }; } },
     choose(id){ const st = S(); st.chosen = id; NLP.rerender(); const row = document.querySelector(`#panel-${PANEL} [data-nl-row="${CSS.escape(String(id))}"]`); if(row) row.scrollIntoView({ block:'nearest' }); },
     open(id){ const st = S(); st.chosen = id; st.open = String(st.open) === String(id) ? null : id; NLP.rerender(); const row = document.querySelector(`#panel-${PANEL} [data-nl-row="${CSS.escape(String(id))}"]`); if(row) row.scrollIntoView({ block:'nearest' }); },
     newTrip(){ const st = S(); if(NLP.tabOf(PANEL, 'trips') !== 'trips') st.tab = 'trips';

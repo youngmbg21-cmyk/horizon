@@ -352,7 +352,7 @@
     const here = !ready || !!local[m.id];
     if(!here){
       if(m.remotePath) return { key:'elsewhere', text:'On another device', kind:'steel', hint:'press it again to fetch' };
-      return { key:'notsynced', text:'Not synced', kind:'amber', hint:'kept on the device it was added on' };
+      return { key:'notsynced', text:'Not synced', kind:'amber', hint:'the file itself is not on this device' };
     }
     if(m.status === 'reading') return { key:'reading', text:'Reading', kind:'grey', moving:true };
     if(m.status === 'cant') return { key:'cant', text:'Can’t read yet', kind:'amber' };
@@ -425,6 +425,21 @@
     const m = fileById(id); if(!m) return;
     const b = await blobOf(id); if(!b){ NLP.toast('The file isn’t on this device.', 'warn'); return; }
     saveBlob(b, m.name);
+  };
+  // Every file kept on this device, one download each. The daily backup holds
+  // the plan and notes but not these files, so this is how to keep them safe.
+  NBK.downloadAll = async function(){
+    const list = (Array.isArray(state.nlFiles) ? state.nlFiles : []).filter(m => m && m.id);
+    if(!list.length){ NLP.toast('There are no files in Notebook yet.'); return; }
+    let got = 0, missing = 0;
+    NLP.toast(`Downloading ${plural(list.length, 'file')}… your browser may ask to allow several downloads.`);
+    for(const m of list){
+      const b = await blobOf(m.id).catch(() => null);
+      if(!b){ missing++; continue; }
+      saveBlob(b, m.name); got++;
+      await new Promise(r => setTimeout(r, 450));
+    }
+    NLP.toast(missing ? `${plural(got, 'file')} downloaded. ${plural(missing, 'file')} ${missing === 1 ? 'is' : 'are'} not on this device.` : `All ${plural(got, 'file')} downloaded. Keep them somewhere safe.`, missing ? 'warn' : '');
   };
   function saveBlob(b, name){
     const url = URL.createObjectURL(b), a = document.createElement('a');
@@ -598,7 +613,7 @@
     const acts = NLP.pill('‹ Files', 'NBK.back()') + ((L || m.remotePath) ? NLP.pill('Download', `NBK.download('${m.id}')`) : '') + ((m.kind === 'sheet' || m.kind === 'csv') && L ? NLP.pill('Fill with my plan', `NBK.fill('${m.id}')`) : '');
     if(s.key === 'fetching') body = `<p class="nb-wait">Fetching ${H(m.name)} from your account ${dots}</p>`;
     else if(s.key === 'elsewhere') body = `<p class="nb-wait">This file was added on another device. ${NLP.link('Fetch it now', `NBK.fetch('${m.id}')`)}</p>`;
-    else if(s.key === 'notsynced') body = `<p class="nb-wait">This file was added on another device and hasn’t synced yet. Open Horizon on that device with sync turned on, and it will follow.</p>`;
+    else if(s.key === 'notsynced') body = `<p class="nb-wait">The file itself is not on this device. Either it was added on another device and hasn’t synced yet (open Horizon there with sync turned on, and it will follow), or it was removed here and only its row came back with a backup. In that case, remove the row and add the file again.</p>`;
     else if(s.key === 'reading') body = `<p class="nb-wait">Reading ${H(m.name)} ${dots}</p>`;
     else if(m.kind === 'image') body = `<p class="nb-why">${H(m.why || 'A picture.')}</p><div class="nb-img" id="nb-img-${m.id}"></div>`;
     else if(!L || !L.chunks.length) body = `<p class="nb-why">${H(m.why || 'No words were read from this file.')}</p>${m.libFail ? NLP.link('Try reading it again', `NBK.retry('${m.id}')`) : ''}`;
@@ -736,7 +751,7 @@
         { title:'Sync', rows:sr ? [sr] : [] },
       ],
       button:tpl ? { label:'Fill ' + short(tpl.name, 22) + ' from my plan', onclick:`NBK.fill('${tpl.id}')` } : { label:'Choose files to add', onclick:'NBK.pick()' },
-      links:[{ label:'Choose files', short:'Add', onclick:'NBK.pick()' }].concat(all.some(f => f.kind === 'sheet' || f.kind === 'csv') ? [{ label:'Fill a template', short:'Fill', onclick:'NBK.fillAny()' }] : []),
+      links:[{ label:'Choose files', short:'Add', onclick:'NBK.pick()' }].concat(all.some(f => f.kind === 'sheet' || f.kind === 'csv') ? [{ label:'Fill a template', short:'Fill', onclick:'NBK.fillAny()' }] : []).concat(all.length ? [{ label:'Download all files', short:'Download all', onclick:'NBK.downloadAll()' }] : []),
     };
   }
   // ── Figures in a letter: money amounts on a line that says what they are ──
@@ -775,7 +790,7 @@
     const n = all.indexOf(m) + 1;
     const cited = citedLast()[m.id];
     const name = H(cut(m.name, 60));
-    const heads = { reading:`Reading ${name} now.`, fetching:`Fetching ${name} from your account.`, elsewhere:`${name} is on another device.`, notsynced:`${name} was added on another device and hasn’t synced.`, cant:`${name} can’t be read yet.`, used:`${name} is used in your plan.`, template:`${name} is a template with ${plural(m.blanks || m.rows || 0, 'line')} to fill.`, read:`${name} is read: ${H(sizeWords(m))}.` };
+    const heads = { reading:`Reading ${name} now.`, fetching:`Fetching ${name} from your account.`, elsewhere:`${name} is on another device.`, notsynced:`${name} is listed, but the file itself is not on this device.`, cant:`${name} can’t be read yet.`, used:`${name} is used in your plan.`, template:`${name} is a template with ${plural(m.blanks || m.rows || 0, 'line')} to fill.`, read:`${name} is read: ${H(sizeWords(m))}.` };
     // A few telling passages (best scores), each with its place.
     const blanks = m.template && L ? L.chunks.map((c, i) => ({ c, i })).filter(x => x.c.cells && x.c.n > (L.chunks[0] ? L.chunks[0].n : 0) && (!L.sheets || x.c.s === L.sheets[0].name) && String(x.c.cells[0] || '').trim() && !String(x.c.cells[1] || '').trim()) : [];
     const top = blanks.length ? blanks.slice(0, 3) : L && L.chunks.length ? L.chunks.map((c, i) => ({ c, i, sc:lineScore(bestLine(c.t)) })).sort((a, b) => b.sc - a.sc || a.i - b.i).slice(0, 3).sort((a, b) => a.i - b.i) : [];
@@ -826,7 +841,7 @@
       const lines = String(e.content || '').split('\n').map(l => l.trim()).filter(Boolean);
       return {
         headline:H(isDraft ? (e.title || 'Draft note') : noteName(e)) + (isDraft ? ', not saved yet.' : '.'),
-        graphic:NLP.counts([{ value:lines.length, label:'lines' }, { value:String(e.content || '').split(/\s+/).filter(Boolean).length, label:'words' }, { value:e.tag && TAGS[e.tag] ? TAGS[e.tag] : '–', label:'tag' }]),
+        graphic:NLP.counts([{ value:lines.length, label:lines.length === 1 ? 'line' : 'lines' }, { value:String(e.content || '').split(/\s+/).filter(Boolean).length, label:'words' }, { value:e.tag && TAGS[e.tag] ? TAGS[e.tag] : '–', label:'tag' }]),
         groups:[{ title:isDraft ? 'Draft' : 'From the note', rows:lines.slice(0, 3).map(l => ({ text:pq(l, 120) })) }],
         button:isDraft ? { label:'Save ' + month.split(' ')[0] + '’s note', onclick:'NBK.saveDraft()' } : { label:'Open this note', onclick:`NBK.openNote('${H(st.chosen)}')` },
         links:isDraft ? [{ label:'Edit draft', short:'Edit', onclick:"NBK.openNote('draft')" }, { label:'Drop draft', short:'Drop', onclick:"NBK.deleteNote('draft')" }] : [{ label:'Delete note', short:'Delete', onclick:`NBK.deleteNote('${H(st.chosen)}')` }],

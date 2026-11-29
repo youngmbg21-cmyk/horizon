@@ -29,8 +29,12 @@
     }
     return prev[b.length];
   }
+  // Everyday words that look like other words ("lean"/"loan"/"clean", "back"/"backup",
+  // "lost"/"cost", "clear"/"cleaning"): only an exact match (or a plain plural) counts.
+  const NOFUZZY = new Set(['lean','loan','loans','clean','clear','back','lost','cost','costs','rate','rates','help','last','list','late','lend']);
   function sim(a, b){
     if(a === b) return 1;
+    if(NOFUZZY.has(a) || NOFUZZY.has(b)) return (a + 's' === b || b + 's' === a) ? 0.9 : 0;
     const sh = Math.min(a.length, b.length), lo = Math.max(a.length, b.length);
     if(sh >= 4 && (a.startsWith(b) || b.startsWith(a)) && (sh >= 5 || lo - sh <= 2)) return 0.85;
     const L = Math.min(a.length, b.length);
@@ -103,7 +107,7 @@
     T('review', 'Read the full review', { p:'nl-today', tab:'review' }, ['full review','financial review','analyse my finances','ai financial analysis','health check','review my plan','granska min ekonomi']),
     T('expenses', 'Change a monthly expense', { p:'nl-money', tab:'plan', filt:'expenses' }, ['change an expense','edit expenses','my expenses','costs','spending','bills','budget lines','monthly costs','categories','groceries budget','utgifter','kostnader','andra utgift']),
     T('income', 'Change your income', { p:'nl-money', tab:'plan', filt:'income' }, ['change my income','edit income','salary','pay','wages','earnings','paycheck','inkomst','lon','andra inkomst']),
-    T('savings-target', 'Change how much you save each month', { p:'nl-money', tab:'plan', filt:'savings', row:'sav' }, ['savings target','savings','my savings','monthly savings','save more','save less','how much i save','savings goal','sparmal','spara mer','manadssparande']),
+    T('savings-target', 'Change how much you save each month', { p:'nl-money', tab:'plan', filt:'savings', row:'sav' }, ['savings target','savings','my savings','monthly savings','save more','save less','how much i save','what i save','what we save','savings goal','sparmal','spara mer','manadssparande']),
     T('add-line', 'Add a new expense or income line', { p:'nl-money', tab:'plan' }, ['add an expense','new expense','add a cost','add a bill','add a line','new budget line','add income line','add subscription','lagg till utgift','ny kostnad']),
     T('month', 'Look at or change one month', { p:'nl-money', tab:'plan' }, ['change one month','just one month','this month only','a single month','next month','month by month','en manad','bara en manad']),
     T('propose', 'Propose a change to the person you plan with', { p:'nl-money', tab:'waiting' }, ['propose a change','ask my partner','suggest a change to my partner','plan together','answer a proposal','partner wants a change','foresla en andring','fraga min partner']),
@@ -130,7 +134,7 @@
     T('growth', 'Change how fast your savings grow', { p:'nl-future', tab:'accounts', row:'sav' }, ['savings growth','growth rate','return rate','expected return','interest rate on savings','change growth','avkastning','tillvaxt']),
     T('edit-account', 'Change an account', { p:'nl-future', tab:'accounts' }, ['change an account','edit account','account balance','monthly contribution','contribution','andra konto','insattning']),
     T('wall', 'Read your life wall', { p:'nl-future', tab:'wall' }, ['life wall','bricks','my whole life','year by year life','livsvagg']),
-    T('files', 'Add a document', { p:'nl-notebook', tab:'files' }, ['upload a file','add a document','upload document','my documents','pdf','attach','ladda upp fil','dokument']),
+    T('files', 'Add a document', { p:'nl-notebook', tab:'files' }, ['upload a file','add a document','download my files','save my files','download all files','upload document','my documents','pdf','attach','ladda upp fil','dokument']),
     T('template', 'Fill a template with your plan', { p:'nl-notebook', tab:'files' }, ['fill a template','template','fill in a form','fill excel','mall','fyll i mall']),
     T('notes', 'Write a note', { p:'nl-notebook', tab:'notes' }, ['write a note','new note','journal entry','diary','notes','skriv anteckning','dagbok']),
     T('decision', 'Write down a decision and why', { p:'nl-notebook', tab:'decisions' }, ['write a decision','write down a decision','why did i decide','record a decision','decision diary','reason for a decision','skriv ett beslut','varfor bestamde jag']),
@@ -291,10 +295,10 @@
     how:/^(how (do|can|should|would) (i|we|you)|how to|how does one|where (do|can) i (change|set|add|edit|find|update)|hur (gor|kan|ska) (jag|man)|var (andrar|hittar|lagger) jag)\b/,
     howSv:/^(hur|var) (\w+) (jag|man)\b/,
     walk:/^(walk me through|walk through|guide me( through)?|show me how( to)?|teach me how( to)?|take me through|visa mig hur|guida mig( genom)?)\b/,
-    question:/^(why|what|whats|when|which|who|should|would|will|is|are|am|was|were|does|did|do i have|have i|can i afford|could i|explain|tell me|describe|varfor|vad|nar|vilken|ska|borde|racker|har jag|forklara|hur mycket|how much|how many|how long|how is|how are|hows)\b/,
+    question:/^(why|what|whats|when|which|who|should|would|will|is|are|am|was|were|does|did|do i have|do we have|do we|have i|have we|can i afford|can we|can i retire|could i|could we|show me what happens|explain|tell me|describe|varfor|vad|nar|vilken|ska|borde|racker|har jag|forklara|hur mycket|how much|how many|how long|how is|how are|hows)\b/,
     polite:/^(could|can|would|will) you (please )?|^please |^kan du |^skulle du /,
     navverb:/\b(take me|go to|goto|open|show me|show|find|where|bring me|navigate|jump to|ga till|oppna|visa|var ar|var finns|hitta)\b/,
-    changeNum:/\b(change|set|raise|lower|increase|reduce|cut|make|move|add|put|put|andra|hoj|sank|lagg|minska|oka)\b/,
+    changeNum:/\b(change|set|raise|lower|increase|reduce|cut|make|move|add|put|save|spara|andra|hoj|sank|lagg|minska|oka)\b/,
   };
   const strip = (s, rx) => s.replace(rx, '').trim();
   function taskMatch(qTok){
@@ -322,6 +326,13 @@
       if(m.length && m[0].s >= 0.62 && (!m[1] || m[0].s - m[1].s >= 0.06)) return { kind:'guide', task:m[0].t.id };
       return null;
     }
+    // "plan" / "my plan" (one plan, not "plans") is the Money plan.
+    if(/^((open|show( me)?|go to|take me to) )?((my|our|the) )?plan$|^(min|var) plan$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'plan' } };
+    // "I need help with my budget": asking for advice, not for the help sheet.
+    if(!hasNav && /\b(help (me )?with|need help|hjalp (mig )?med)\b/.test(s) && !/\b(assistant|horizon|app)\b/.test(s)) return null;
+    // A worry or a remark about money is something to talk about, not a place to go.
+    if(!hasNav && /\b(too (low|high|much|little|small|big)|went (up|down)|scary|worried|worrying|afraid|killing|lost my|for (lag|hog|lite|mycket)|orolig|radd)\b/.test(s)) return null;
+    if(!hasNav && /^(when can|can (i|we) (retire|afford))\b/.test(s)) return null;
     if(RX.question.test(s) && !hasNav){ const m = taskMatch(toks(s)); if(m.length && m[0].s >= 0.95 && (!m[1] || m[1].s < 0.95)) return { kind:'go', pl:m[0].t.place, task:m[0].t.id }; return null; }
     const all = toks(s, true), content = toks(s);
     // A change with a number is doing, not moving: the AI prepares it.
