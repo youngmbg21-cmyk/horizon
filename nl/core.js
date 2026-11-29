@@ -493,6 +493,9 @@ html.nl .nl-bar .cur-btn.active, html.nl .nl-bar .mode-btn.active { background:#
 html.nl .nl-bar :focus-visible { outline-color:#5FD3BC; }
 html.nl .nl-bar .nl-where { color:rgba(255,255,255,.6); }
 html.nl .nl-tabs { display:none !important; }
+/* ── The side panel's one black button stays in view: pinned to the bottom of
+      the panel while the rest scrolls above it (white behind it, a soft fade above). ── */
+html.nl .nl-side .nl-face > .nl-black { position:sticky; bottom:-14px; z-index:3; flex:none; box-shadow:0 0 0 14px var(--nl-surface), 0 -18px 14px 6px var(--nl-surface); }
 /* ── The side panel's resize handle ── */
 html.nl .nl-side { position:relative; }
 .nl-resize { display:none; }

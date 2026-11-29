@@ -54,10 +54,10 @@
   }
 
   // ── Places (pages and tabs) ──────────────────────────────────────────────
-  const PAGE = { 'nl-today':'Today', 'nl-money':'Money plan', 'nl-plans':'Plans', 'nl-future':'Future', 'nl-notebook':'Notebook', 'nl-setup':'Set up', 'nl-settings':'Settings' };
+  const PAGE = { 'nl-yourplan':'Set up your plan', 'nl-cando':'What Horizon can do', 'nl-today':'Today', 'nl-money':'Money plan', 'nl-plans':'Plans', 'nl-future':'Future', 'nl-notebook':'Notebook', 'nl-setup':'Set up', 'nl-settings':'Settings' };
   const TAB = { 'nl-today':{ how:'How are we doing', needs:'Needs you', week:'This week', review:'Full review' }, 'nl-money':{ plan:'Plan', waiting:'Waiting', forecast:'Forecast', years:'Years ahead', bank:'Bank files', history:'History' },
     'nl-plans':{ trips:'Trips', places:'Places to retire', goals:'Goals', life:'Life changes' }, 'nl-future':{ runway:'Runway', compare:'Compare', accounts:'Accounts', wall:'Life wall' }, 'nl-notebook':{ files:'Files', notes:'Notes', reports:'Reports', decisions:'Decisions' },
-    'nl-setup':{ all:'All', filled:'Filled', needed:'Needed', optional:'Optional' }, 'nl-settings':{ general:'General', assistant:'Assistant', sync:'Sync and backup' } };
+    'nl-setup':{ all:'All', filled:'Filled', needed:'Needed', optional:'Optional' }, 'nl-yourplan':{ all:'All', needed:'Needed', done:'Done' }, 'nl-cando':{}, 'nl-settings':{ general:'General', assistant:'Assistant', sync:'Sync and backup' } };
   const SEC = { 'nl-today':'today', 'nl-money':'money', 'nl-plans':'plans', 'nl-future':'future', 'nl-notebook':'notebook' };
   const placeName = pl => pl.label || (PAGE[pl.p] + (pl.tab && TAB[pl.p][pl.tab] && TAB[pl.p][pl.tab] !== PAGE[pl.p] ? ' → ' + TAB[pl.p][pl.tab] : ''));
 
@@ -88,6 +88,10 @@
     { id:'notes', p:'nl-notebook', tab:'notes', words:['notes','journal','diary','anteckningar','dagbok'] },
     { id:'reports', p:'nl-notebook', tab:'reports', words:['reports','saved reports','rapporter'] },
     { id:'decisions', p:'nl-notebook', tab:'decisions', words:['decisions','my decisions','decision diary','decision','beslut','mina beslut'] },
+    { id:'yourplan', p:'nl-yourplan', tab:'all', words:['set up your plan','set up my plan','all my settings','every setting','plan settings','my whole plan','stall in min plan','alla installningar'] },
+    { id:'yourplan-needed', p:'nl-yourplan', tab:'needed', words:['settings still needed','unfinished settings','what is left to set up','installningar som saknas'] },
+    { id:'yourplan-done', p:'nl-yourplan', tab:'done', words:['finished settings','settings done','klara installningar'] },
+    { id:'cando', p:'nl-cando', words:['what can horizon do','what can you do','what can this app do','features','vad kan horizon gora','funktioner'] },
     { id:'setup', p:'nl-setup', tab:'all', words:['setup','set up','profile','about me','my details','onboarding','profil','mina uppgifter'] },
     { id:'setup-needed', p:'nl-setup', tab:'needed', words:['needed details','missing details','what setup needs','saknade uppgifter'] },
     { id:'setup-filled', p:'nl-setup', tab:'filled', words:['filled in details','what i filled in','ifyllda uppgifter'] },
@@ -139,6 +143,8 @@
     T('notes', 'Write a note', { p:'nl-notebook', tab:'notes' }, ['write a note','new note','journal entry','diary','notes','skriv anteckning','dagbok']),
     T('decision', 'Write down a decision and why', { p:'nl-notebook', tab:'decisions' }, ['write a decision','write down a decision','why did i decide','record a decision','decision diary','reason for a decision','skriv ett beslut','varfor bestamde jag']),
     T('reports', 'Find a saved report', { p:'nl-notebook', tab:'reports' }, ['saved reports','my reports','saved analysis','old reviews','rapporter']),
+    T('yourplan', 'Set up your plan', { p:'nl-yourplan', tab:'all' }, ['set up my plan','where do i set things up','change my settings','how do i set my savings','all my settings','plan settings','stall in min plan']),
+    T('cando', 'See what Horizon can do', { p:'nl-cando' }, ['what can horizon do','what can you do','what can this app do','show me the features','what is horizon for','vad kan horizon gora']),
     T('profile', 'Change your details', { p:'nl-setup', tab:'all' }, ['my profile','my details','change my name','citizenship','home base','household','my age','date of birth','my birthday','children','my kids','our children','partner','about me','profil','medborgarskap','fodelsedatum','barn','mina barn']),
     T('retire-age', 'Change your retirement age', { p:'nl-setup', tab:'all', setup:'retire' }, ['retirement age','retire at','when i retire','retire earlier','retire later','pensionsalder','ga i pension']),
     T('currency', 'Change the currency', { p:'nl-settings', tab:'general', set:'currency' }, ['currency','change currency','show in dollars','show in euros','show in kronor','sek','usd','eur','kes','valuta','byt valuta']),
@@ -458,6 +464,10 @@
     const at = () => state.activePanel;
     if(SEC[pl.p]) s.push({ t:`Press **${PAGE[pl.p]}**${isPhone() ? "" : " at the top"}.`, target:`[data-nl-sec="${SEC[pl.p]}"]`, done:() => at() === pl.p });
     else if(pl.p === 'nl-settings') s.push({ t:'Press the gear (**Settings**) at the top right.', target:'#nl-gear', done:() => at() === 'nl-settings' });
+    else if(pl.p === 'nl-yourplan'){ s.push({ t:'Press the gear (**Settings**) at the top right.', target:'#nl-gear', done:() => at() === 'nl-settings' || at() === 'nl-yourplan' });
+      s.push({ t:'Press **Set up your plan**.', target:'#nlst-yourplan', done:() => at() === 'nl-yourplan' }); }
+    else if(pl.p === 'nl-cando'){ s.push({ t:'Press **New look ▾** in the black bar.', target:'#nl-menu-btn', done:() => !document.getElementById('nl-menu')?.hidden || at() === 'nl-cando' });
+      s.push({ t:'Press **What Horizon can do**.', target:'#nl-menu-cando', done:() => at() === 'nl-cando' }); }
     else if(pl.p === 'nl-setup'){ s.push({ t:'Press the gear (**Settings**) at the top right.', target:'#nl-gear', done:() => at() === 'nl-settings' || at() === 'nl-setup' });
       s.push({ t:'Press the **General** tab.', target:`.panel.active button[role=tab][onclick*="'general')"]`, done:() => at() === 'nl-setup' || (at() === 'nl-settings' && NLP.tabOf('nl-settings', 'general') === 'general') });
       s.push({ t:'Press **Change in Setup** (or **Finish setup**).', target:'#nlst-row-about button', done:() => at() === 'nl-setup' }); }

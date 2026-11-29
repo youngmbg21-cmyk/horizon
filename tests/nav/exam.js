@@ -31,6 +31,9 @@ module.exports = [
   ['decisions', 'nl-notebook/decisions'], ['mina beslut', 'nl-notebook/decisions'], ['write down a decision', 'nl-notebook/decisions'],
   ['waiting', 'nl-money/waiting'], ['propose a change', 'nl-money/waiting'], ['plan together', 'nl-money/waiting'],
   ['how do i set a goal', 'chapter:goal'],
+  ['set up my plan', 'nl-yourplan/all'], ['all my settings', 'nl-yourplan/all'], ['how do i set up my plan', 'chapter:yourplan'], ['ställ in min plan', 'nl-yourplan/all'],
+  ['settings still needed', 'nl-yourplan/needed'], ['finished settings', 'nl-yourplan/done'],
+  ['what can horizon do', 'nl-cando/'], ['what can you do', 'nl-cando/'], ['vad kan horizon göra', 'nl-cando/'],
   ['explain my changes', 'nl-settings/general'], ['what does my change mean', 'nl-settings/general'],
   // b) things inside pages
   ['December', 'nl-money/plan@2026-12'], ['show me December', 'nl-money/plan@2026-12'], ['january', 'nl-money/plan@2027-01'], ['march 2027', 'nl-money/plan@2027-03'],

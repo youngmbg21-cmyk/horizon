@@ -269,6 +269,59 @@
 
   NLM.set = function(k, val){ const st = ui(); st.edit = st.edit || {}; st.edit[k] = val; NLP.renderPage(PANEL); };
   NLM.close = function(){ const st = ui(); st.open = null; st.edit = null; NLP.renderPage(PANEL); };
+  // While an amount is typed: the side panel's button and preview follow it.
+  let typingT = null;
+  NLM.typing = function(){
+    const b = document.querySelector('#nl-side .nl-black'), lab = editLabel();
+    if(b && lab) b.textContent = lab;
+    clearTimeout(typingT); typingT = setTimeout(() => NLP.refreshPanel(), 500);
+  };
+  function editAmount(){ const el = document.getElementById('nlm-amt'); const raw = el ? el.value.trim() : ''; return raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0 ? fromShown(raw) : null; }
+  function editLabel(){
+    const st = ui(); if(!st.open) return null;
+    const a = editAmount();
+    if(st.open === 'add') return a != null ? `Add ${money(a)} a month` : 'Add this line';
+    const r = (NLM._rows || {})[st.open]; if(!r) return null;
+    return a != null ? `Save ${money(a)} a month` : `Save ${r.name}`;
+  }
+  // The key "Back to …" knows a plan line by: the saving, or the line's id in your plan.
+  function backKey(r){
+    if(!r) return null;
+    if(r.kind === 'savings') return 'baseSavings';
+    if(r.kind !== 'line') return null;
+    const list = r.list === 'income' ? state.baseIncome : state.baseExpenses, it = (list || []).find(x => norm(x.name) === norm(r.name));
+    return it && it.id != null ? (r.list === 'income' ? 'i:' : 'e:') + it.id : null;
+  }
+  function backHtml(r){
+    const k = backKey(r), b = k && window.NLX && NLX.beforeOf ? NLX.beforeOf(k) : null;
+    return b ? `<span class="nl-inrow"><span class="nlm-was">Before your change: ${H(b.text)}</span>${NLP.link(b.linkText, `NLX.backTo('${k}')`)}</span>` : '';
+  }
+  function editingOverview(){
+    const st = ui(), v = viewMonth(), ed = st.edit || {}, a = editAmount();
+    const isAdd = st.open === 'add', r = isAdd ? null : (NLM._rows || {})[st.open];
+    const name = isAdd ? 'the new line' : (r ? r.name : 'this line');
+    const groups = [];
+    let headline = isAdd ? 'A new line for your plan.' : `Change ${name}.`, graphic = '';
+    // What it would do, worked out on a copy (only for a change to the plan itself).
+    if(a != null && ed.where === 'plan' && window.NLXE && NLXE.preview && (isAdd || (r && Math.round(a) !== Math.round(r.amount)))){
+      const field = isAdd ? (ed.list || (st.filt === 'income' ? 'income' : 'expenses')) : r.list;
+      const nmEl = document.getElementById('nlm-name'), newName = isAdd ? (nmEl ? nmEl.value.trim() : '') || 'New line' : r.name;
+      const mut = s => {
+        if(field === 'savings'){ s.baseSavings = a; return; }
+        const arr = field === 'income' ? (s.baseIncome || (s.baseIncome = [])) : (s.baseExpenses || (s.baseExpenses = []));
+        const it = arr.find(x => norm(x.name) === norm(newName));
+        if(it) it.amount = a; else arr.push({ id:'preview', name:newName, amount:a, type:'variable' });
+      };
+      const pv = NLXE.preview(mut, [field === 'savings' ? 'baseSavings' : field === 'income' ? 'baseIncome' : 'baseExpenses']);
+      if(pv){ headline = pv.headline; graphic = pv.graphic; pv.groups.forEach(g => groups.push({ title:g.title, rows:g.rows })); }
+    } else if(a != null && ed.where !== 'plan'){
+      groups.push({ title:'Where', rows:[door(H(whereNote(ed.where, v)))] });
+    }
+    const k = backKey(r), b = k && window.NLX && NLX.beforeOf ? NLX.beforeOf(k) : null;
+    if(b) groups.push({ title:'Before your change', rows:[door(H(`${b.label}: ${b.text}`), null, { label:b.linkText, onclick:`NLX.backTo('${k}')` })] });
+    return { headline, graphic, groups, button:{ label:editLabel() || 'Save', onclick:'NLM.saveLine()' }, links:[{ label:'Cancel', short:'Cancel', onclick:'NLM.close()' }] };
+  }
+  NLM.editingOverview = () => editingOverview();
   function openRow(id){
     const st = ui();
     if(st.open === id){ st.open = null; st.edit = null; }
@@ -293,11 +346,11 @@
       h += `<div class="nl-field"><span class="lb">Name</span><input type="text" id="nlm-name" placeholder="For example Gym" maxlength="60"><span></span></div>`;
       h += `<div class="nl-field"><span class="lb">Kind</span>${pills('list', [['expenses','Expense'],['income','Income']])}<span></span></div>`;
     }
-    h += `<div class="nl-field"><span class="lb">Amount each month</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-amt" class="nl-num-in" value="${H(amt)}" aria-label="Amount each month"> <span class="nlm-cur">${H(curSym())}</span></span><span></span></div>`;
+    h += `<div class="nl-field"><span class="lb">Amount each month</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-amt" class="nl-num-in" value="${H(amt)}" aria-label="Amount each month" oninput="NLM.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveLine();}"> <span class="nlm-cur">${H(curSym())}</span></span><span></span></div>`;
     if(r === 'add' || r.kind !== 'savings') h += `<div class="nl-field"><span class="lb">Type</span>${pills('type', [['fixed','Fixed'],['variable','Variable']])}<span></span></div>`;
     h += `<div class="nl-field"><span class="lb">Where</span>${pills('where', [['plan', whereLabel('plan', v)], ['month', whereLabel('month', v)], ['year', whereLabel('year', v)]])}<span></span></div>`;
     h += `<p class="nl-note">${H(whereNote(ed.where, v))}</p>`;
-    h += `<div class="nlm-edacts"><button type="button" class="nl-black" onclick="NLM.saveLine()">${H(isAdd ? 'Add this line' : 'Save ' + nm)}</button>`;
+    h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">${H(isAdd ? 'Add it' : 'Save it')} with the black button at the bottom of the side panel, or press Enter.</span>`;
     if(!isAdd && r.kind === 'line') h += NLP.link('Remove this line', 'NLM.removeLine()');
     h += NLP.link('Cancel', 'NLM.close()') + `</div></div></td></tr>`;
     void field;
@@ -409,6 +462,7 @@
       let sub = `<span class="sub">${detailFor(r)}</span>`;
       if(s) sub += `<span class="sub">${H(s.c.why ? s.c.why : '')}${s.c.why ? ' ' : ''}${H(whereWords(s.c))}</span>${sugLinks(s)}`;
       if(r.kind === 'trip') sub += `<span class="nl-inrow">${NLP.link('Open trips in Plans', "NLP.go('nl-plans')")}</span>`;
+      if(!s && st.open !== r.id) sub += backHtml(r);
       h += `<tr data-nl-row="${H(r.id)}" class="${s ? 'sug' : ''}"><td class="mk">${mk}</td><td><span class="nm">${H(r.name)}</span>${sub}</td><td class="nlm-type">${H(r.kind === 'carry' || r.kind === 'trip' ? '' : (r.kind === 'savings' ? '' : r.type))}</td><td>${badgeFor(r)}</td><td class="r">${amountCell(r)}</td>${hasBank ? `<td class="r nlm-bk">${r.kind === 'line' && r.bank && r.bank.found ? H(money(Math.round(r.bank.avg))) : ''}</td>` : ''}</tr>`;
       if(st.open === r.id && (r.kind === 'line' || r.kind === 'savings')) h += editorHtml(r, v);
     });
@@ -914,6 +968,7 @@
       <div class="nlp-small nlm-pie-t">${say}</div>`;
   }
   function overviewPlan(){
+    if(ui().open && document.getElementById('nlm-amt')) return editingOverview();
     const st = ui(), { v, rows } = planRows(), info = monthsInfo();
     const bal = info.map(x => x.bal);
     const graphic = expensePie(rows, v, st.chosen) || `<div class="nlm-gl">Fun Fund balance, next 12 months</div>${NLP.minibars(bal, [monShort(info[0].key), monShort(info[info.length - 1].key)])}`;
@@ -1116,6 +1171,8 @@
 #panel-nl-money .nl-head .nl-tabs-row { flex:1 1 auto; }
 #panel-nl-money table.nl-tbl .nlm-type { width:76px; color:var(--nl-detail); font-size:13px; }
 #panel-nl-money table.nl-tbl .nlm-st { width:134px; }
+#panel-nl-money .nlm-was { color:var(--nl-detail); font-size:13px; }
+#panel-nl-money .nlm-savehint { margin:0 8px 0 0; }
 #panel-nl-money table.nl-tbl .nlm-bk { color:var(--nl-quiet); width:1%; padding-left:18px; }
 html.nl .nl-side .nlm-mb { position:relative; display:flex; gap:8px; align-items:flex-end; height:56px; border-bottom:1px solid var(--nl-edge); }
 html.nl .nl-side .nlm-mb i { flex:1; background:var(--nl-accent); opacity:.8; border-radius:3px 3px 0 0; }

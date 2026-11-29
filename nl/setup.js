@@ -697,7 +697,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
         `${fileDue() ? NLP.badge('Due', 'amber') + ' ' : ''}${NLP.link('Download a copy', "exportSlice('all')")}`);
       body += copiesTable(autoList());
     }
-    host.innerHTML = `<div class="nl-wrap nlst">${NLP.head({ title:'Settings', panel:SETTINGS, tabs:[
+    host.innerHTML = `<div class="nl-wrap nlst">${NLP.head({ title:'Settings', panel:SETTINGS, actions:NLP.has('nl-yourplan') ? NLP.pill('Set up your plan', "NLP.go('nl-yourplan')", 'id="nlst-yourplan"') : '', tabs:[
         { key:'general', label:'General', count:sugN(GEN) || null, on:tab === 'general' },
         { key:'assistant', label:'Assistant', on:tab === 'assistant' },
         { key:'sync', label:'Sync and backup', on:tab === 'sync' } ] })}
