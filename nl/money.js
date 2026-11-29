@@ -107,7 +107,8 @@
     // Average over the months of the file's last three in which the line shows up,
     // so a line that started recently is not diluted by months before it began.
     const seen = last.filter(k => hits.some(t => String(t.date || '').slice(0, 7) === k));
-    return { found:true, names, avg:total / seen.length, months:seen, count:hits.length };
+    const byMonth = seen.map(k => ({ key:k, total:hits.filter(t => String(t.date || '').slice(0, 7) === k).reduce((s, t) => s + Math.abs(Number(t.amount) || 0), 0) }));
+    return { found:true, names, avg:total / seen.length, months:seen, count:hits.length, byMonth };
   }
   const rangeText = months => months.length ? (months.length === 1 ? monShort(months[0]) : `${monShort(months[0])}–${monShort(months[months.length - 1])}`) : '';
   function bankStatus(plan, b){
@@ -287,7 +288,7 @@
     const pills = (key, opts) => `<div class="nlm-pills">${opts.map(o => `<button type="button" class="nl-gp${ed[key] === o[0] ? ' on' : ''}" aria-pressed="${ed[key] === o[0]}" onclick="NLM.set('${key}','${o[0]}')">${H(o[1])}</button>`).join('')}</div>`;
     const amt = isAdd ? '' : toShown(r.amount);
     const nm = isAdd ? 'the new line' : r.name;
-    let h = `<tr class="nlm-ed"><td></td><td colspan="4"><div class="nlm-edbox">`;
+    let h = `<tr class="nlm-ed"><td></td><td colspan="${txs().length ? 5 : 4}"><div class="nlm-edbox">`;
     if(isAdd){
       h += `<div class="nl-field"><span class="lb">Name</span><input type="text" id="nlm-name" placeholder="For example Gym" maxlength="60"><span></span></div>`;
       h += `<div class="nl-field"><span class="lb">Kind</span>${pills('list', [['expenses','Expense'],['income','Income']])}<span></span></div>`;
@@ -378,6 +379,9 @@
     return { kind:'set_amount', where:'plan', list:'expenses', name:d.name, amount:roundTo(d.bank.avg),
       why:`Your bank file shows ${d.bank.names.map(n => '“' + n + '”').join(', ')} at about ${money(roundTo(d.bank.avg))} a month (${rangeText(d.bank.months)}).` };
   }
+  // For the other tabs (nl/x-week.js): the lines that differ from the bank, and a line's row.
+  NLM.bankDiffs = () => bankDiffs();
+  NLM.rowIdFor = name => 'e:' + norm(name);
   NLM.proposeBank = function(name){
     const list = bankDiffs().filter(d => !name || norm(d.name) === norm(name));
     if(!list.length){ NLP.toast('Nothing to prepare: the plan already matches the bank.', 'warn'); return; }
@@ -395,8 +399,9 @@
     const n = k => rows.filter(r => r.list === k && r.kind === 'line').length;
     const sugN = rows.filter(isSug).length;
     const chip = (key, label) => `<button type="button" class="nl-chip${f === key ? ' on' : ''}" aria-pressed="${f === key}" onclick="NLM.filt('${key}')">${H(label)}</button>`;
+    const hasBank = txs().length > 0, span = hasBank ? 5 : 4;
     let h = `<div class="nlm-chiprow"><div class="nl-chips">${chip('expenses', `Expenses · ${n('expenses')}`)}${chip('income', `Income · ${n('income')}`)}${chip('savings', 'Savings')}${sugN ? chip('suggested', f === 'suggested' ? `Suggested · ${sugN} ×` : `+ Suggested · ${sugN}`) : ''}</div><span class="nlm-narrow">${monthChooser()}</span></div>`;
-    h += `<div class="nl-tbl-wrap" id="nlm-plan"><table class="nl-tbl nlm-plan"><thead><tr><th></th><th>Line and where the number comes from</th><th class="nlm-type">Type</th><th class="nlm-st">Status</th><th class="r">Each month</th></tr></thead><tbody>`;
+    h += `<div class="nl-tbl-wrap" id="nlm-plan"><table class="nl-tbl nlm-plan"><thead><tr><th></th><th>Line and where the number comes from</th><th class="nlm-type">Type</th><th class="nlm-st">Status</th><th class="r">Each month</th>${hasBank ? '<th class="r nlm-bk">Bank shows</th>' : ''}</tr></thead><tbody>`;
     let i = 0;
     shown.forEach(r => {
       const s = isSug(r) ? r.sugs[0] : null;
@@ -404,11 +409,11 @@
       let sub = `<span class="sub">${detailFor(r)}</span>`;
       if(s) sub += `<span class="sub">${H(s.c.why ? s.c.why : '')}${s.c.why ? ' ' : ''}${H(whereWords(s.c))}</span>${sugLinks(s)}`;
       if(r.kind === 'trip') sub += `<span class="nl-inrow">${NLP.link('Open trips in Plans', "NLP.go('nl-plans')")}</span>`;
-      h += `<tr data-nl-row="${H(r.id)}" class="${s ? 'sug' : ''}"><td class="mk">${mk}</td><td><span class="nm">${H(r.name)}</span>${sub}</td><td class="nlm-type">${H(r.kind === 'carry' || r.kind === 'trip' ? '' : (r.kind === 'savings' ? '' : r.type))}</td><td>${badgeFor(r)}</td><td class="r">${amountCell(r)}</td></tr>`;
+      h += `<tr data-nl-row="${H(r.id)}" class="${s ? 'sug' : ''}"><td class="mk">${mk}</td><td><span class="nm">${H(r.name)}</span>${sub}</td><td class="nlm-type">${H(r.kind === 'carry' || r.kind === 'trip' ? '' : (r.kind === 'savings' ? '' : r.type))}</td><td>${badgeFor(r)}</td><td class="r">${amountCell(r)}</td>${hasBank ? `<td class="r nlm-bk">${r.kind === 'line' && r.bank && r.bank.found ? H(money(Math.round(r.bank.avg))) : ''}</td>` : ''}</tr>`;
       if(st.open === r.id && (r.kind === 'line' || r.kind === 'savings')) h += editorHtml(r, v);
     });
     if(st.open === 'add') h += editorHtml('add', v);
-    if(!shown.length && st.open !== 'add') h += `<tr><td></td><td colspan="4"><span class="sub">No ${f === 'suggested' ? 'suggested' : f === 'expenses' ? 'expense' : f} lines in ${H(monLabel(v.key))}.</span></td></tr>`;
+    if(!shown.length && st.open !== 'add') h += `<tr><td></td><td colspan="${span}"><span class="sub">No ${f === 'suggested' ? 'suggested' : f === 'expenses' ? 'expense' : f} lines in ${H(monLabel(v.key))}.</span></td></tr>`;
     h += `</tbody></table></div>`;
     if(f !== 'savings' && f !== 'suggested' && st.open !== 'add') h += `<p class="nlm-foot">${NLP.link(f === 'income' ? '+ Add an income line' : '+ Add a line', 'NLM.addLine()')}</p>`;
     return h;
@@ -874,6 +879,7 @@
 
   // ── The side panel's Overview (never money: counts, %, words) ─────────
   const door = (text, badge, link, why) => ({ text, badge, link, why });
+  const plan0 = r => Number(r.amount) || 0;
 
   // The month's expenses as a pie. The chosen row's slice comes out; every
   // slice has a tooltip (name, amount, share of the month's costs).
@@ -930,11 +936,18 @@
       const b = r.bank, s = r.status;
       headline = s.key === 'high' ? `${H(r.name)} runs about ${s.pct}% higher at the bank than in your plan.` : s.key === 'low' ? `${H(r.name)} runs about ${s.pct}% lower at the bank than in your plan.` : s.key === 'match' ? `${H(r.name)} matches the bank.` : txs().length ? `${H(r.name)} is not seen in the bank file.` : `${H(r.name)} comes from your plan.`;
       if(b && b.found) groups.push({ title:'In the bank file', rows:[door(quotes(b.names), { text:s.text, kind:s.kind }, null, H(`${b.count} row${b.count > 1 ? 's' : ''}, ${rangeText(b.months)}, averaged over ${b.months.length} month${b.months.length > 1 ? 's' : ''}.`))] });
+      if(b && b.found && b.byMonth && b.byMonth.length){
+        const mx = Math.max(1, plan0(r), ...b.byMonth.map(x => x.total));
+        const bars = `<div class="nlm-mb" style="--plan:${Math.round(plan0(r) / mx * 100)}%">${b.byMonth.map(x => `<i style="height:${Math.max(4, Math.round(x.total / mx * 100))}%" data-tip="${H(monLong(x.key))}\nAt the bank: ${H(money(Math.round(x.total)))}\nYour plan: ${H(money(plan0(r)))}"></i>`).join('')}<s></s></div><div class="nlm-mbl">${b.byMonth.map(x => `<span>${H(monShort(x.key))} ${H(money(Math.round(x.total)))}</span>`).join('')}</div>`;
+        const sum = b.byMonth.length > 1 ? `(${b.byMonth.map(x => money(Math.round(x.total))).join(' + ')}) ÷ ${b.byMonth.length} = ${money(Math.round(b.avg))}` : `${money(Math.round(b.avg))} in ${monLong(b.byMonth[0].key)}, the one month it shows up in`;
+        groups.push({ title:'The sum, month by month', rows:[door(bars, null, { label:`See the ${b.count} bank ${b.count > 1 ? 'rows' : 'row'}`, onclick:"NLM.tab('bank')" }, H(sum + '. Dashed line: your plan.'))] });
+      }
       groups.push({ title:'Where the number comes from', rows:[door(H(r.src.text), r.src.only ? { text:'This month only', kind:'steel' } : null, { label:`Change ${r.name}`, onclick:`NLM.open(${JSON.stringify(r.id)})` })] });
       const inPlan = (state.baseExpenses || []).some(x => norm(x.name) === norm(r.name));
       if((s.key === 'high' || s.key === 'low') && r.list === 'expenses' && inPlan) button = { label:'Prepare the bank amount', onclick:`NLM.proposeBank(${JSON.stringify(r.name)})` };
       else button = { label:`Change ${r.name}`, onclick:`NLM.open(${JSON.stringify(r.id)})` };
-      return { headline, graphic, groups, button };
+      const links = window.NLT && NLT.addFor && inPlan ? [{ label:'Propose it', short:'Propose', onclick:`NLT.addFor(${JSON.stringify('e:' + r.item.name)})` }] : [];
+      return { headline, graphic, groups, button, links };
     }
     const shorts = info.filter(x => x.short);
     const headline = !me ? `${monLabel(v.key)}: the lines in your plan.` : me.short ? `${monLong(v.key)} runs short.` : diffs.length ? `${diffs.length} line${diffs.length > 1 ? 's' : ''} differ${diffs.length > 1 ? '' : 's'} from the bank.` : shorts.length ? `${monLong(v.key)} covers every line.` : `${monLong(v.key)} covers every line, and so does every month ahead.`;
@@ -943,6 +956,7 @@
     if(fix) groups.push({ title:'A way to fix it, prepared for you', rows:[door(H(`Save less in ${monLong(v.key)} only`), fixBadge(v.key, fix), fixLink(v.key), H(whyShort(me)[0].toUpperCase() + whyShort(me).slice(1) + '.'))] });
     if(diffs.length) groups.push({ title:'Worth a look', rows:diffs.slice(0, 5).map(d => door(H(d.name), { text:d.status.text, kind:d.status.kind }, { label:'Prepare this change', onclick:`NLM.proposeBank(${JSON.stringify(d.name)})` }, H(`About ${d.status.pct}% ${d.status.key === 'high' ? 'more' : 'less'} at the bank than in your plan.`))) });
     if(shorts.length) groups.push({ title:'Short months', rows:shorts.filter(x => x.key !== v.key).slice(0, 2).map(x => door(H(`${monLong(x.key)} runs short`), { text:'Short', kind:'ruby' }, { label:'See why on Forecast', onclick:"NLM.tab('forecast')" })) });
+    if(window.NLT && NLT.entry) groups.push({ title:'Plan together', rows:[door(H(NLT.entry()), null, { label:'Propose a change', onclick:'NLT.add(true)' }, H('It is saved only when the other person says yes.'))] });
     if(!txs().length) groups.push({ title:'Bank file', rows:[door('No bank file yet, so lines show your plan only.', { text:'Plan only', kind:'grey' }, { label:'Add a bank file', onclick:'NLM.pickFile()' })] });
     const button = fix ? (fixPrepared(v.key) ? { label:'See the prepared fix', onclick:'NLM.seeFix()' } : { label:`Prepare a fix for ${monLong(v.key)}`, onclick:`NLM.proposeFix('${v.key}')` }) : diffs.length ? { label:`Prepare ${diffs.length} change${diffs.length > 1 ? 's' : ''} from the bank`, onclick:'NLM.proposeBank()' } : { label:'Add a line', onclick:'NLM.addLine()' };
     return { headline, graphic, groups, button };
@@ -1102,6 +1116,12 @@
 #panel-nl-money .nl-head .nl-tabs-row { flex:1 1 auto; }
 #panel-nl-money table.nl-tbl .nlm-type { width:76px; color:var(--nl-detail); font-size:13px; }
 #panel-nl-money table.nl-tbl .nlm-st { width:134px; }
+#panel-nl-money table.nl-tbl .nlm-bk { color:var(--nl-quiet); width:1%; padding-left:18px; }
+html.nl .nl-side .nlm-mb { position:relative; display:flex; gap:8px; align-items:flex-end; height:56px; border-bottom:1px solid var(--nl-edge); }
+html.nl .nl-side .nlm-mb i { flex:1; background:var(--nl-accent); opacity:.8; border-radius:3px 3px 0 0; }
+html.nl .nl-side .nlm-mb s { position:absolute; left:0; right:0; bottom:var(--plan); height:0; border-top:1px dashed #8A5A0A; }
+html.nl .nl-side .nlm-mbl { display:flex; gap:8px; font-size:11.5px; color:var(--nl-detail); margin-top:3px; }
+html.nl .nl-side .nlm-mbl span { flex:1; text-align:center; white-space:nowrap; }
 #panel-nl-money table.nl-tbl td.r { width:1%; }
 #panel-nl-money table.nl-tbl .sub .nl-q { font-size:13.5px; }
 #panel-nl-money table.nl-tbl .nl-inrow .sub { margin:0; }

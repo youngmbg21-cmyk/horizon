@@ -13,6 +13,7 @@ The owner is not a developer. Explain everything in plain, simple English and ke
 
 - `index.html` blocks marked `NEW LOOK (L+S) · Phase 0` and `Phase 1`: the switch, backup, top bar, and the one side panel (Overview / Assistant), Apply / Undo / History.
 - `nl/core.js`: shared page framework. One file per page: `nl/today.js` (+ `nl/review.js`, the Full review), `nl/money.js`, `nl/plans.js`, `nl/future.js`, `nl/notebook.js`, `nl/setup.js` (Setup + Settings), `nl/phone.js`. `nl/lesson.js`: "walk me through" lessons in the assistant panel. `nl/directions.js` + `nl/handbook.js`: directions around the app (see below).
+- Extra tabs live in their own files and are added with `NLP.addTab` (in `nl/core.js`): `nl/x.js` (shared helpers and saved data, `state.nl.x`), `nl/x-week.js` (Today › This week), `nl/x-compare.js` (Future › Compare), `nl/x-goals.js` (Plans › Goals), `nl/x-life.js` (Plans › Life changes), `nl/x-decisions.js` (Notebook › Decisions), `nl/x-together.js` (Money plan › Waiting). A new tab is a new `nl/x-*.js` file, not a change to a page file.
 - The new look is the default; a device that chooses "Back to the old look" stores `horizon-finance-os-v1:look = old`. All new-look CSS is scoped to `html.nl`, so the old look must stay pixel-identical.
 
 ## SCREENS — every visual change is measured before it is called done

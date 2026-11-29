@@ -67,6 +67,8 @@
     };
   }
 
+  NLP.lifeSeries = lifeSeries;   // shared with the extra tabs (nl/x-*.js)
+
   // ── What-ifs: computed on a temporary copy, never saved ───────────────
   const WI = {
     save_more:      { dflt:5000, min:100, max:1e6, chip:v => `Save ${NLP.money(v)} more a month`, short:v => `you save ${NLP.money(v)} more a month`,
