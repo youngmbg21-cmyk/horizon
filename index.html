@@ -8744,8 +8744,32 @@ function _get13MonthChain() {
       m.surplus  = m.income - m.expenses;
       m.funFund  = m.income - m.expenses - m.savings;
     }
+    _keepFunFundEndSoon();
     return months;
   });
+}
+// The Fun Fund carries from month to month. Each month's ending balance
+// (with everything carried into it) is kept while it is the current month,
+// and stays as it was once the month is over. Next month starts from that
+// kept balance, so a gap or a surplus from two or more months back is not
+// forgotten on the 1st of the month. (Before, last month was worked out on
+// its own, with nothing carried in, so forecasts changed by themselves.)
+let _ffEndTimer = null;
+function _keepFunFundEndSoon(){
+  if (_ffEndTimer) return;
+  // Later, and from the real plan: this may run inside a what-if.
+  _ffEndTimer = setTimeout(() => {
+    _ffEndTimer = null;
+    try {
+      const m = get12Months()[0]; if (!m || !Number.isFinite(m.funFund)) return;
+      const ends = (state.funFundEnds && typeof state.funFundEnds === 'object') ? state.funFundEnds : (state.funFundEnds = {});
+      const v = Math.round(m.funFund);
+      if (ends[m.key] === v) return;
+      ends[m.key] = v;
+      Object.keys(ends).sort().slice(0, -24).forEach(k => { delete ends[k]; });
+      save();
+    } catch(_) {}
+  }, 0);
 }
 
 // Rolling 12-month window = current month + 11 forward. The canonical
@@ -8801,6 +8825,8 @@ function getPrevMonthEntry() {
     const pureIncome   = sumArr(incomeItems,  'amount');
     const pureExpenses = sumArr(expenseItems, 'amount');
     const pureFunFund  = pureIncome - pureExpenses - v.savings;
+    // Last month's balance as it really ended, carry included (see _keepFunFundEndSoon).
+    const kept = state.funFundEnds && Number.isFinite(state.funFundEnds[key]) ? state.funFundEnds[key] : null;
     const _mn = monthNames();
     return {
       key,
@@ -8810,7 +8836,7 @@ function getPrevMonthEntry() {
       incomeItems, expenseItems,
       income: pureIncome, expenses: pureExpenses,
       surplus: pureIncome - pureExpenses,
-      funFund: pureFunFund,
+      funFund: kept != null ? kept : pureFunFund,
       pureIncome, pureExpenses, pureFunFund,
       isCurrent: false,
       hasOverride: v.hasOverride,
