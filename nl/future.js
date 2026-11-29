@@ -76,6 +76,8 @@
     catch(err){ fields.forEach(f => { if(before[f] === undefined) delete state[f]; else state[f] = before[f]; }); NLP.toast('Nothing was saved: ' + err.message, 'warn'); return false; }
     if(typeof invalidateSelectors === 'function') invalidateSelectors();
     save();
+    // This month's net worth follows the change at once.
+    if(fields.includes('externalAssets')) try { nwSnapshot(); } catch(_){}
     NLP.toast(label + ' · saved', '', { label:'Undo', fn:() => {
       fields.forEach(f => { if(before[f] === undefined) delete state[f]; else state[f] = before[f]; });
       // Forget what was typed so the redraw shows the restored values.
@@ -523,7 +525,7 @@
   function brickWhy(b){
     const ra = state.retirementAge;
     const trips = b.events.filter(e => e.type === 'trip'), pens = b.events.filter(e => e.type === 'pension');
-    const isRet = (b.years || []).some(y => y.age === ra - 1 || y.age === ra);
+    const isRet = (b.years || []).some(y => y.age === ra);
     let key = 'ok';
     if(b.anyShortfall) key = 'short';
     else if(b.anyDepleted) key = b.verdict === 'amber' ? 'penfund' : 'depleted';
@@ -645,8 +647,9 @@
   NLF.rxSet = (i, f, v) => {
     const e = (state.retirementExpenses || [])[i]; if(!e) return;
     if(f === 'name'){ const nv = String(v || '').trim(); if(!nv || nv === e.name) return; const old = e.name; change(`${old} renamed to ${nv}`, ['retirementExpenses'], s => { s.retirementExpenses[i].name = nv; }); return; }
+    if(noNum(v)) return;
     const amt = Math.max(0, Math.round(fromDisp(v)));
-    if(amt === Math.round(e.amount)) return;
+    if(amt === Math.round(e.amount) || parseNum(v) === toDisp(e.amount)) return;
     change(`${e.name}: ${M(e.amount)} → ${M(amt)} a month`, ['retirementExpenses'], s => { s.retirementExpenses[i].amount = amt; });
   };
   NLF.rxDel = i => { const e = (state.retirementExpenses || [])[i]; if(!e) return; document.querySelectorAll('#panel-' + P + ' .nlf-rx input[id]').forEach(x => x.removeAttribute('id')); change(`${e.name} removed`, ['retirementExpenses'], s => { s.retirementExpenses.splice(i, 1); }); };
@@ -914,13 +917,17 @@
       setTimeout(() => { const el = document.getElementById('nlf-ac-n-' + id); if(el){ el.focus(); el.select(); } }, 120);
     }
   };
+  // An emptied box, or letters, is not 0: say so and put the old value back.
+  const noNum = v => { if(/\d/.test(String(v == null ? '' : v))) return false; NLP.toast('Type a number. Nothing was changed.', 'warn'); NLP.renderPage(P); return true; };
   NLF.savGrowth = v => {
+    if(noNum(v)) return;
     const nv = Math.round(parseNum(v) * 10) / 10;
     if(!(nv >= 0 && nv <= 30)){ NLP.toast('Growth must be between 0% and 30% a year.', 'warn'); return; }
     if(nv === Number(state.growthRate)) return;
     change(`Savings growth ${pct(state.growthRate || 0)} → ${pct(nv)}`, ['growthRate'], s => { s.growthRate = nv; });
   };
   NLF.penTax = v => {
+    if(noNum(v)) return;
     const nv = Math.round(parseNum(v) * 10) / 10;
     if(!(nv >= 0 && nv <= 90)){ NLP.toast('Pension tax must be between 0% and 90%.', 'warn'); return; }
     if(nv === Number(state.pensionTaxRate ?? 25)) return;
@@ -931,10 +938,11 @@
     const a = (state.externalAssets || []).find(x => x.id === id); if(!a) return;
     const idx = state.externalAssets.indexOf(a);
     let nv, label;
+    if(f !== 'name' && noNum(v)) return;
     if(f === 'name'){ nv = String(v || '').trim(); if(!nv || nv === a.name) return; label = `${a.name} renamed to ${nv}`; }
     else if(f === 'growthRate'){ nv = Math.round(parseNum(v) * 10) / 10; if(!(nv >= -10 && nv <= 30)){ NLP.toast('Growth must be between −10% and 30% a year.', 'warn'); return; } if(nv === (a.growthRate ?? state.growthRate)) return; label = `${a.name}: growth ${pct(a.growthRate ?? state.growthRate)} → ${pct(nv)}`; }
     else if(f === 'startAge'){ nv = Math.round(parseNum(v)); if(!(nv >= 40 && nv <= 100)){ NLP.toast('The start age must be between 40 and 100.', 'warn'); return; } if(nv === a.startAge) return; label = `${a.name}: pays from age ${nv}`; }
-    else { nv = Math.max(0, Math.round(fromDisp(v))); if(nv === Math.round(a[f] || 0)) return;
+    else { nv = Math.max(0, Math.round(fromDisp(v))); if(nv === Math.round(a[f] || 0) || parseNum(v) === toDisp(a[f] || 0)) return;
       const what = { balance:'balance', monthlyContribution:'added a month', monthlyPayout:'pays a month' }[f] || f;
       label = `${a.name}: ${what} ${M(a[f] || 0)} → ${M(nv)}`; }
     change(label, ['externalAssets'], s => { s.externalAssets[idx][f] = nv; });

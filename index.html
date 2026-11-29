@@ -24079,14 +24079,15 @@ if(_origNav){
     return out;
   };
   window.nlAutoInfo = () => ({ off:lsGet('autoBackup') === 'off', lastFile:lsGet('lastFileAt') });
-  window.nlAutoSetOff = function(off){ lsSet('autoBackup', off ? 'off' : null); if(!off) autoBackup(); toast(off ? 'Automatic backups are off on this device.' : 'Automatic backups are on. Today’s copy is kept.'); };
+  window.nlAutoSetOff = function(off){ lsSet('autoBackup', off ? 'off' : null); if(!off) autoBackup(); toast(off ? 'Automatic backups are off on this device.' : 'Automatic backups are on. Today’s copy is kept.');
+    if(window.NLP && NLP.renderPage && state.activePanel) NLP.renderPage(state.activePanel); if(typeof window.nlRender === 'function') window.nlRender(); };
   window.nlMarkFileSaved = function(){ lsSet('lastFileAt', new Date().toISOString()); if(typeof bus !== 'undefined') bus.emit('state:changed', { panel:state.activePanel }); };
   window.nlAutoBackupNow = () => autoBackup();
   async function copyOf(id){ if(id === 'first') return idbGet('backup'); return idbGet('auto:' + id); }
   window.nlAutoDownload = async function(id){
     let c = null; try { c = await copyOf(id); } catch(_){}
     if(!c || !c.data){ toast('That copy is no longer on this device.', 'warn'); return; }
-    downloadJSON('horizon-backup-' + String(c.at).slice(0, 10) + '.json', c.data);
+    downloadJSON('horizon-backup-' + (d => isNaN(d) ? String(c.at).slice(0, 10) : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date(c.at)) + '.json', c.data);
     window.nlMarkFileSaved();
   };
   let pendingCopy = null;
@@ -24111,7 +24112,9 @@ if(_origNav){
     if(!c || !c.data){ toast('That copy is no longer on this device.', 'warn'); return; }
     await autoBackup('Before going back to ' + shortDay(c.at));
     try {
+      const here = state.activePanel, hereSec = state.activeSection;   // stay on this page: only the data goes back
       _restoreFullBackup(JSON.parse(JSON.stringify(c.data)));
+      state.activePanel = here; state.activeSection = hereSec;
       invalidateSelectors(); save(); renderAll(); syncBar();
       toast('Back to ' + shortDay(c.at) + '. Today’s data is kept as a copy.');
     } catch(err){ toast('That copy could not be restored: ' + err.message, 'warn'); }

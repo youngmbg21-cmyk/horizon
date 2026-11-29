@@ -614,7 +614,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       const si = syncInfo();
       body += syncRows(si);
       const ai = autoInfo();
-      body += row('autobackup', 'Automatic backups', `<div class="nls-val">${ai.off ? 'Off on this device' : 'On, every day'}</div>` + det(ai.off ? 'Turn it on to keep a copy of everything each day you open Horizon.' : 'A copy of everything on this device each day you open Horizon. Keeps 14 days and 12 months. Never your Claude key.'),
+      body += row('autobackup', 'Automatic backups', `<div class="nls-val">${ai.off ? 'Off on this device' : 'On, every day'}</div>` + det(ai.off ? 'Turn it on to keep a copy of your plan each day you open Horizon.' : 'A copy of your plan, notes and settings each day you open Horizon. Keeps 14 days and 12 months. Never your Claude key, and not the files in Notebook: keep those yourself.'),
         ai.off ? `${NLP.badge('Off', 'grey')} ${NLP.link('Turn on', 'nlAutoSetOff(false)')}` : `${NLP.badge('On', 'green')} ${NLP.link('Turn off', 'nlAutoSetOff(true)')}`);
       const lf = dayDate(ai.lastFile);
       body += row('backup', 'Save to a file', `<div class="nls-val">Last file: ${lf ? H(lf.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' })) : 'never'}</div>` + det('Copies here go if this browser is cleared. Save one as a file each month.'),
