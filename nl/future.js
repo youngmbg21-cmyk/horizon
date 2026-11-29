@@ -271,7 +271,15 @@
       for(const x of payments.concat(lumps)) if(!String(x.source || '').trim()) return { error:`Say where "${x.name}" comes from (a file and [ref], or "your answer"). Never estimate cover.` };
       const files = await notebookCover();
       const pl = planLines();
-      const incStops = pl.inc.filter(i => wordIn(i.name, who)), survLines = pl.inc.filter(i => wordIn(i.name, surv)), incOther = pl.inc.filter(i => !wordIn(i.name, who) && !wordIn(i.name, surv) && i.amount > 0);
+      let incStops = pl.inc.filter(i => wordIn(i.name, who)), incOther = pl.inc.filter(i => !wordIn(i.name, who) && !wordIn(i.name, surv) && i.amount > 0);
+      const survLines = pl.inc.filter(i => wordIn(i.name, surv));
+      // No income line carries the name of the person who dies (e.g. one line called
+      // "Income"): the unnamed lines cannot be counted on top of the survivor's own
+      // income, or the household income is counted twice. They are treated as
+      // stopping, and the assistant is told to ask.
+      const incUnclear = !incStops.length && incOther.length > 0;
+      if(incUnclear){ incStops = incOther; incOther = []; }
+      const stopNames = incStops.map(i => i.name);
       const survPlan = survLines.reduce((t, x) => t + x.amount, 0), survNow = survLines.reduce((t, x) => t + x.thisMonth, 0);
       const survIncome = Number.isFinite(+input.survivor_income_monthly) && +input.survivor_income_monthly >= 0 ? +input.survivor_income_monthly : survPlan;
       // Costs: the person's own lines end; a mortgage or debt paid off by a payout ends; lines the person said end.
@@ -296,16 +304,24 @@
       const accounts = (getInvestmentAssets() || []).map(a => ({ name:a.name, owner:ownerOf(a), balance:r0(a.balance) }));
       const toSurvivor = lumps.filter(l => l.pays === 'survivor').reduce((t, l) => t + (+l.amount), 0);
       let cash = accounts.reduce((t, a) => t + a.balance, 0) + toSurvivor, months = 0, short = false;
-      for(let m = 0; m < 12 * 60; m++){ const v = yearLeft(Math.floor(m / 12) + 1); if(v < 0){ short = true; cash += v; if(cash < 0) break; } months++; }
+      for(let m = 0; m < 12 * 60; m++){ const v = yearLeft(Math.floor(m / 12) + 1); if(v < 0){ short = true; cash += v; if(cash < 0) break; months++; } }
       const monthsCover = short ? (cash < 0 ? months : null) : null;
       const pens = getPensionAssets() || [];
       const pensStop = pens.filter(p => ownerOf(p) === own);
       const before = getRetirementNumbers();
+      // Money taken from savings to fill the monthly gap before the survivor retires.
+      const survAge = Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? Math.round(+input.survivor_age) : (Number(state.currentAge) || 0);
+      const monthsToRet = Math.max(0, Math.round(((Number(state.retirementAge) || 65) - survAge) * 12));
+      let drawn = 0; for(let m = 0; m < monthsToRet; m++){ const v = yearLeft(Math.floor(m / 12) + 1); if(v < 0) drawn -= v; }
       const after = NLP.whatIf(st => {
         st.externalAssets = (st.externalAssets || []).filter(a => !(a.assetType === 'pension' && ownerOf(a) === own));
-        if(toSurvivor > 0) st.externalAssets.push({ id:'whatif-lumps', name:'Insurance payouts', assetType:'investment', accountType:'standard', taxRate:0, balance:toSurvivor, monthlyContribution:0, growthRate:st.growthRate });
+        // The dead person's accounts stop being paid into, and the gap comes out of what is saved.
+        const invNow = st.externalAssets.filter(a => a.assetType !== 'pension'), invTotal = invNow.reduce((t, a) => t + (Number(a.balance) || 0), 0) + toSurvivor;
+        const keep = invTotal > 0 ? Math.max(0, 1 - drawn / invTotal) : 0;
+        invNow.forEach(a => { if(ownerOf(a) === own) a.monthlyContribution = 0; a.balance = (Number(a.balance) || 0) * keep; });
+        if(toSurvivor > 0) st.externalAssets.push({ id:'whatif-lumps', name:'Insurance payouts', assetType:'investment', accountType:'standard', taxRate:0, balance:toSurvivor * keep, monthlyContribution:0, growthRate:st.growthRate });
         payments.filter(p => !(Number(p.years) > 0)).forEach((p, i) => st.externalAssets.push({ id:'whatif-pay-' + i, name:p.name, assetType:'pension', monthlyPayout:Number(p.monthly) || 0, startAge:st.currentAge }));
-        st.baseIncome = (st.baseIncome || []).filter(i => !wordIn(i.name, who));
+        st.baseIncome = (st.baseIncome || []).filter(i => !stopNames.includes(i.name));
         st.baseExpenses = (st.baseExpenses || []).filter(x => !ends.some(e => e.name === x.name));
         if(pause){ st.baseSavings = 0; Object.values(st.yearlyBases || {}).forEach(b => { if(b && b.savings != null) b.savings = 0; }); Object.values(st.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = 0; }); }
         st.retirementExpenses = (st.retirementExpenses || []).map(x => Object.assign({}, x, { amount:(Number(x.amount) || 0) * share }));
@@ -331,6 +347,7 @@
         currency_note:'All amounts SEK; convert to the display currency before quoting.',
         plan_basis:'12-month averages of the plan, not only this month',
         income_stops:incStops.map(i => ({ line:i.name, monthly:r0(i.amount) })),
+        income_note:incUnclear ? `No income line is named "${who}". The unnamed income lines are treated as stopping, so only ${surv}'s own income (your answer) is counted. Ask the person whose income each line is if that is wrong.` : undefined,
         survivor_income:{ used:r0(survIncome), plan_average:r0(survPlan), this_month:r0(survNow), source:lastSurv.survSource },
         costs_end:ends.map(x => ({ line:x.name, monthly:r0(x.amount), why:x.why })), costs_continue_total:r0(expAfter),
         // Every cost line in the next 12 months, including one-month lines (e.g. a card bill in one month only), so nothing is called "not in the budget" by mistake.
@@ -613,8 +630,8 @@
     const fut = mc ? (() => {
       const rr = (name, sub, a, b, lasts) => `<tr><td><span class="nm">${name}</span><span class="sub">${sub}</span></td><td class="r">${M(atAge(a, ra))}</td><td class="r">${M(atAge(b, le))}</td><td>${lasts}</td></tr>`;
       return `<div class="nl-tbl-wrap nlf-fut"><table class="nl-tbl"><thead><tr><th>If markets are…</th><th class="r">Money at ${ra}</th><th class="r">Money at ${le}</th><th>Lasts?</th></tr></thead><tbody>
-        ${rr('Kind', 'Better than 9 in 10 futures', mc.atRet.p90, mc.atEnd.p90, NLP.badge('Yes', 'green'))}
-        ${rr('Likely', 'The middle future', mc.atRet.p50, mc.atEnd.p50, mc.atEnd.p50 > 0 ? NLP.badge('Yes', 'green') : NLP.badge('Runs out', 'ruby'))}
+        ${rr('Kind', 'Better than 9 in 10 futures', mc.atRet.p90, mc.atEnd.p90, mc.kindRunout ? NLP.badge(`Runs out at ${mc.kindRunout}`, 'amber') : NLP.badge('Yes', 'green'))}
+        ${rr('Likely', 'The middle future', mc.atRet.p50, mc.atEnd.p50, mc.likelyRunout ? NLP.badge(`Runs out at ${mc.likelyRunout}`, 'ruby') : NLP.badge('Yes', 'green'))}
         ${rr('Unkind', 'Worse than 9 in 10 futures', mc.atRet.p10, mc.atEnd.p10, mc.badRunout ? NLP.badge(`Runs out at ${mc.badRunout}`, 'amber') : NLP.badge('Yes', 'green'))}
       </tbody></table></div>`; })() : '';
     return card + fut + table;
@@ -721,14 +738,24 @@
   const monthWords = m => { const [y, mo] = String(m).split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('en-GB', { month:'short', year:'numeric' }); };
   function nwNow(){
     const parts = {}, inv = investments();
-    const savings = Math.max(0, Number(FE.projection.savingsYearToDate()) || 0);
-    parts.sav = savings;
+    // Money plan savings are money still to come: the plan keeps no record of
+    // what has been put aside so far (that lives in the accounts), so they
+    // count as 0 today. Counting the rest of this year's target here made net
+    // worth fall every month and jump each January.
+    const savings = 0;
     inv.forEach(a => { parts[a.id] = Math.max(0, Number(a.balance) || 0); });
     const invest = inv.reduce((t, a) => t + parts[a.id], 0), h = homeOf();
     if(h.value) parts.home = h.value; if(h.mortgage) parts.mortgage = -h.mortgage;
     return { total:Math.round(savings + invest + h.value - h.mortgage), savings:Math.round(savings), invest:Math.round(invest), home:Math.round(h.value), mortgage:Math.round(h.mortgage), parts };
   }
-  function nwHist(){ return (Array.isArray(state.nwHistory) ? state.nwHistory : []).filter(e => e && /^\d{4}-\d{2}$/.test(e.m) && Number.isFinite(+e.total)).sort((a, b) => a.m.localeCompare(b.m)); }
+  // Earlier versions counted the rest of the year's savings target as money
+  // already owned. Take that part back out of the months already kept.
+  function nwRepair(){
+    if(!Array.isArray(state.nwHistory)) return;
+    state.nwHistory.forEach(e => { if(!e || e.manual || !(Number(e.savings) > 0)) return;
+      e.total = Math.round((Number(e.total) || 0) - Number(e.savings)); e.savings = 0; if(e.parts) delete e.parts.sav; });
+  }
+  function nwHist(){ nwRepair(); return (Array.isArray(state.nwHistory) ? state.nwHistory : []).filter(e => e && /^\d{4}-\d{2}$/.test(e.m) && Number.isFinite(+e.total)).sort((a, b) => a.m.localeCompare(b.m)); }
   // Write this month's entry (only if something changed, so a save is not needed every time).
   function nwSnapshot(){
     if(typeof FE === 'undefined' || !FE.projection) return;
@@ -799,7 +826,7 @@
         <label>Growth<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-sv-g" value="${state.growthRate ?? 0}" onchange="NLF.savGrowth(this.value)"><span class="nlf-u">% a year</span></label>
         <p class="nlf-sv-note">What you save each month comes from your Money plan.</p>
         <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div>` : '';
-        rows.push(`<tr data-nl-row="sav"><td class="mk">${sw(s.col)}</td><td><span class="nm">Savings from Money plan</span><span class="sub">Read from your Money plan savings target</span>${edS}</td><td class="k">Savings</td><td class="r">${M(FE.projection.savingsYearToDate())}</td><td class="r">${M(savMonthly)}</td><td class="r">${pct(state.growthRate || 0)}</td>${chg('sav')}<td class="r">${M(atRet('sav'))}</td></tr>`);
+        rows.push(`<tr data-nl-row="sav"><td class="mk">${sw(s.col)}</td><td><span class="nm">Savings from Money plan</span><span class="sub">Still to come, from your Money plan savings target. Money already saved belongs in an account.</span>${edS}</td><td class="k">Savings</td><td class="r">${M(0)}</td><td class="r">${M(savMonthly)}</td><td class="r">${pct(state.growthRate || 0)}</td>${chg('sav')}<td class="r">${M(atRet('sav'))}</td></tr>`);
         return;
       }
       const a = inv.find(x => x.id === s.id); if(!a) return;

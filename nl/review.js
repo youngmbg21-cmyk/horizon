@@ -31,8 +31,12 @@
     const penMonthly = pens.reduce((s, p) => s + num(p.monthlyPayout), 0);
     const penStart = pens.length ? Math.min(...pens.map(p => num(p.startAge) || ret)) : null;
     const retLines = (state.retirementExpenses || []).filter(l => num(l.amount) > 0);
-    const retSpend = retLines.reduce((s, l) => s + num(l.amount), 0);
-    const travel = retLines.filter(l => /travel|trip|holiday|vacation/i.test(l.name || '')).reduce((s, l) => s + num(l.amount), 0);
+    // The lines are the Baseline amounts; Lean and Comfortable scale them all.
+    const retBase = retLines.reduce((s, l) => s + num(l.amount), 0);
+    const planned = typeof getRetirementNumbers === 'function' ? num((getRetirementNumbers() || {}).totalExp) : 0;
+    const scMult = retBase > 0 && planned > 0 ? planned / retBase : 1;
+    const retSpend = retBase * scMult;
+    const travel = retLines.filter(l => /travel|trip|holiday|vacation/i.test(l.name || '')).reduce((s, l) => s + num(l.amount), 0) * scMult;
     const atRet = (r.pts || []).reduce((b, p) => Math.abs(p[0] - ret) < Math.abs(b[0] - ret) ? p : b, (r.pts || [[0, 0]])[0]);
     const atEnd = (r.pts || [])[(r.pts || []).length - 1] || [L, 0];
     const incomeM = m.ti12 / 12, leftAvg = (m.months || []).reduce((s, x) => s + num(x.pureFunFund), 0) / Math.max(1, (m.months || []).length);
