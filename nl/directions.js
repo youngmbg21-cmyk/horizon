@@ -139,7 +139,7 @@
     T('notes', 'Write a note', { p:'nl-notebook', tab:'notes' }, ['write a note','new note','journal entry','diary','notes','skriv anteckning','dagbok']),
     T('decision', 'Write down a decision and why', { p:'nl-notebook', tab:'decisions' }, ['write a decision','write down a decision','why did i decide','record a decision','decision diary','reason for a decision','skriv ett beslut','varfor bestamde jag']),
     T('reports', 'Find a saved report', { p:'nl-notebook', tab:'reports' }, ['saved reports','my reports','saved analysis','old reviews','rapporter']),
-    T('profile', 'Change your details', { p:'nl-setup', tab:'all' }, ['my profile','my details','change my name','citizenship','home base','household','my age','about me','profil','medborgarskap']),
+    T('profile', 'Change your details', { p:'nl-setup', tab:'all' }, ['my profile','my details','change my name','citizenship','home base','household','my age','date of birth','my birthday','children','my kids','our children','partner','about me','profil','medborgarskap','fodelsedatum','barn','mina barn']),
     T('retire-age', 'Change your retirement age', { p:'nl-setup', tab:'all', setup:'retire' }, ['retirement age','retire at','when i retire','retire earlier','retire later','pensionsalder','ga i pension']),
     T('currency', 'Change the currency', { p:'nl-settings', tab:'general', set:'currency' }, ['currency','change currency','show in dollars','show in euros','show in kronor','sek','usd','eur','kes','valuta','byt valuta']),
     T('rates', 'Update exchange rates', { p:'nl-settings', tab:'general', set:'rates' }, ['exchange rates','conversion rates','fx rates','currency rates','update rates','vaxelkurs','valutakurs']),

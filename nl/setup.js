@@ -34,7 +34,9 @@
     homeBase:  () => state.homeBase || '',
     marital:   () => prof().maritalStatus || '',
     people:    () => state.raHouseholdSize == null ? null : Number(state.raHouseholdSize),
-    age:       () => Number(state.currentAge) || null,
+    age:       () => state.birthDate || '',      // date of birth, YYYY-MM-DD
+    partnerName:  () => (state.partner && state.partner.name) || '',
+    partnerBirth: () => (state.partner && state.partner.birthDate) || '',
     retire:    () => Number(state.retirementAge) || null,
     income:    () => null,               // the plan's income lines are shown, not edited here
     goals:     () => prof().goals || '',
@@ -46,6 +48,21 @@
     else D()[f] = { value:v, words:w || null };
   }
   const draftCount = () => Object.keys(D()).length;
+  // Ages: from the date of birth when there is one, else the age Horizon already has.
+  const ageFrom = v => (typeof hzAgeFromDate === 'function' ? hzAgeFromDate(v) : null);
+  const curAge = () => val('age') ? ageFrom(val('age')) : (Number(state.currentAge) || null);
+  const today = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
+  // Children: drafted as one list, saved with "Save and start".
+  const savedKids = () => ({ has:state.hasChildren === true ? true : state.hasChildren === false ? false : null, list:(Array.isArray(state.children) ? state.children : []).map(c => ({ id:c.id, name:c.name || '', year:c.birthYear || '' })) });
+  const kids = () => D().kids ? D().kids.value : savedKids();
+  function setKids(k){
+    const sig = x => JSON.stringify([x.has, x.has ? x.list.map(c => [String(c.name || '').trim(), Number(c.year) || 0]) : []]);
+    if(sig(k) === sig(savedKids())) delete D().kids; else D().kids = { value:k, words:null };
+  }
+  const couple = () => ['partnered','married'].includes(val('marital')) || val('people') === 2 || !!val('partnerName') || !!val('partnerBirth');
+  window.nlSetupKidsHas = function(v){ const k = kids(); setKids({ has:k.has === v ? null : v, list:v && !k.list.length ? [{ id:'new' + Date.now().toString(36), name:'', year:'' }] : k.list }); NLP.renderPage(SETUP); };
+  window.nlSetupKidAdd = function(){ const k = kids(), l = k.list.slice(); l.push({ id:'new' + Date.now().toString(36), name:'', year:'' }); setKids({ has:true, list:l }); NLP.renderPage(SETUP); setTimeout(() => document.getElementById('nls-kid-name-' + (l.length - 1))?.focus(), 30); };
+  window.nlSetupKidRemove = function(i){ const k = kids(), l = k.list.slice(); l.splice(i, 1); setKids({ has:l.length ? true : k.has, list:l }); NLP.renderPage(SETUP); };
   // Income lines: edited right here as a draft list, saved with "Save and start".
   const savedIncome = () => (state.baseIncome || []).map(l => ({ id:l.id, name:l.name || '', amount:Number(l.amount) || 0, type:l.type || 'fixed' }));
   const incomeLines = () => D().incomeLines ? D().incomeLines.value : savedIncome();
@@ -63,16 +80,24 @@
     { key:'citizenship', label:'Citizenship', req:true, block:true, filled:() => !!val('citizenship') },
     { key:'homeBase',  label:'Home base',   req:true, block:true, filled:() => !!val('homeBase') },
     { key:'household', label:'Household',   req:false, filled:() => !!val('marital') || val('people') != null },
-    { key:'age',       label:'Your age',    req:true,  filled:() => !!val('age') },
+    { key:'age',       label:'Your date of birth', req:true, filled:() => !!val('age') || !!Number(state.currentAge) },
+    { key:'partner',   label:'Your partner', req:false, hidden:() => !couple(), filled:() => !!val('partnerBirth') },
+    { key:'children',  label:'Children',     req:false, filled:() => kids().has !== null },
     { key:'retire',    label:'Retire at',   req:true,  filled:() => !!val('retire') },
     { key:'income',    label:'Income',      req:true,  filled:() => incomeTotal() > 0 || !!D().income },
     { key:'goals',     label:'Goals',       req:false, filled:() => !!String(val('goals')).trim() },
   ];
+  const rows = () => ROWS.filter(r => !r.hidden || !r.hidden());
   const stateOf = r => r.filled() ? 'filled' : (r.req ? 'needed' : 'optional');
-  const drafted = r => r.key === 'household' ? (D().marital || D().people) : r.key === 'income' ? (D().income || D().incomeLines) : D()[r.key];
+  const drafted = r => r.key === 'household' ? (D().marital || D().people) : r.key === 'income' ? (D().income || D().incomeLines) : r.key === 'partner' ? (D().partnerName || D().partnerBirth) : r.key === 'children' ? D().kids : D()[r.key];
   function ageProblem(){
-    const a = Number(val('age')), r = Number(val('retire'));
-    if(!a || a < 18 || a > 99) return 'Your age should be between 18 and 99.';
+    const a = curAge(), r = Number(val('retire'));
+    if(val('age') && a == null) return 'Check your date of birth.';
+    if(!a || a < 18 || a > 99) return 'Your date of birth should make you between 18 and 99.';
+    const pb = val('partnerBirth'), pa = pb ? ageFrom(pb) : null;
+    if(pb && (pa == null || pa < 16 || pa > 110)) return 'Check your partner’s date of birth.';
+    const bad = kids().has ? kids().list.find(c => c.year !== '' && c.year != null && !(Number(c.year) >= 1900 && Number(c.year) <= new Date().getFullYear() + 1)) : null;
+    if(bad) return 'A child’s birth year should be a year like 2015.';
     if(!r || r <= a || r > 100) return 'Retire at should be above your age, and 100 at most.';
     return '';
   }
@@ -92,7 +117,7 @@
     const d = D();
     try {
       return NLP.whatIf(st => {
-        if(d.age) st.currentAge = Number(d.age.value) || st.currentAge;
+        if(d.age) st.currentAge = ageFrom(d.age.value) || st.currentAge;
         if(d.retire) st.retirementAge = Number(d.retire.value) || st.retirementAge;
         if(d.incomeLines) st.baseIncome = d.incomeLines.value.map(l => ({ id:l.id, name:l.name || 'Income', amount:Number(l.amount) || 0, type:l.type || 'fixed' }));
         else if(d.income && sumIncome() <= 0) st.baseIncome = [{ id:'nl-draft', name:'Income', amount:Number(d.income.value) || 0, type:'fixed' }];
@@ -163,7 +188,23 @@
       v = `<div class="nls-pills"><span class="nl-seg" role="group" aria-label="Relationship">${MARITAL.map(x => `<button type="button" data-pick="marital" data-v="${x[0]}" aria-pressed="${m === x[0]}">${x[1]}</button>`).join('')}</span>`
         + `<span class="nl-seg" role="group" aria-label="People at home">${[[1,'Just me'],[2,'Two of us']].map(x => `<button type="button" data-pick="people" data-v="${x[0]}" aria-pressed="${p === x[0]}">${x[1]}</button>`).join('')}</span></div>`;
     }
-    else if(k === 'age') v = `<span class="nls-num"><input type="number" class="nl-num-in" id="nls-age" data-f="age" data-nl-keep="no" min="18" max="99" step="1" value="${H(val('age') || '')}"> <span>years old${state.birthYear ? ` · goes up by itself each January` : ''}</span></span>`;
+    else if(k === 'age'){
+      const a = curAge();
+      v = `<span class="nls-num"><input type="date" class="nls-date" id="nls-age" data-f="age" data-nl-keep="no" min="1900-01-01" max="${today()}" value="${H(val('age') || '')}" aria-label="Your date of birth"> <span>${a ? `${a} years old` : ''}</span></span>`
+        + (!val('age') && Number(state.currentAge) ? `<div class="nls-det">Horizon has your age as ${H(state.currentAge)}. Add your date of birth so it is exact and moves on by itself on your birthday.</div>` : '');
+    }
+    else if(k === 'partner'){
+      const pa = val('partnerBirth') ? ageFrom(val('partnerBirth')) : null;
+      v = `<div class="nls-pair"><input type="text" id="nls-partner" data-f="partnerName" data-nl-keep="no" placeholder="Their name" value="${H(val('partnerName'))}" aria-label="Your partner’s name">`
+        + `<span class="nls-num"><input type="date" class="nls-date" id="nls-partner-birth" data-f="partnerBirth" data-nl-keep="no" min="1900-01-01" max="${today()}" value="${H(val('partnerBirth') || '')}" aria-label="Your partner’s date of birth"> <span>${pa != null ? `${pa} years old` : 'date of birth'}</span></span></div>`
+        + `<div class="nls-det">Used when you ask what happens if one of you dies, and for your partner’s own retirement.</div>`;
+    }
+    else if(k === 'children'){
+      const kk = kids(), y0 = new Date().getFullYear();
+      v = `<div class="nls-pills"><span class="nl-seg" role="group" aria-label="Children"><button type="button" onclick="nlSetupKidsHas(false)" aria-pressed="${kk.has === false}">No children</button><button type="button" onclick="nlSetupKidsHas(true)" aria-pressed="${kk.has === true}">Yes, we have children</button></span></div>`;
+      if(kk.has) v += kk.list.map((c, i) => `<div class="nls-inc"><input type="text" class="nls-inc-name" id="nls-kid-name-${i}" data-kid="name" data-i="${i}" data-nl-keep="no" value="${H(c.name)}" placeholder="Name" aria-label="Child ${i + 1} name"><span class="nls-num"><input type="text" inputmode="numeric" maxlength="4" class="nls-year" id="nls-kid-year-${i}" data-kid="year" data-i="${i}" data-nl-keep="no" min="1900" max="${y0 + 1}" step="1" placeholder="${y0 - 10}" value="${H(c.year || '')}" aria-label="Child ${i + 1} birth year"> <span>${Number(c.year) >= 1900 ? `born ${H(c.year)}, about ${Math.max(0, y0 - Number(c.year))}` : 'birth year'}</span></span>${NLP.link('Remove', `nlSetupKidRemove(${i})`)}</div>`).join('')
+        + `<div class="nls-det">${NLP.link('+ Add a child', 'nlSetupKidAdd()')} · Horizon shows the year each one turns 18 on your life wall, and the assistant takes them into account.</div>`;
+    }
     else if(k === 'retire') v = `<span class="nls-num"><input type="number" class="nl-num-in" id="nls-retire" data-f="retire" data-nl-keep="no" min="19" max="100" step="1" value="${H(val('retire') || '')}"> <span>years old</span></span>`;
     else if(k === 'income'){
       const lines = incomeLines(), cur = H(typeof sym === 'function' ? sym() : '');
@@ -173,16 +214,17 @@
         + (d && !D().incomeLines ? `<div class="nls-det">You said ${H(NLP.money(d.value))} a month in all.</div>` : '');
     }
     else if(k === 'goals') v = `<textarea id="nls-goals" data-f="goals" data-nl-keep="no" rows="2" placeholder="A house, a long trip, retiring early…">${H(val('goals'))}</textarea>`;
-    return `<div class="nl-field nls-row" id="nls-row-${k}" data-state="${stateOf(r)}"><label class="lb"${['name','citizenship','homeBase','age','retire','goals','income'].includes(k) ? ` for="nls-${k}"` : ''}>${H(r.label)}</label><div class="v">${v}${sub(r)}${k === 'income' ? `<div class="nls-det">Your everyday income. Changes for one month or a future year go in ${NLP.link('Money plan', "NLP.go('nl-money')")}.</div>` : ''}</div><div class="a">${badge(r)}</div></div>`;
+    return `<div class="nl-field nls-row" id="nls-row-${k}" data-state="${stateOf(r)}"><label class="lb"${['name','citizenship','homeBase','age','retire','goals','income','partner'].includes(k) ? ` for="nls-${k}"` : ''}>${H(r.label)}</label><div class="v">${v}${sub(r)}${k === 'income' ? `<div class="nls-det">Your everyday income. Changes for one month or a future year go in ${NLP.link('Money plan', "NLP.go('nl-money')")}.</div>` : ''}</div><div class="a">${badge(r)}</div></div>`;
   }
 
   function renderSetup(host){
     const st = sui(), tab = NLP.tabOf(SETUP, 'all');
-    const by = { filled:[], needed:[], optional:[] }; ROWS.forEach(r => by[stateOf(r)].push(r));
-    const shown = tab === 'all' ? ROWS : by[tab] || ROWS;
+    const all = rows();
+    const by = { filled:[], needed:[], optional:[] }; all.forEach(r => by[stateOf(r)].push(r));
+    const shown = tab === 'all' ? all : by[tab] || all;
     const pts = projection();
     host.innerHTML = `<div class="nl-wrap nls">${NLP.head({ title:'Set up Horizon', panel:SETUP, tabs:[
-        { key:'all', label:'All', count:ROWS.length, on:tab === 'all' },
+        { key:'all', label:'All', count:all.length, on:tab === 'all' },
         { key:'filled', label:'Filled', count:by.filled.length, on:tab === 'filled' },
         { key:'needed', label:'Needed', count:by.needed.length, on:tab === 'needed' },
         { key:'optional', label:'Optional', count:by.optional.length, on:tab === 'optional' } ] })}
@@ -216,11 +258,19 @@
       el.addEventListener('input', refresh);
       el.addEventListener('change', refresh);
     });
+    host.querySelectorAll('[data-kid]').forEach(el => {
+      const i = Number(el.dataset.i), which = el.dataset.kid;
+      const update = () => { const k = kids(), l = k.list.map(x => Object.assign({}, x)); if(!l[i]) return; if(which === 'name') l[i].name = el.value; else { const y = String(el.value).replace(/\D/g, '').slice(0, 4); l[i].year = y === '' ? '' : Number(y); } setKids({ has:true, list:l }); NLP.refreshPanel(); };
+      // No full redraw: it would drop the box the person is moving into. Only the small age note changes.
+      const note = () => { if(which !== 'year') return; const t = el.parentElement && el.parentElement.querySelector('span'); const y = Number(String(el.value).replace(/\D/g, '')); if(t) t.textContent = y >= 1900 ? `born ${y}, about ${Math.max(0, new Date().getFullYear() - y)}` : 'birth year'; };
+      el.addEventListener('input', () => { update(); note(); });
+      el.addEventListener('change', () => { update(); note(); });
+    });
     host.querySelectorAll('[data-f]').forEach(el => {
       const f = el.dataset.f;
       const read = () => {
         let v = el.value;
-        if(f === 'age' || f === 'retire') v = v === '' ? '' : Math.round(Number(v));
+        if(f === 'retire') v = v === '' ? '' : Math.round(Number(v));
         if(f === 'income') v = v === '' ? '' : Math.max(0, Number(v) / curRate());
         return v;
       };
@@ -229,7 +279,8 @@
         return;
       }
       el.addEventListener('input', () => { setDraft(f, read()); live(host); });
-      el.addEventListener('change', () => { setDraft(f, read()); NLP.renderPage(SETUP); });
+      // Redraw once the cursor has moved on (Tab), so it lands in the next box instead of being dropped.
+      el.addEventListener('change', () => { setDraft(f, read()); setTimeout(() => NLP.renderPage(SETUP), 0); });
     });
     host.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
       const f = b.dataset.pick, v = f === 'people' ? Number(b.dataset.v) : b.dataset.v;
@@ -242,7 +293,7 @@
   // ── Save and start ──
   function saveSetup(){
     const why = saveBlock(); if(why){ NLP.toast(why, 'warn'); return; }
-    const d = D(), keepKeys = ['userName','citizenship','homeBase','profile','raHouseholdSize','currentAge','retirementAge','baseIncome','welcomeComplete','nlSetupWords'];
+    const d = D(), keepKeys = ['userName','citizenship','homeBase','profile','raHouseholdSize','currentAge','birthDate','birthYear','partner','hasChildren','children','retirementAge','baseIncome','welcomeComplete','nlSetupWords'];
     const before = {}; keepKeys.forEach(k => { before[k] = state[k] === undefined ? undefined : JSON.parse(JSON.stringify(state[k])); });
     const w = Object.assign({}, words());
     const wk = f => (f === 'marital' || f === 'people') ? 'household' : f;
@@ -254,7 +305,15 @@
     put('homeBase', v => { state.homeBase = v; });
     put('marital', v => { prof().maritalStatus = v || ''; });
     put('people', v => { state.raHouseholdSize = v == null ? null : Number(v); });
-    put('age', v => { state.currentAge = Number(v); });
+    put('age', v => { const a = ageFrom(v); if(a == null) return; state.birthDate = v; state.birthYear = +String(v).slice(0, 4); state.currentAge = Math.max(18, Math.min(99, a)); });
+    const partner = () => (state.partner && typeof state.partner === 'object') ? state.partner : (state.partner = {});
+    put('partnerName', v => { partner().name = String(v || '').trim(); });
+    put('partnerBirth', v => { if(!v) delete partner().birthDate; else if(ageFrom(v) != null) partner().birthDate = v; });
+    put('kids', v => {
+      state.hasChildren = v.has;
+      state.children = v.has ? v.list.filter(c => String(c.name || '').trim() || Number(c.year) >= 1900).map(c => ({ id:/^new/.test(String(c.id)) || !c.id ? (typeof genId === 'function' ? genId() : 'c' + Date.now() + Math.random()) : c.id, name:String(c.name || '').trim(), birthYear:Number(c.year) >= 1900 ? Number(c.year) : null })) : [];
+      if(v.has && !state.children.length) state.hasChildren = null;
+    });
     put('retire', v => { state.retirementAge = Number(v); });
     put('goals', v => { prof().goals = String(v || ''); });
     put('incomeLines', v => {
@@ -295,7 +354,7 @@
   }
 
   function setupOverview(){
-    const needed = ROWS.filter(r => stateOf(r) === 'needed'), nd = draftCount();
+    const needed = rows().filter(r => stateOf(r) === 'needed'), nd = draftCount();
     const step = (ok, need) => ok ? 'ok' : (need ? 'on' : '');
     const about = ROWS.filter(r => ['citizenship','homeBase','age','retire'].includes(r.key)).every(r => r.filled());
     const money = ROWS.find(r => r.key === 'income').filled(), goals = ROWS.find(r => r.key === 'goals').filled();
@@ -306,7 +365,7 @@
     const groups = [];
     if(needed.length) groups.push({ title:'Still needed', rows:needed.map(r => ({ text:H(r.label), badge:{ text:'Needed', kind:'amber' }, why:H(r.block ? 'Horizon can’t start without it.' : 'Your plan’s numbers depend on it.'), link:{ label:'Fill in ' + r.label.toLowerCase(), onclick:`nlSetupFocus('${r.key}')` } })) });
     if(nd){
-      const ks = ROWS.filter(r => drafted(r)), n = ks.length;
+      const ks = rows().filter(r => drafted(r)), n = ks.length;
       groups.push({ title:'Not saved yet', rows:[{ text:`${n} line${n > 1 ? 's' : ''} filled in, not saved`, badge:{ text:'Not saved', kind:'steel' }, why:H(ks.map(r => r.label).join(', ')) + '. Saved when you press ' + H(firstRun() ? 'Save and start' : 'Save changes') + '.' }] });
     }
     groups.push({ title:'Talk instead', rows:[{ text:'Tell Horizon in your own words. It asks one question at a time and fills the lines for you.', link:{ label:'Start talking', onclick:"NLP.ask('Help me set up Horizon. Ask me one question at a time.')" } }] });
@@ -341,8 +400,8 @@
     def:{ name:'fill_setup',
       description:'On the Set up Horizon page: put one DRAFT value into a setup line. Nothing is saved; the person checks the lines and presses "Save and start". Call once per line you learned. Pass the person\'s own short words in `words` so the page can quote them.',
       input_schema:{ type:'object', properties:{
-        field:{ type:'string', enum:['name','citizenship','home_base','relationship','people_at_home','age','retire_at','income','goals'] },
-        value:{ type:'string', description:'name: what to call them. citizenship / home_base: a country name or ISO code. relationship: single, partnered, married, divorced or widowed. people_at_home: 1 or 2. age / retire_at: whole years. income: total money coming in each month after tax for the household, as a plain number in the currency the person uses in Horizon. goals: a short plain sentence.' },
+        field:{ type:'string', enum:['name','citizenship','home_base','relationship','people_at_home','date_of_birth','partner_name','partner_date_of_birth','children','retire_at','income','goals'] },
+        value:{ type:'string', description:'name: what to call them. citizenship / home_base: a country name or ISO code. relationship: single, partnered, married, divorced or widowed. people_at_home: 1 or 2. date_of_birth / partner_date_of_birth: a full date, YYYY-MM-DD (ask for the date if they give only an age). partner_name: their partner first name. children: "none", or each child as name and birth year separated by commas, e.g. "Ada 2015, Leo 2019". retire_at: whole years. income: total money coming in each month after tax for the household, as a plain number in the currency the person uses in Horizon. goals: a short plain sentence.' },
         words:{ type:'string', description:'The person\'s own words this came from, short, e.g. "I\'m Swedish".' }
       }, required:['field','value'], additionalProperties:false } },
     label:i => 'Filling in ' + String(i && i.field || 'a line').replace(/_/g, ' '),
@@ -361,9 +420,22 @@
         field = 'marital'; v = hit[0]; shown = maritalLabel(v);
       }
       else if(f === 'people_at_home'){ const n = Math.round(Number(raw)); if(!(n >= 1)) return { error:'Give 1 or 2.' }; field = 'people'; v = Math.min(2, n); shown = v === 1 ? 'Just me' : 'Two of us'; }
-      else if(f === 'age' || f === 'retire_at'){
+      else if(f === 'date_of_birth' || f === 'partner_date_of_birth' || f === 'age'){
+        const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
+        if(!d || ageFrom(d) == null) return { error:'Give the full date of birth as YYYY-MM-DD. If they gave only an age, ask for their date of birth.' };
+        field = f === 'partner_date_of_birth' ? 'partnerBirth' : 'age'; v = d; shown = `${d} (${ageFrom(d)} years old)`;
+      }
+      else if(f === 'partner_name'){ field = 'partnerName'; v = raw.slice(0, 60); shown = v; }
+      else if(f === 'children'){
+        if(/^(none|no|0|nej|inga)\b/i.test(raw)){ setKids({ has:false, list:[] }); NLP.renderPage(SETUP); return { ok:true, field:f, shown:'No children', saved:false, note:'Draft only. Nothing is saved until the person presses Save and start.' }; }
+        const list = raw.split(/[,;]| and | och /).map(x => x.trim()).filter(Boolean).map((x, i) => { const y = (/(19|20)\d{2}/.exec(x) || [])[0]; return { id:'new' + Date.now().toString(36) + i, name:x.replace(/\(?(19|20)\d{2}\)?/, '').replace(/\bborn\b|\bfödd\b/gi, '').trim(), year:y ? Number(y) : '' }; });
+        if(!list.length) return { error:'Give each child as name and birth year, e.g. "Ada 2015, Leo 2019", or "none".' };
+        setKids({ has:true, list }); NLP.renderPage(SETUP);
+        return { ok:true, field:f, shown:list.map(c => c.name + (c.year ? ' (' + c.year + ')' : '')).join(', '), saved:false, note:'Draft only. Nothing is saved until the person presses Save and start.' + (list.some(c => !c.year) ? ' Ask for the birth year of any child without one.' : '') };
+      }
+      else if(f === 'retire_at'){
         const n = Math.round(Number(String(raw).replace(/[^\d.]/g, ''))); if(!(n >= 18 && n <= 100)) return { error:'Give whole years between 18 and 100.' };
-        field = f === 'age' ? 'age' : 'retire'; v = n; shown = n;
+        field = 'retire'; v = n; shown = n;
       }
       else if(f === 'income'){
         const n = /\d/.test(String(raw)) ? parseMoney(raw) : NaN; if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
@@ -374,7 +446,7 @@
       setDraft(field, v, w);
       if(!D()[field]) D()[field] = { value:v, words:w };
       NLP.renderPage(SETUP);
-      const still = ROWS.filter(r => stateOf(r) === 'needed').map(r => r.label);
+      const still = rows().filter(r => stateOf(r) === 'needed').map(r => r.label);
       return { ok:true, field:f, shown:String(shown), saved:false, still_needed:still, note:'Draft only. Nothing is saved until the person presses Save and start.' };
     }
   });
@@ -385,11 +457,11 @@
 ## Settings the assistant can suggest
 You can suggest a change to these settings with suggest_setting: currency, money shown as today's or future money, language, growth before retiring, inflation, growth after retiring, life expectancy. It never changes anything: the person sees it marked Suggested on the Settings page and presses "Use it". Say so.`;
     if(typeof state === 'undefined' || state.activePanel !== SETUP) return s;
-    const filled = ROWS.filter(r => r.filled()).map(r => r.label), needed = ROWS.filter(r => stateOf(r) === 'needed').map(r => r.label), opt = ROWS.filter(r => stateOf(r) === 'optional').map(r => r.label);
+    const filled = rows().filter(r => r.filled()).map(r => r.label), needed = rows().filter(r => stateOf(r) === 'needed').map(r => r.label), opt = rows().filter(r => stateOf(r) === 'optional').map(r => r.label);
     return s + `
 
 ## The person is on the "Set up Horizon" page
-Help them set up Horizon by chatting. Ask friendly, short questions ONE AT A TIME (where they live, their citizenship, who is at home, their age and when they'd like to retire, roughly what comes in each month, and anything they are saving towards).
+Help them set up Horizon by chatting. Ask friendly, short questions ONE AT A TIME (where they live, their citizenship, who is at home, their date of birth (and their partner's name and date of birth if they have one), whether they have children and their birth years, when they'd like to retire, roughly what comes in each month, and anything they are saving towards).
 Each time you learn something, call fill_setup for that line, with their own short words in "words". Citizenship and home base are required. Then ask the next question.
 fill_setup only puts DRAFTS on the page. Nothing is saved until the person presses "Save and start". Never say anything is saved.
 Lines filled now: ${filled.join(', ') || 'none'}. Still needed: ${needed.join(', ') || 'none'}. Optional and empty: ${opt.join(', ') || 'none'}.
@@ -442,6 +514,8 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
     if(state.homeBase) bits.push('lives in ' + H(countryName(state.homeBase)));
     if(p.maritalStatus) bits.push(H(maritalLabel(p.maritalStatus)));
     if(state.currentAge) bits.push('age ' + H(state.currentAge));
+    if(state.partner && (state.partner.name || state.partner.birthDate)) bits.push('partner ' + H(state.partner.name || '') + (window.hzAgeFromDate && hzAgeFromDate(state.partner.birthDate) != null ? ' (' + hzAgeFromDate(state.partner.birthDate) + ')' : ''));
+    if(state.hasChildren === false) bits.push('no children'); else if(Array.isArray(state.children) && state.children.length) bits.push(state.children.length === 1 ? '1 child' : state.children.length + ' children');
     return bits.join(' · ');
   }
   const keyOk = () => !!(state.aiKeys && state.aiKeys.claude);
@@ -763,6 +837,12 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 #panel-nl-setup .nls-inc-name:focus { border-bottom-color:var(--nl-accent) !important; }
 #panel-nl-setup .nls-inc .nl-num-in { width:110px; text-align:right; }
 #panel-nl-setup .nls-chart { margin-top:18px; max-width:none; }
+#panel-nl-setup .nls-date { width:150px !important; border:0; border-bottom:1px solid var(--nl-edge) !important; background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); padding:4px 0; }
+#panel-nl-setup .nls-date:focus { outline:none; border-bottom-color:var(--nl-accent) !important; }
+#panel-nl-setup .nls-pair { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+#panel-nl-setup .nls-pair input[type=text] { width:220px !important; max-width:100%; border-bottom:1px solid var(--nl-edge) !important; }
+#panel-nl-setup .nls-year { width:64px !important; border:0; border-bottom:1px solid var(--nl-edge) !important; background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); padding:4px 0; }
+#panel-nl-setup .nls-year:focus { outline:none; border-bottom-color:var(--nl-accent) !important; }
 #panel-nl-settings .nl-field input[type=password] { max-width:360px; border-bottom:1px solid var(--nl-edge); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; }
 #panel-nl-settings .nl-field input[type=password]:focus { border-bottom-color:var(--nl-accent); }
 #panel-nl-settings .nl-field.need > .lb { color:#8A5A0A; }
