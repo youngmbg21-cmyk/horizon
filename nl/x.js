@@ -61,6 +61,9 @@
       pts: life ? life.pts : [], retStart: life ? life.retStart : 0,
       shortN: months.filter(m => (Number(m.funFund) || 0) < 0).length,
       income: (state.baseIncome || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
+      // Pensions: a pension with no start age of its own starts when you retire.
+      pensions: (state.externalAssets || []).filter(a => a.assetType === 'pension').map(a => ({
+        name:a.name || 'Pension', start:Number(a.startAge ?? state.retirementAge) || 0, end:a.endAge ? Number(a.endAge) : null, monthly:Number(a.monthlyPayout) || 0, follows:a.startAge == null })),
       costs: (state.baseExpenses || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
     };
     figCache.set(k, f);
@@ -75,6 +78,10 @@
     Object.values(s.yearlyBases || {}).forEach(b => { if(b && b.savings != null) b.savings = Math.max(0, (Number(b.savings) || 0) + d); });
     Object.values(s.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = Math.max(0, (Number(o.savings) || 0) + d); });
   };
+  // Pension income each month at an age (before tax), and when the first one starts.
+  X.pensionAt = (f, age) => (f.pensions || []).reduce((t, p) => (age >= p.start && (p.end == null || age < p.end)) ? t + p.monthly : t, 0);
+  X.pensionFull = f => (f.pensions || []).reduce((t, p) => t + p.monthly, 0);
+  X.lastPension = f => (f.pensions || []).filter(p => p.monthly > 0).reduce((m, p) => Math.max(m, p.start), -Infinity);
   X.of100 = p => p == null ? 'no answer yet' : `${p} of 100`;
   X.SC = { lean:'Lean', baseline:'Baseline', comfortable:'Comfortable' };
 
