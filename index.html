@@ -24483,7 +24483,9 @@ if(_origNav){
     const live = liveChanges(p); if(!live.length) return;
     const before = snapshot();
     try {
-      live.forEach(c => { const r = checkChange(c); if(r.error) throw new Error(r.error); });
+      live.forEach(c => { const r = checkChange(c); if(r.error) throw new Error(r.error);
+        // Say what really changes now: the plan or the currency may have moved since the card was prepared.
+        if(r.change && r.change.label){ c.label = r.change.label; if(r.change.short) c.short = r.change.short; } });
       live.forEach(applyChange);
     } catch(err){
       FIELDS.forEach(f => { state[f] = before[f]; });

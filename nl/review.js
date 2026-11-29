@@ -42,7 +42,7 @@
     const incomeM = m.ti12 / 12, leftAvg = (m.months || []).reduce((s, x) => s + num(x.pureFunFund), 0) / Math.max(1, (m.months || []).length);
     const lowTrip = (m.trips || []).slice().sort((a, b) => b.amount - a.amount)[0] || null;
     return {
-      cur, ret, L, coverage:Math.min(100, num(r.coverage)), runout:r.runout || null, verdictKey:r.verdictKey,
+      cur, ret, L, coverage:retBase > 0 ? Math.min(100, num(r.coverage)) : 0, tripCount:new Set((m.trips || []).map(x => x.trip)).size, runout:r.runout || null, verdictKey:r.verdictKey,
       savePct:m.savePct, saveNow:num(cm.savings), saveBase:num(state.baseSavings), monthKey:cm.key, monthWords:cm.key ? NLP.monthLabel(cm.key) : 'this month',
       shortMonths:(m.short || []).map(x => x.key), tripCause:!!m.tripCause, bigTrip:lowTrip,
       pensions:pens.length, penMonthly, penStart, penGap:penStart != null && penStart > ret ? penStart - ret : 0,
@@ -63,7 +63,7 @@
     if(f.savePct >= 15) add({ g:'well', title:`You save ${pct(f.savePct)} of your income`, quote:`Over the next 12 months, ${pct(f.savePct)} of what comes in is saved`, page:'forecast', fig:pct(f.savePct), badge:['Going well','green'] });
     if(f.pensions && f.penShare >= 40) add({ g:'well', title:'Pensions carry a big part of retirement', quote:`${M(f.penMonthly)} a month from pensions before tax, after tax about ${pct(f.penShare)} of your planned retirement spending`, page:'accounts', fig:pct(f.penShare), badge:['Going well','green'] });
     if(f.retSpend > 0 && f.bricks && f.green / f.bricks >= 0.85) add({ g:'well', title:`${f.green} of ${f.bricks} life-wall bricks hold`, quote:f.red ? `${f.red} red, ${f.amber} amber` : `No red bricks${f.amber ? `; ${f.amber} amber` : ''}`, page:'wall', fig:`${f.green}/${f.bricks}`, badge:['Going well','green'] });
-    if(!f.shortMonths.length && f.bigTrip) add({ g:'well', title:'This year’s trips fit the Fun Fund', quote:`${f.bigTrip.trip} and the others are paid without going below zero`, page:'trips', fig:'Fits', badge:['Going well','green'] });
+    if(!f.shortMonths.length && f.bigTrip) add({ g:'well', title:'This year’s trips fit the Fun Fund', quote:`${f.bigTrip.trip}${f.tripCount > 1 ? ' and the others are' : ' is'} paid without going below zero`, page:'trips', fig:'Fits', badge:['Going well','green'] });
     // Needs care
     if(f.saveBase > 0 && f.saveNow === 0) add({ g:'care', title:`Saving is paused in ${f.monthWords}`, short:'Saving is paused this month', quote:`Saving this month: ${M(0)}; your plan saves ${M(f.saveBase)} a month`, page:'plan', fig:M(0), badge:['Needs you','ruby'] });
     if(f.runout && f.runout < f.L) add({ g:'care', title:`Your money runs out at ${f.runout}`, quote:`That is ${f.L - f.runout} years before ${f.L}`, page:'runway', fig:String(f.runout), badge:['Needs you','ruby'] });

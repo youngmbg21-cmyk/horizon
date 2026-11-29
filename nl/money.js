@@ -77,7 +77,13 @@
   }
   const hasWord = (text, kw) => { const i = text.indexOf(kw); if(i < 0) return false; return i === 0 || /[^a-zåäöéü0-9]/.test(text[i - 1]); };
   function bankMonths(){
-    const ms = [...new Set(txs().map(t => String(t.date || '').slice(0, 7)).filter(k => /^\d{4}-\d{2}$/.test(k)))].sort();
+    const dates = txs().map(t => String(t.date || '')).filter(d => /^\d{4}-\d{2}-\d{2}/.test(d)).sort();
+    let ms = [...new Set(txs().map(t => String(t.date || '').slice(0, 7)).filter(k => /^\d{4}-\d{2}$/.test(k)))].sort();
+    // A file usually starts and ends part-way through a month. A part-month would
+    // be averaged as if it were a whole one (and make a line look cheaper than it
+    // is), so it is left out when whole months remain.
+    if(ms.length > 1 && dates.length && +dates[dates.length - 1].slice(8, 10) < 25 && dates[dates.length - 1].slice(0, 7) === ms[ms.length - 1]) ms = ms.slice(0, -1);
+    if(ms.length > 1 && dates.length && +dates[0].slice(8, 10) > 7 && dates[0].slice(0, 7) === ms[0]) ms = ms.slice(1);
     return ms.slice(-3);
   }
   // { found, names:[bank words], avg (SEK a month), months:[keys], count }
@@ -402,7 +408,7 @@
       if(st.open === r.id && (r.kind === 'line' || r.kind === 'savings')) h += editorHtml(r, v);
     });
     if(st.open === 'add') h += editorHtml('add', v);
-    if(!shown.length && st.open !== 'add') h += `<tr><td></td><td colspan="4"><span class="sub">No ${f === 'suggested' ? 'suggested' : f} lines in ${H(monLabel(v.key))}.</span></td></tr>`;
+    if(!shown.length && st.open !== 'add') h += `<tr><td></td><td colspan="4"><span class="sub">No ${f === 'suggested' ? 'suggested' : f === 'expenses' ? 'expense' : f} lines in ${H(monLabel(v.key))}.</span></td></tr>`;
     h += `</tbody></table></div>`;
     if(f !== 'savings' && f !== 'suggested' && st.open !== 'add') h += `<p class="nlm-foot">${NLP.link(f === 'income' ? '+ Add an income line' : '+ Add a line', 'NLM.addLine()')}</p>`;
     return h;
@@ -664,7 +670,7 @@
     const rowHtml = (r, n) => {
       const src = yearSource(r), sugs = yearSugs(r.year);
       let sub = H(src.text);
-      if(r.overrideMonths) sub += ` · ${r.overrideMonths} month${r.overrideMonths > 1 ? 's' : ''} with their own changes`;
+      if(r.overrideMonths) sub += ` · ${r.overrideMonths} ${r.overrideMonths > 1 ? 'months with their own changes' : 'month with its own changes'}`;
       if(r.trips) sub += ` · trips ${H(money(r.trips))}`;
       if(r.year === retireYear) sub += `. You retire this year, at ${r.age}. <span class="nl-inrow">${NLP.link('See retirement on Future', "NLP.go('nl-future')")}</span>`;
       let extra = '';
@@ -679,7 +685,7 @@
       if(hide.has(r.year)){
         let j = k; while(j + 1 < rows.length && hide.has(rows[j + 1].year)) j++;
         const first = rows[k].year, last = rows[j].year, cnt = j - k + 1, src = yearSource(r).text.toLowerCase();
-        h += `<tr><td class="mk">·</td><td colspan="6"><span class="sub nlm-runs">${first} to ${last}: ${cnt} more years, ${H(src)}. ${NLP.link('Show all', 'NLM.yearsAll()')}</span></td></tr>`;
+        h += `<tr><td class="mk">·</td><td colspan="6"><span class="sub nlm-runs">${first === last ? first : first + ' to ' + last}: ${cnt} more year${cnt === 1 ? '' : 's'}, ${H(src)}. ${NLP.link('Show all', 'NLM.yearsAll()')}</span></td></tr>`;
         k = j + 1; continue;
       }
       h += rowHtml(r, k + 1); k++;
@@ -931,7 +937,7 @@
       return { headline, graphic, groups, button };
     }
     const shorts = info.filter(x => x.short);
-    const headline = me && me.short ? `${monLong(v.key)} runs short.` : diffs.length ? `${diffs.length} line${diffs.length > 1 ? 's' : ''} differ${diffs.length > 1 ? '' : 's'} from the bank.` : shorts.length ? `${monLong(v.key)} covers every line.` : `${monLong(v.key)} covers every line, and so does every month ahead.`;
+    const headline = !me ? `${monLabel(v.key)}: the lines in your plan.` : me.short ? `${monLong(v.key)} runs short.` : diffs.length ? `${diffs.length} line${diffs.length > 1 ? 's' : ''} differ${diffs.length > 1 ? '' : 's'} from the bank.` : shorts.length ? `${monLong(v.key)} covers every line.` : `${monLong(v.key)} covers every line, and so does every month ahead.`;
     const groups = [];
     const fix = me && me.short ? savingsFix(me) : null;
     if(fix) groups.push({ title:'A way to fix it, prepared for you', rows:[door(H(`Save less in ${monLong(v.key)} only`), fixBadge(v.key, fix), fixLink(v.key), H(whyShort(me)[0].toUpperCase() + whyShort(me).slice(1) + '.'))] });

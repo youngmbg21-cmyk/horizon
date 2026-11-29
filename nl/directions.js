@@ -312,6 +312,7 @@
     }
     // A worry or a remark about money is something to talk about, not a place to go.
     if(!hasNav && /\b(too (low|high|much|little|small|big)|went (up|down)|scary|worried|worrying|afraid|killing|lost my|for (lag|hog|lite|mycket)|orolig|radd)\b/.test(s)) return null;
+    if(!hasNav && /^(when can|can (i|we) (retire|afford))\b/.test(s)) return null;
     if(RX.question.test(s) && !hasNav){ const m = taskMatch(toks(s)); if(m.length && m[0].s >= 0.95 && (!m[1] || m[1].s < 0.95)) return { kind:'go', pl:m[0].t.place, task:m[0].t.id }; return null; }
     const all = toks(s, true), content = toks(s);
     // A change with a number is doing, not moving: the AI prepares it.

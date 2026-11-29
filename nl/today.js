@@ -279,7 +279,7 @@
     const yearly = { 2:!r.off.tax, 3:!r.off.pension || !r.off.tax, 4:!r.off.tax, 8:!r.off.insurance };
     const monthly = !r.off.bank || !r.off.backup;
     const cells = ['J','F','M','A','M','J','J','A','S','O','N','D'].map((l, i) => `<span><i class="${yearly[i] ? 'y' : monthly ? 'm' : ''}${i === m ? ' n' : ''}"></i>${l}</span>`).join('');
-    const parts = [monthly ? 'Light: every month (bank file, backup)' : '', Object.values(yearly).some(Boolean) ? 'Dark: ' + [!r.off.tax ? 'tax return Mar–May' : '', !r.off.pension ? 'pensions Apr' : '', !r.off.insurance ? 'insurance Sep' : ''].filter(Boolean).join(', ') : ''].filter(Boolean).join('. ');
+    const parts = [monthly ? 'Light: every month (' + [!r.off.bank ? 'bank file' : '', !r.off.backup ? 'backup' : ''].filter(Boolean).join(', ') + ')' : '', Object.values(yearly).some(Boolean) ? 'Dark: ' + [!r.off.tax ? 'tax return Mar–May' : '', !r.off.pension ? 'pensions Apr' : '', !r.off.insurance ? 'insurance Sep' : ''].filter(Boolean).join(', ') : ''].filter(Boolean).join('. ');
     return `<div class="tdy-cap">Reminders this year</div><div class="tdy-cal">${cells}</div><div class="nlp-small tdy-cal-t">${H(parts)}.</div>`;
   }
   function comingUp(){
