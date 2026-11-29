@@ -570,6 +570,8 @@
   let pollT = null;
   const poll = () => { clearInterval(pollT); pollT = setInterval(() => { const any = retirePlaces().some(p => isRunning(p.id)); if(NLP.isOn() && state.activePanel === PANEL) NLP.rerender(); if(!any) clearInterval(pollT); }, 2000); };
   window.NLPplans = {
+    // The one trip check, shared with Today, so the two pages never disagree.
+    statusOf(tr){ try { return tripStatus(tr); } catch(_){ return { key:'' }; } },
     choose(id){ const st = S(); st.chosen = id; NLP.rerender(); const row = document.querySelector(`#panel-${PANEL} [data-nl-row="${CSS.escape(String(id))}"]`); if(row) row.scrollIntoView({ block:'nearest' }); },
     open(id){ const st = S(); st.chosen = id; st.open = String(st.open) === String(id) ? null : id; NLP.rerender(); const row = document.querySelector(`#panel-${PANEL} [data-nl-row="${CSS.escape(String(id))}"]`); if(row) row.scrollIntoView({ block:'nearest' }); },
     newTrip(){ const st = S(); if(NLP.tabOf(PANEL, 'trips') !== 'trips') st.tab = 'trips';

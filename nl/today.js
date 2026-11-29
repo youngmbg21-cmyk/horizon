@@ -139,12 +139,10 @@
     const run = months.map(m => num(m.funFund));
     const short = months.filter(m => num(m.funFund) < 0);
     const trips = tripsInWindow(months);
-    let tripCause = false;
-    if(short.length && trips.length){
-      const runNoTrips = NLP.whatIf(s => { s.trips = []; }, () => get12Months().map(m => num(m.funFund)));
-      tripCause = Math.min(...runNoTrips) >= 0;
-    }
-    return { nums, life, months, ti12, sv12, savePct, bricks, green, amber, red, run, short, trips, tripCause, items:needs({ nums, life, months, short, trips, tripCause }).concat(reminders()) };
+    // Trips that don't fit: the same check Plans › Trips uses, so both pages agree.
+    const noFit = (state.trips || []).filter(t => window.NLPplans && NLPplans.statusOf && NLPplans.statusOf(t).key === 'nofit').map(t => t.name);
+    const tripCause = noFit.length > 0;
+    return { noFit, nums, life, months, ti12, sv12, savePct, bricks, green, amber, red, run, short, trips, tripCause, items:needs({ nums, life, months, short, trips, tripCause, noFit }).concat(reminders()) };
   }
 
   // ── Needs you: each item says what, why, and where it is fixed ────────
@@ -176,13 +174,11 @@
       });
     }
     if(d.tripCause){
-      const firstShort = d.short[0].key;
-      const cause = [...new Set(d.trips.filter(t => t.key <= firstShort).map(t => t.trip))];
-      const names = cause.length ? cause : [...new Set(d.trips.map(t => t.trip))];
+      const names = d.noFit;
       out.push({
-        id:'trips', text:names.length === 1 ? `${names[0]} doesn’t fit the next 12 months` : 'Trips take the Fun Fund below zero',
-        detail:`Without ${names.length === 1 ? 'this trip' : 'the trips'} the Fun Fund would stay above zero${names.length > 1 ? ': ' + listWords(names.slice(0, 3)) : ''}`,
-        why:`Without ${names.length === 1 ? 'this trip' : 'these trips'} every month would stay above zero.`,
+        id:'trips', text:names.length === 1 ? `${names[0]} doesn’t fit the next 12 months` : `${names.length} trips don’t fit the next 12 months`,
+        detail:names.length === 1 ? 'It takes the Fun Fund below zero. Plans › Trips shows ways to make it fit.' : `${listWords(names.slice(0, 3))}${names.length > 3 ? ' and more' : ''}. Plans › Trips shows ways to make them fit.`,
+        why:`${names.length === 1 ? 'This trip takes' : 'These trips take'} the Fun Fund below zero.`,
         badge:{ text:'Needs you now', kind:'ruby' }, act:'See ways to make it fit', go:"NLP.today.go('trips')",
       });
     }

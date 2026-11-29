@@ -44,7 +44,7 @@
     return {
       cur, ret, L, coverage:retBase > 0 ? Math.min(100, num(r.coverage)) : 0, tripCount:new Set((m.trips || []).map(x => x.trip)).size, runout:r.runout || null, verdictKey:r.verdictKey,
       savePct:m.savePct, saveNow:num(cm.savings), saveBase:num(state.baseSavings), monthKey:cm.key, monthWords:cm.key ? NLP.monthLabel(cm.key) : 'this month',
-      shortMonths:(m.short || []).map(x => x.key), tripCause:!!m.tripCause, bigTrip:lowTrip,
+      shortMonths:(m.short || []).map(x => x.key), tripCause:!!m.tripCause, noFit:(m.noFit || [])[0] || null, bigTrip:lowTrip,
       pensions:pens.length, penMonthly, penStart, penGap:penStart != null && penStart > ret ? penStart - ret : 0,
       // Pensions are before tax; spending is after tax, so compare like with like.
       retSpend, penShare:retSpend > 0 ? penMonthly * (1 - (typeof getPensionTaxRate === 'function' ? getPensionTaxRate() : 0)) / retSpend * 100 : 0, travel, travelShare:retSpend > 0 ? travel / retSpend * 100 : 0,
@@ -76,7 +76,7 @@
     if(f.saveBase > 0 && f.saveNow === 0 && f.monthKey) add({ g:'do', title:`Restart saving ${M(f.saveBase)} in ${f.monthWords}`, short:'Restart your monthly saving', quote:'Every month without saving is growth you don’t get back', fig:M(f.saveBase), badge:['Ready to prepare','amber'],
       act:{ type:'prepare', label:'Prepare this change', summary:`Restart saving ${M(f.saveBase)} in ${f.monthWords}.`, changes:[{ kind:'set_savings', where:'month', month:f.monthKey, amount:f.saveBase, why:'Your plan saves this every month; this month it was paused.' }] } });
     if(f.shortMonths.length) add({ g:'do', title:`Fix ${NLP.monthLabel(f.shortMonths[0])}`, quote:'Money plan shows why it is short and prepares a fix', fig:'', badge:['Do next','grey'], act:{ type:'open', label:'See the short months', page:'forecast' } });
-    if(f.tripCause && f.bigTrip) add({ g:'do', title:`Make ${f.bigTrip.trip} fit`, quote:'Plans shows ways to move or spread its cost', fig:'', badge:['Do next','grey'], act:{ type:'open', label:'See ways to make it fit', page:'trips' } });
+    if(f.tripCause && f.noFit) add({ g:'do', title:`Make ${f.noFit} fit`, quote:'Plans shows ways to move or spread its cost', fig:'', badge:['Do next','grey'], act:{ type:'open', label:'See ways to make it fit', page:'trips' } });
     if(f.penGap > 0) add({ g:'do', title:`Plan for ages ${f.ret}–${f.penStart}`, quote:'Keep enough in lower-risk savings for the years before pensions', fig:'', badge:['Do next','grey'], act:{ type:'ask', label:'Ask Horizon how', text:`How should I cover the ${f.penGap} years between retiring at ${f.ret} and my pensions starting at ${f.penStart}?` } });
     if(!f.pensions) add({ g:'do', title:'Add your pension', quote:'A pension lowers what you take from savings each year', fig:'', badge:['Do next','grey'], act:{ type:'open', label:'Add it in Future', page:'accounts' } });
     if(f.runout && f.runout < f.L) add({ g:'do', title:`Make your money last to ${f.L}`, quote:'Try saving more, retiring later, or spending less, as dashed lines first', fig:'', badge:['Do next','grey'], act:{ type:'ask', label:'Ask Horizon how', text:`My money runs out at ${f.runout}. What are my best options to make it last to ${f.L}?` } });
