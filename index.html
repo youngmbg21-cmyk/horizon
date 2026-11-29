@@ -4401,6 +4401,8 @@ html.nl .nl-side { display:flex; order:9; flex-direction:column; width:340px; fl
     </div>
     <div class="nl-tabs" id="nl-tabs" role="tablist" aria-label="Pages in this section"></div>
     <div class="nl-menu" id="nl-menu" hidden>
+      <button type="button" id="nl-menu-yourplan" onclick="nlMenu();window.NLP&&NLP.go('nl-yourplan')">Set up your plan<span class="nl-sub">Every setting in one list, in order.</span></button>
+      <button type="button" id="nl-menu-cando" onclick="nlMenu();window.NLP&&NLP.go('nl-cando')">What Horizon can do<span class="nl-sub">And what to type to get there.</span></button>
       <button type="button" onclick="nlSetLook(false)">Back to the old look<span class="nl-sub">Come back any time with “Try the new Horizon”.</span></button>
       <button type="button" id="nl-restore-btn" onclick="nlAskRestore()" disabled>Restore the backup<span class="nl-sub" id="nl-restore-sub">Looking for the backup…</span></button>
       <button type="button" id="nl-download-btn" onclick="nlDownloadBackup()" disabled>Download the backup<span class="nl-sub">Save it as a file on this device.</span></button>
@@ -24049,6 +24051,8 @@ if(_origNav){
 <script src="nl/x-decisions.js"></script>
 <script src="nl/x-together.js"></script>
 <script src="nl/x-explain.js"></script>
+<script src="nl/x-yourplan.js"></script>
+<script src="nl/x-cando.js"></script>
 <script src="nl/phone.js"></script>
 <script src="nl/lesson.js"></script>
 <script src="nl/handbook.js"></script>

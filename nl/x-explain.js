@@ -36,6 +36,70 @@
     }
   }
 
+  // ── "Back to …": the value each setting or line had before you changed it ──
+  // Kept in state.nl.x.before (saved and synced). Unlike Undo, it works even
+  // after other changes since. An entry goes away when the value is back.
+  const M = v => NLP.money(Math.round(Number(v) || 0));
+  const SCALAR = {
+    baseSavings:{ name:'Saving each month', show:v => M(v) + ' a month' },
+    retirementAge:{ name:'Retire at', show:v => String(v) },
+    retirementScenario:{ name:'Lifestyle', show:v => X.SC[v] || v },
+    lifeExp:{ name:'Plan until age', show:v => String(v) },
+    inflationRate:{ name:'Inflation', show:v => v + '% a year', direct:true },
+    retirementPostGrowth:{ name:'Growth after retiring', show:v => v + '% a year', direct:true },
+    growthRate:{ name:'How fast your savings grow', show:v => v + '% a year', direct:true },
+  };
+  const beforeStore = () => { const x = X.store(); if(!x.before || typeof x.before !== 'object') x.before = {}; return x.before; };
+  const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  function lineMap(list){ const m = {}; (list || []).forEach(i => { if(i && i.id != null) m[String(i.id)] = i; }); return m; }
+  function trackBefore(old){
+    const B = beforeStore(), now = Date.now(); let touched = false;
+    const note = (key, was, cur, label) => {
+      const e = B[key];
+      if(e){ if(same(e.was, cur)){ delete B[key]; touched = true; } return; }
+      if(!same(was, cur) && was != null){ B[key] = { was, at:now, label }; touched = true; }
+    };
+    Object.keys(SCALAR).forEach(k => { if(!same(old[k], state[k])) note(k, old[k], state[k], SCALAR[k].name); });
+    [['baseExpenses','e:'], ['baseIncome','i:']].forEach(([f, pre]) => {
+      if(same(old[f], state[f])) return;
+      const a = lineMap(old[f]), b = lineMap(state[f]);
+      Object.keys(b).forEach(id => { if(a[id] && !same(a[id].amount, b[id].amount)) note(pre + id, Number(a[id].amount) || 0, Number(b[id].amount) || 0, b[id].name); });
+    });
+    // Forget lines that no longer exist, and keep the list short.
+    Object.keys(B).forEach(k => { const m = /^([ei]):(.+)$/.exec(k); if(m && !lineMap(state[m[1] === 'e' ? 'baseExpenses' : 'baseIncome'])[m[2]]){ delete B[k]; touched = true; } });
+    const keys = Object.keys(B).sort((x, y) => B[y].at - B[x].at); keys.slice(60).forEach(k => { delete B[k]; touched = true; });
+    return touched;
+  }
+  function curOf(key){
+    if(SCALAR[key]) return state[key];
+    const m = /^([ei]):(.+)$/.exec(key); if(!m) return null;
+    const it = lineMap(state[m[1] === 'e' ? 'baseExpenses' : 'baseIncome'])[m[2]]; return it ? Number(it.amount) || 0 : null;
+  }
+  const showOf = (key, v) => SCALAR[key] ? SCALAR[key].show(v) : M(v) + ' a month';
+  X.beforeOf = key => { const e = beforeStore()[key]; if(!e || same(e.was, curOf(key))) return null; return { was:e.was, at:e.at, label:e.label, text:showOf(key, e.was), linkText:'Back to ' + (SCALAR[key] && SCALAR[key].show(e.was).endsWith(' a month') ? M(e.was) : showOf(key, e.was).replace(/ a month$/, '')) }; };
+  X.backTo = function(key){
+    const b = X.beforeOf(key); if(!b) return;
+    const label = `${b.label}: back to ${showOf(key, b.was)}`;
+    if(SCALAR[key] && SCALAR[key].direct){
+      const keep = state[key]; state[key] = b.was;
+      if(typeof invalidateSelectors === 'function') invalidateSelectors(); save();
+      NLP.toast(label + ' · saved', '', { label:'Undo', fn:() => { state[key] = keep; if(typeof invalidateSelectors === 'function') invalidateSelectors(); save(); } });
+      return;
+    }
+    NLP.record(label, s => {
+      if(SCALAR[key]){ s[key] = b.was; return; }
+      const m = /^([ei]):(.+)$/.exec(key), it = lineMap(s[m[1] === 'e' ? 'baseExpenses' : 'baseIncome'])[m[2]];
+      if(!it) throw new Error(`${b.label} is no longer in your plan`); it.amount = b.was;
+    });
+  };
+  // Doors for the side panel: "Before your change" for the given keys.
+  X.backDoors = keys => keys.map(k => [k, X.beforeOf(k)]).filter(x => x[1]).slice(0, 3)
+    .map(([k, b]) => X.door(H(`${b.label}: ${b.text}`), null, { label:b.linkText, onclick:`NLX.backTo('${X.js(k)}')` }));
+  X.beforeKeys = changed => { const out = []; changed.forEach(f => {
+    if(SCALAR[f]) out.push(f);
+    if(f === 'baseExpenses' || f === 'baseIncome'){ const pre = f === 'baseExpenses' ? 'e:' : 'i:'; Object.keys(beforeStore()).filter(k => k.startsWith(pre)).sort((a, b) => beforeStore()[b].at - beforeStore()[a].at).forEach(k => out.push(k)); }
+  }); return out; };
+
   // ── Watching for a saved change ──────────────────────────────────────────
   let base = null;      // { sig, snap, at } the plan as last explained
   let cur = null;       // the explanation on show
@@ -45,6 +109,7 @@
     if(!base){ base = { sig, snap:snapNow(), at:Date.now() }; return; }
     if(sig === base.sig) return;
     const snap = snapNow(), now = Date.now();
+    try { if(trackBefore(base.snap)) setTimeout(() => { try { save(); } catch(_){} }, 0); } catch(err){ console.warn('[nl] before', err); }
     if(isOff()){ base = { sig, snap, at:now }; cur = null; return; }
     // Back to where the explanation started (Undo): nothing to explain any more.
     if(cur && sig === cur.fromSig){ cur = null; base = { sig, snap, at:now }; NLP.refreshPanel(); return; }
@@ -86,8 +151,10 @@
     return `<div class="nlxe-spend"><div class="lab"><span>Your retirement spending, each month</span><span>from ${age}</span></div><div class="bar" role="img" aria-label="Pensions pay ${sh}%, your savings ${100 - sh}%"><i class="pen" style="width:${sh}%"></i><i class="sav" style="width:${100 - sh}%"></i></div>` +
       `<div class="key"><span><s class="pen"></s>Pensions ${sh}%${H(wasTxt)}</span><span><s class="sav"></s>Your savings ${100 - sh}%</span></div></div>`;
   }
-  function overview(){
-    const e = cur, f0 = e.f0, f1 = e.f1, L = f1.lifeExp;
+  function overview(){ return build(cur, false); }
+  // e = { f0, f1, changed, what, at, histAt }; preview = before the change is saved.
+  function build(e, preview){
+    const f0 = e.f0, f1 = e.f1, L = f1.lifeExp;
     const dPct = (f0.pct != null && f1.pct != null) ? f1.pct - f0.pct : 0;
     const dRet = rel(f0.atRet, f1.atRet), dEnd = rel(f0.atEnd, f1.atEnd);
     const gapOf = f => { const l = X.lastPension(f); return isFinite(l) ? Math.max(0, l - f.retAge) : 0; };
@@ -98,12 +165,13 @@
     // Headline: the answer first.
     let headline;
     const tail = dPct ? `, ${Math.abs(dPct) === 1 ? 'one' : Math.abs(dPct)} ${dPct > 0 ? 'more' : 'fewer'}` : ', the same as before';
-    if(retSame) headline = nowSame ? 'This change does not touch your retirement or the next 12 months.' : 'This change does not touch your retirement. It changes the next 12 months.';
+    const would = preview ? 'would ' : '';
+    if(retSame) headline = nowSame ? `This change ${preview ? 'would not touch' : 'does not touch'} your retirement or the next 12 months.` : `This change ${preview ? 'would not touch' : 'does not touch'} your retirement. It ${preview ? 'would change' : 'changes'} the next 12 months.`;
     else if(f1.pct == null) headline = 'Horizon can’t say yet: your plan has no retirement spending.';
-    else if(f1.pct >= 80) headline = `You can still afford your retirement spending: ${f1.pct} of 100 futures last to ${L}${tail}.`;
-    else if(f1.pct >= 50) headline = `Your retirement spending is at risk: ${f1.pct} of 100 futures last to ${L}${tail}.`;
-    else headline = `Your retirement spending is not covered in most futures: ${f1.pct} of 100 last to ${L}${tail}.`;
-    const graphic = `<p class="nlxe-what">${H(whatLine(e))}</p>` + spendBar(f0, f1);
+    else if(f1.pct >= 80) headline = `You ${preview ? 'could' : 'can'} still afford your retirement spending: ${f1.pct} of 100 futures ${preview ? 'would last' : 'last'} to ${L}${tail}.`;
+    else if(f1.pct >= 50) headline = `Your retirement spending ${would}${preview ? 'be' : 'is'} at risk: ${f1.pct} of 100 futures ${preview ? 'would last' : 'last'} to ${L}${tail}.`;
+    else headline = `Your retirement spending ${preview ? 'would not be' : 'is not'} covered in most futures: ${f1.pct} of 100 ${preview ? 'would last' : 'last'} to ${L}${tail}.`;
+    const graphic = (preview ? '' : `<p class="nlxe-what">${H(whatLine(e))}</p>`) + spendBar(f0, f1);
     const groups = [];
     // Now: the next 12 months.
     let now;
@@ -132,6 +200,9 @@
       pen = X.door(H(words), { text:worse ? 'Later' : 'Changed', kind:worse ? 'amber' : 'steel' }, null, H('Future › Accounts'));
     }
     groups.push({ title:'Your pension', rows:[pen] });
+    if(preview) return { headline, graphic, groups };
+    const back = X.backDoors(X.beforeKeys(e.changed));
+    if(back.length) groups.push({ title:'Before your change', rows:back });
     // The one next step.
     const cmpOK = window.NLC && e.changed.every(k => ['baseSavings','retirementAge','retirementScenario'].includes(k)) && !retSame;
     const button = retSame ? { label:'See the next 12 months', onclick:"NLX.go('nl-money','forecast')" }
@@ -145,8 +216,10 @@
 
   window.NLXE = {
     // Shown while the person stays where the change was made.
-    active(){ if(!cur || isOff() || !NLP.isOn()) return false; if(!sameCtx(cur.ctx, ctxNow())){ cur = null; return false; } return true; },
+    active(){ if(!cur || isOff() || !NLP.isOn()) return false; if(document.getElementById('nlm-amt')) return false; if(!sameCtx(cur.ctx, ctxNow())){ cur = null; return false; } return true; },
     overview(){ try { return overview(); } catch(err){ console.warn('[nl] explain', err); cur = null; return null; } },
+    // What a change would do, before it is saved: mutate(state) on a copy.
+    preview(mutate, changed){ try { const f0 = X.figNow(), f1 = X.figIf(mutate); return build({ f0, f1, changed:changed || [], what:'', at:Date.now(), histAt:0 }, true); } catch(err){ console.warn('[nl] preview', err); return null; } },
     close(){ cur = null; NLP.refreshPanel(); },
     on:() => !isOff(),
     set(v){
