@@ -82,7 +82,11 @@
       } else baseRender.call(spec, el);
       dress(spec.panel, el);
     };
-    spec.overview = function(){ const e = NLP.extOf(spec.panel); if(e) return e.overview ? e.overview() : null; return baseOver ? baseOver.call(spec) : null; };
+    spec.overview = function(){
+      // Right after a saved change: what it means (nl/x-explain.js), until the person moves on.
+      if(window.NLXE && NLXE.active()){ const o = NLXE.overview(); if(o) return o; }
+      const e = NLP.extOf(spec.panel); if(e) return e.overview ? e.overview() : null; return baseOver ? baseOver.call(spec) : null;
+    };
     pages[spec.panel] = spec;
     if(typeof VALID_PANELS !== 'undefined' && !VALID_PANELS.includes(spec.panel)) VALID_PANELS.push(spec.panel);
     host(spec.panel);

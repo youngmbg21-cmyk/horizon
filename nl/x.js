@@ -43,6 +43,9 @@
     try { return NLP.whatIf(mutate, compute); }
     finally { EXTRA.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; }); if(typeof invalidateSelectors === 'function') invalidateSelectors(); }
   };
+  // Every saved field the figures read (the "money" in the plan).
+  X.PLAN_FIELDS = ['baseIncome','baseExpenses','baseSavings','yearlyBases','monthlyOverrides','trips','retirementAge','currentAge','retirementExpenses','retirementScenario',
+    'externalAssets','growthRate','inflationRate','retirementPostGrowth','lifeExp','pensionTaxRate','savingsAccountType','savingsTaxRate'];
   const figCache = new Map();
   const figKey = () => JSON.stringify([CY, CM, state.displayMode, state.currency, state.baseIncome, state.baseExpenses, state.baseSavings, state.yearlyBases, state.monthlyOverrides, state.trips, state.retirementAge, state.currentAge,
     state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
@@ -53,6 +56,18 @@
     let mc = null; try { mc = FE.retirement.monteCarlo ? FE.retirement.monteCarlo() : null; } catch(_){ mc = null; }
     let life = null; try { life = NLP.lifeSeries ? NLP.lifeSeries() : null; } catch(_){ life = null; }
     let months = []; try { months = get12Months(); } catch(_){ months = []; }
+    // Retirement spending (each month, after tax) and the share pensions pay once they all pay.
+    let spendM = null, penShare = null;
+    try {
+      const n = FE.retirement.numbers(), sim = n && n._simResult;
+      spendM = n ? Number(n.totalExp) || 0 : null;
+      if(sim && sim.labels && sim.labels.length && spendM > 0){
+        const starts = (state.externalAssets || []).filter(a => a.assetType === 'pension' && (Number(a.monthlyPayout) || 0) > 0).map(a => Number(a.startAge ?? state.retirementAge) || 0);
+        const age = Math.max(Number(state.retirementAge) || 0, ...starts);
+        let i = sim.labels.indexOf(age); if(i < 0) i = sim.labels.length - 1;
+        penShare = Math.max(0, Math.min(1, (Number(sim.pensionNet[i]) || 0) / (spendM * 12)));
+      }
+    } catch(_){ spendM = null; penShare = null; }
     const f = {
       pct: mc ? mc.pct : null,
       retAge: Number(state.retirementAge) || 0, cur: Number(state.currentAge) || 0, lifeExp: Number(state.lifeExp) || 90,
@@ -60,6 +75,8 @@
       atRet: life ? life.atRet : null, atEnd: life ? life.atEnd : null, endAge: life ? life.endAge : null, runout: life ? life.runout : null,
       pts: life ? life.pts : [], retStart: life ? life.retStart : 0,
       shortN: months.filter(m => (Number(m.funFund) || 0) < 0).length,
+      ffLow: months.length ? Math.min(...months.map(m => Number(m.funFund) || 0)) : 0,
+      spendM, penShare,
       income: (state.baseIncome || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
       // Pensions: a pension with no start age of its own starts when you retire.
       pensions: (state.externalAssets || []).filter(a => a.assetType === 'pension').map(a => ({

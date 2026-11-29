@@ -144,6 +144,7 @@
     T('inflation', 'Change inflation', { p:'nl-settings', tab:'general', set:'inflationRate' }, ['inflation','inflation rate','price rises','inflationen']),
     T('life-exp', 'Change how long the plan runs', { p:'nl-settings', tab:'general', set:'lifeExp' }, ['life expectancy','plan until age','how long i live','live to','livslangd','planera till']),
     T('post-growth', 'Change growth after you retire', { p:'nl-settings', tab:'general', set:'retirementPostGrowth' }, ['growth after retiring','growth in retirement','return after retirement','avkastning efter pension']),
+    T('explain', 'See what a change means for your retirement', { p:'nl-settings', tab:'general', set:'explain' }, ['what does my change mean','explain my change','explain my changes','what does this change mean','turn off explanations','turn on explanations','impact of a change','vad betyder min andring','forklara min andring']),
     T('claude-key', 'Add your Claude key', { p:'nl-settings', tab:'assistant', set:'key' }, ['claude key','api key','ai key','anthropic key','add my key','ai nyckel','api nyckel']),
     T('sync', 'Sync between devices', { p:'nl-settings', tab:'sync', set:'sync' }, ['sync','sync my devices','other devices','connect supabase','cloud','sign in','log in','synka','logga in']),
     T('backup', 'Download a backup', { p:'nl-settings', tab:'sync', set:'backup' }, ['backup','download a copy','export my data','export','sakerhetskopia','exportera']),
