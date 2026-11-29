@@ -314,7 +314,13 @@
       if(ok !== false){ st.open = null; st.edit = null; st.filt = field; st.chosen = (field === 'expenses' ? 'e:' : 'i:') + norm(name); NLP.renderPage(PANEL); }
       return;
     }
-    const r = (NLM._rows || {})[st.open]; if(!r) return;
+    const r0 = (NLM._rows || {})[st.open]; if(!r0) return;
+    // The box shows a rounded amount in the chosen currency. Left untouched, the
+    // stored amount must stay exactly as it was (4 415 kr must not become 4 418).
+    const amountKept = parseNum(raw) === toShown(r0.amount) ? (Number(r0.amount) || 0) : amount;
+    return saveLineAs(st, v, ed, r0, amountKept);
+  };
+  function saveLineAs(st, v, ed, r, amount){
     if(r.kind === 'savings'){
       const ok = NLP.record(`Savings target: ${money(r.amount)} → ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => writeSavings(s, ed.where, v, amount));
       if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
@@ -330,7 +336,7 @@
       it.amount = amount; it.type = type;
     });
     if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
-  };
+  }
   NLM.removeLine = function(){
     const st = ui(), v = viewMonth(), ed = st.edit || {};
     const r = (NLM._rows || {})[st.open]; if(!r || r.kind !== 'line') return;
@@ -912,11 +918,11 @@
         if(me && me.short){ const f = savingsFix(me); if(f) groups.push({ title:'A way to fix it', rows:[door(H(`Save less in ${monLong(v.key)} only`), fixBadge(v.key, f), fixLink(v.key))] }); button = fixPrepared(v.key) ? { label:'See the prepared fix', onclick:'NLM.seeFix()' } : { label:`Prepare a fix for ${monLong(v.key)}`, onclick:`NLM.proposeFix('${v.key}')` }; }
         return { headline, graphic, groups, button:button || { label:'See it on Forecast', onclick:"NLM.tab('forecast')" } };
       }
-      if(r.kind === 'trip') return { headline:`${r.name} is a trip cost from Plans.`, graphic, groups:[{ title:'This line', rows:[door('Trip costs are kept with the trip, so change them there.', { text:'Trip', kind:'steel' }, { label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" })] }], button:{ label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" } };
-      if(isSug(r)) return { headline:`${r.name} has a change waiting for you.`, graphic, groups:[], button:null };
+      if(r.kind === 'trip') return { headline:`${H(r.name)} is a trip cost from Plans.`, graphic, groups:[{ title:'This line', rows:[door('Trip costs are kept with the trip, so change them there.', { text:'Trip', kind:'steel' }, { label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" })] }], button:{ label:'Open trips in Plans', onclick:"NLP.go('nl-plans')" } };
+      if(isSug(r)) return { headline:`${H(r.name)} has a change waiting for you.`, graphic, groups:[], button:null };
       if(r.kind === 'savings') return { headline:`Your savings target, ${monLong(v.key)}.`, graphic, groups:[{ title:'Where it comes from', rows:[door(H(r.src.text), r.src.only ? { text:'This month only', kind:'steel' } : { text:'Plan', kind:'grey' })] }], button:{ label:'Change the savings target', onclick:`NLM.open('sav')` } };
       const b = r.bank, s = r.status;
-      headline = s.key === 'high' ? `${r.name} runs about ${s.pct}% higher at the bank than in your plan.` : s.key === 'low' ? `${r.name} runs about ${s.pct}% lower at the bank than in your plan.` : s.key === 'match' ? `${r.name} matches the bank.` : txs().length ? `${r.name} is not seen in the bank file.` : `${r.name} comes from your plan.`;
+      headline = s.key === 'high' ? `${H(r.name)} runs about ${s.pct}% higher at the bank than in your plan.` : s.key === 'low' ? `${H(r.name)} runs about ${s.pct}% lower at the bank than in your plan.` : s.key === 'match' ? `${H(r.name)} matches the bank.` : txs().length ? `${H(r.name)} is not seen in the bank file.` : `${H(r.name)} comes from your plan.`;
       if(b && b.found) groups.push({ title:'In the bank file', rows:[door(quotes(b.names), { text:s.text, kind:s.kind }, null, H(`${b.count} row${b.count > 1 ? 's' : ''}, ${rangeText(b.months)}, averaged over ${b.months.length} month${b.months.length > 1 ? 's' : ''}.`))] });
       groups.push({ title:'Where the number comes from', rows:[door(H(r.src.text), r.src.only ? { text:'This month only', kind:'steel' } : null, { label:`Change ${r.name}`, onclick:`NLM.open(${JSON.stringify(r.id)})` })] });
       const inPlan = (state.baseExpenses || []).some(x => norm(x.name) === norm(r.name));

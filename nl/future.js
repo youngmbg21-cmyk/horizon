@@ -217,7 +217,7 @@
     return { files_checked:names.length, file_names:names, passages };
   }
   // A passage that states a payout: an amount next to cover words.
-  const strongAmt = t => { t = String(t || ''); return /\d[\d\s.,]{3,}\s?(kr|sek|:-)|\bsek\s?\d|price base amount|prisbasbelopp/i.test(t) && /insur|försäkr|cover|skydd|protection|pension|tgl|payment|utbetal|lump|engångs/i.test(t) && !/\[number hidden\]/.test(t) ? 1 : 0; };
+  const strongAmt = t => { t = String(t || ''); return /\d[\d\s.,]{3,}\s?(kr|sek|:-)|\bsek\s?\d|price base amount|prisbasbelopp/i.test(t) && /insur|försäkr|cover|skydd|protection|pension|tgl|payment|utbetal|lump|engångs/i.test(t) ? 1 : 0; };
   const refsIn = t => (String(t || '').match(/\[(\d+)\]|\bref\s*(\d+)/gi) || []).map(x => +x.replace(/\D/g, ''));
   const wordIn = (name, who) => { const w = String(who || '').trim().toLowerCase(); return !!w && new RegExp('(^|[^\\p{L}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^\\p{L}]|$)', 'iu').test(String(name || '')); };
   const isMortgage = n => /mortgage|bolån|huslån|bostadslån|\blån\b/i.test(String(n || ''));

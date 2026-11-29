@@ -251,7 +251,7 @@
     (state.trips || []).forEach(t => (t.expenses || []).forEach(e => {
       const d = Date.parse(e.date || ''); if(!d) return;
       const days = Math.ceil((d - Date.now()) / 864e5); if(days < 0 || days > 14) return;
-      add('trip', { sub:String(t.id) + ':' + String(e.id || e.name), period:String(e.date), text:`${t.name}: ${e.name}, ${NLP.money(e.amount)}`, detail:`Due ${new Date(d).toLocaleDateString('en-GB', { day:'numeric', month:'short' })}, from Plans › Trips`, why:'A trip cost is coming up soon.', badge:{ text:days === 0 ? 'Today' : `In ${days} ${plural(days, 'day', 'days')}`, kind:'steel' }, act:'Open the trip', run:() => goTab('nl-plans', 'trips') });
+      add('trip', { sub:String(t.id) + ':' + String(e.id || e.name), period:String(e.date), text:`${t.name}: ${e.name}, ${NLP.money(e.amount)}`, detail:`Due ${new Date(d).toLocaleDateString('en-GB', { day:'numeric', month:'short' })}, from Plans › Trips`, why:'A trip cost is coming up soon.', badge:{ text:days === 0 ? 'Today' : `In ${days} ${plural(days, 'day', 'days')}`, kind:'steel' }, act:'Open the trip', run:() => { goTab('nl-plans', 'trips'); setTimeout(() => { if(window.NLPplans && NLPplans.choose) NLPplans.choose(t.id); }, 80); } });
     }));
     // 4. Pensions: each April, when the yearly statements arrive.
     if(now.getMonth() === 3)
@@ -559,8 +559,10 @@
     else if(r.verdictKey === 'borderline') lead = `You’re nearly on track: your money lasts to about ${r.runout}.`;
     else lead = `Your money runs out at ${r.runout}, before ${L}.`;
     const groups = [];
-    if(n) groups.push({ title:'Needs you', rows:items.map(it => ({ text:H(it.text), badge:it.badge, link:{ label:it.act, onclick:it.go } })) });
-    let button = n ? { label:items[0].act, onclick:items[0].go } : null;
+    // Plan items carry a ready link (go); reminders carry an action (run).
+    const goOf = it => it.go || `NLP.today.remAct('${it.id}')`;
+    if(n) groups.push({ title:'Needs you', rows:items.map(it => ({ text:H(it.text), badge:it.badge, link:{ label:it.act, onclick:goOf(it) } })) });
+    let button = n ? { label:items[0].act, onclick:goOf(items[0]) } : null;
     if(wi){
       const a = runWhatIf(wi.kind, wi.val);
       const lasts = a.runout && a.runout < L ? `runs out at ${a.runout}` : `lasts past ${L}`;

@@ -366,7 +366,7 @@
         field = f === 'age' ? 'age' : 'retire'; v = n; shown = n;
       }
       else if(f === 'income'){
-        const n = Number(String(raw).replace(/[^\d.]/g, '')); if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
+        const n = /\d/.test(String(raw)) ? parseNum(raw) : NaN; if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
         field = 'income'; v = n / curRate(); shown = NLP.money(v) + ' a month';
       }
       else if(f === 'goals'){ field = 'goals'; v = raw.slice(0, 600); shown = v; }
@@ -685,7 +685,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       if(key === 'currency'){ v = v.toUpperCase(); if(/EURO/.test(v)) v = 'EUR'; if(/DOLLAR/.test(v)) v = 'USD'; if(/KRONA|KRONOR/.test(v)) v = 'SEK'; if(/SHILLING/.test(v)) v = 'KES'; if(typeof CURRENCY_SYMBOLS !== 'undefined' && !CURRENCY_SYMBOLS[v]) return { error:'Currency must be SEK, USD, EUR or KES.' }; }
       else if(key === 'displayMode'){ v = /fut|nom/i.test(v) ? 'nominal' : /today|real/i.test(v) ? 'real' : ''; if(!v) return { error:'Use today or future.' }; }
       else if(key === 'lang'){ v = /^(sv|swe|sven)/i.test(v) ? 'sv' : /^(en|eng)/i.test(v) ? 'en' : ''; if(!v) return { error:'Use en or sv.' }; }
-      else { const s = SET[key], n = Number(v.replace(/[^\d.]/g, '')); if(!(n >= s.min && n <= s.max)) return { error:`${s.label} must be between ${s.min} and ${s.max}.` }; v = n; }
+      else { const s = SET[key], n = /\d/.test(String(v)) ? parseNum(v) : NaN; if(!(n >= s.min && n <= s.max)) return { error:`${s.label} must be between ${s.min} and ${s.max}.` }; v = n; }
       if(String(SET[key].get()) === String(v)) return { ok:true, note:'It is already set to that. Nothing to suggest.' };
       tui().sug[key] = { value:v, why:input.why ? String(input.why).slice(0, 200) : '' };
       if(state.activePanel === SETTINGS) NLP.renderPage(SETTINGS); else NLP.refreshPanel();

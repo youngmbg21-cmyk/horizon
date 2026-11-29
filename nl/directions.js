@@ -279,10 +279,10 @@
     how:/^(how (do|can|should|would) (i|we|you)|how to|how does one|where (do|can) i (change|set|add|edit|find|update)|hur (gor|kan|ska) (jag|man)|var (andrar|hittar|lagger) jag)\b/,
     howSv:/^(hur|var) (\w+) (jag|man)\b/,
     walk:/^(walk me through|walk through|guide me( through)?|show me how( to)?|teach me how( to)?|take me through|visa mig hur|guida mig( genom)?)\b/,
-    question:/^(why|what|whats|when|which|who|should|would|will|is|are|am|was|were|does|did|do i have|have i|can i afford|could i|explain|tell me|describe|varfor|vad|nar|vilken|ska|borde|racker|har jag|forklara|hur mycket|how much|how many|how long|how is|how are|hows)\b/,
+    question:/^(why|what|whats|when|which|who|should|would|will|is|are|am|was|were|does|did|do i have|do we have|do we|have i|have we|can i afford|can we|can i retire|could i|could we|show me what happens|explain|tell me|describe|varfor|vad|nar|vilken|ska|borde|racker|har jag|forklara|hur mycket|how much|how many|how long|how is|how are|hows)\b/,
     polite:/^(could|can|would|will) you (please )?|^please |^kan du |^skulle du /,
     navverb:/\b(take me|go to|goto|open|show me|show|find|where|bring me|navigate|jump to|ga till|oppna|visa|var ar|var finns|hitta)\b/,
-    changeNum:/\b(change|set|raise|lower|increase|reduce|cut|make|move|add|put|put|andra|hoj|sank|lagg|minska|oka)\b/,
+    changeNum:/\b(change|set|raise|lower|increase|reduce|cut|make|move|add|put|save|spara|andra|hoj|sank|lagg|minska|oka)\b/,
   };
   const strip = (s, rx) => s.replace(rx, '').trim();
   function taskMatch(qTok){
@@ -310,6 +310,8 @@
       if(m.length && m[0].s >= 0.62 && (!m[1] || m[0].s - m[1].s >= 0.06)) return { kind:'guide', task:m[0].t.id };
       return null;
     }
+    // A worry or a remark about money is something to talk about, not a place to go.
+    if(!hasNav && /\b(too (low|high|much|little|small|big)|went (up|down)|scary|worried|worrying|afraid|killing|lost my|for (lag|hog|lite|mycket)|orolig|radd)\b/.test(s)) return null;
     if(RX.question.test(s) && !hasNav){ const m = taskMatch(toks(s)); if(m.length && m[0].s >= 0.95 && (!m[1] || m[1].s < 0.95)) return { kind:'go', pl:m[0].t.place, task:m[0].t.id }; return null; }
     const all = toks(s, true), content = toks(s);
     // A change with a number is doing, not moving: the AI prepares it.
