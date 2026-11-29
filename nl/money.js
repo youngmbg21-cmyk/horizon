@@ -1060,7 +1060,7 @@
 #panel-nl-money .nlm-flow-row { display:grid; grid-template-columns:minmax(0,9.5em) minmax(60px,1fr) max-content; gap:10px; align-items:center; padding:4px 0; font-size:13px; }
 #panel-nl-money .nlm-flow-l { min-width:0; line-height:1.25; }
 #panel-nl-money .nlm-flow-l b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-weight:500; overflow:hidden; overflow-wrap:anywhere; }
-#panel-nl-money .nlm-flow-l span { display:block; font-size:11.5px; color:var(--nl-detail); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#panel-nl-money .nlm-flow-l span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-size:11.5px; color:var(--nl-detail); overflow:hidden; overflow-wrap:anywhere; }
 #panel-nl-money .nlm-flow-track { position:relative; height:14px; border-radius:3px; background:#F4F4F6; }
 #panel-nl-money .nlm-flow-bar { position:absolute; top:0; bottom:0; border-radius:3px; }
 #panel-nl-money .nlm-flow-zero { position:absolute; top:-3px; bottom:-3px; width:1px; background:var(--nl-quiet); z-index:1; }
