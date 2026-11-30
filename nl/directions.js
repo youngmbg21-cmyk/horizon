@@ -327,7 +327,10 @@
     }
     // Walk me through it (app steps) — only when it names a task with an action; money lessons stay with the AI.
     if(RX.walk.test(s)){
-      const rest = strip(s, RX.walk), q = toks(rest);
+      const rest = strip(s, RX.walk);
+      // "my (retirement) plan" is the person's plan, not the action "to plan": that is a money lesson for the AI.
+      const ownPlan = /\b(my|our|the|your|min|mitt|mina|var|vart|vara)\s+(\S+\s+)?(plan|plans|planer)\b/.test(rest);
+      const q = toks(rest).filter(w => !(ownPlan && w === 'plan'));
       if(!q.some(w => VERB.has(w) || [...VERB].some(v => v.length > 3 && sim(v, w) >= 0.85))) return null;
       const m = taskMatch(q);
       if(m.length && m[0].s >= 0.62 && (!m[1] || m[0].s - m[1].s >= 0.06)) return { kind:'guide', task:m[0].t.id };

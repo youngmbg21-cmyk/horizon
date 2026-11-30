@@ -78,6 +78,7 @@ module.exports = [
   // e) walk me through it (app steps) vs money lessons
   ['walk me through adding a pension', 'guide:add-pension'], ['show me how to add a trip', 'guide:add-trip'], ['guide me through changing the currency', 'guide:currency'],
   ['walk me through my expenses', 'ai'], ['walk me through my retirement', 'ai'], ['walk me through december', 'ai'],
+  ['walk me through my retirement plan', 'ai'], ['walk me through our plan', 'ai'], ['guida mig genom min pensionsplan', 'ai'], ['walk me through how to plan a trip', 'guide:add-trip'],
   // left to the AI
   ['why is december short?', 'ai'], ['what is my runway', 'ai'], ['can I afford a trip to Japan', 'ai'], ['should I retire at 60', 'ai'],
   ['raise my savings to 30 000 from next year', 'ai'], ['change groceries to 8000', 'ai'], ['add a trip to Rome in May costing 20000', 'ai'],
