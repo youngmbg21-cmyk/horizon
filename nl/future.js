@@ -154,9 +154,16 @@
     st.wif = [...on]; NLP.renderPage(P);
   };
   // Prepared, not saved: the person presses Apply in the conversation.
+  // The saving it would prepare: today's saving plus 3 000 kr (in the plan's currency).
+  const saveMoreTo = () => Math.round((Number(state.baseSavings) || 0) + 3000);
+  // Not offered again as the main step while a saving change is waiting or was just made:
+  // pressing it again would add 3 000 kr on top, again and again.
+  const savingMoved = () => !!(window.NLX && NLX.beforeOf && NLX.beforeOf('baseSavings'));
+  const savingWaiting = () => NLP.pendingChanges().some(c => c.kind === 'set_savings');
   NLF.prepareSaveMore = () => {
-    const to = Math.round((Number(state.baseSavings) || 0) + 3000);
-    const r = NLP.propose(`Save ${M(3000)} more a month in your plan`, [{ kind:'set_savings', where:'plan', amount:to, why:'From Future › Runway: “What would make it surer”. Years or months with their own savings amount keep it.' }]);
+    if(savingWaiting()){ if(typeof window.nlFlip === 'function') window.nlFlip('chat'); return; }
+    const cur = Math.round(Number(state.baseSavings) || 0), to = saveMoreTo();
+    const r = NLP.propose(`Save ${M(to)} a month instead of ${M(cur)}`, [{ kind:'set_savings', where:'plan', amount:to, why:'From Future › Runway: “What would make it surer”. Years or months with their own savings amount keep it.' }]);
     if(r && r.error) NLP.toast('That couldn’t be prepared: ' + r.error, 'warn'); else { NLP.toast('Prepared. Nothing is saved until you press Apply.'); NLP.refreshPanel(); }
   };
   NLF.wifClear = () => { U().wif = []; NLP.renderPage(P); };
@@ -1076,12 +1083,15 @@
     if(!pens.length) miss.push({ text:'No pension added', badge:{ text:'Missing', kind:'amber' }, link:{ label:'Tell Horizon about your pension', onclick:'NLF.askPension()' } });
     if(!rx.length) miss.push({ text:'No retirement spending yet', badge:{ text:'Missing', kind:'amber' }, link:{ label:'Add spending lines', onclick:'NLF.rxOpen()' } });
     if(miss.length && chosen !== 'pension') groups.push({ title:'Missing', rows:miss });
+    // After a change to the saving: what it was, and one press back to it.
+    if(!chosen && window.NLX && NLX.backDoors){ const back = NLX.backDoors(['baseSavings']); if(back.length) groups.unshift({ title:'Before your change', rows:back }); }
     let button;
     const act = activeWifs(), moved = planDiffs();
     if(moved.length) groups.unshift({ title:'Away from your plan', rows:[{ text:`${moved.length} setting${moved.length === 1 ? '' : 's'} changed from your plan`, badge:{ text:'Changed', kind:'amber' }, link:{ label:'Make this my plan', onclick:'NLF.planKeep()' } }] });
     if(act.length) button = { label:'Use this in my plan', onclick:'NLF.wifKeep()' };
     else if(moved.length) button = { label:'Back to my plan', onclick:'NLF.planBack()' };
-    else if(mc && !chosen) button = { label:`Prepare saving ${M(3000)} more`, onclick:'NLF.prepareSaveMore()' };
+    else if(mc && !chosen && savingWaiting()) button = { label:'See the prepared saving', onclick:"nlFlip('chat')" };
+    else if(mc && !chosen && !savingMoved()) button = { label:`Save ${M(saveMoreTo())} a month, not ${M(state.baseSavings)}`, onclick:'NLF.prepareSaveMore()' };
     else if(defs.length) button = { label:`Preview: ${defs[0].label.toLowerCase()}`, onclick:`NLF.wif('${defs[0].key}')` };
     return { headline, graphic, groups, button,
       links:pageLinks([{ label:'Change expenses', short:'Expenses', onclick:'NLF.rxOpen()' }]) };
