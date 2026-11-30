@@ -638,21 +638,60 @@
         } });
     }, 210, 'Years ahead');
   }
+  // Every line of a year in one list, each with its own box (like the retirement
+  // spending list on Future), and one choice: only this year, or this year on.
+  // The Save button is the side panel's black button, as on the Plan tab.
+  function yearLines(year){
+    const base = resolveYearBase(year);
+    return [{ id:'sav', group:'Saving', name:'Savings target', amount:Number(base.savings) || 0 }]
+      .concat((base.expenses || []).map((x, i) => ({ id:'e' + i, group:'Costs', name:x.name, amount:Number(x.amount) || 0 })))
+      .concat((base.income || []).map((x, i) => ({ id:'i' + i, group:'Income', name:x.name, amount:Number(x.amount) || 0 })));
+  }
+  // What has been typed, as plan amounts; only lines that differ from the year as it is.
+  function yearTyped(year){
+    const out = [];
+    yearLines(year).forEach(l => {
+      const el = document.getElementById('nlm-yamt-' + l.id); if(!el) return;
+      const raw = el.value.trim();
+      if(raw === '' || !(/\d/.test(raw) && parseNum(raw) >= 0)) return;
+      const shownNow = toShown(l.amount);
+      if(parseMoney(raw) === shownNow) return;          // untouched: keep the exact stored amount
+      out.push(Object.assign({}, l, { to:fromShown(raw) }));
+    });
+    return out;
+  }
   function yearEditor(row){
     const st = ui(), ed = st.edit || (st.edit = {});
-    const base = resolveYearBase(row.year);
-    const opts = [['sav', 'Savings target']].concat((base.expenses || []).map((x, i) => ['e' + i, x.name]), (base.income || []).map((x, i) => ['i' + i, x.name + ' (income)']));
-    if(!ed.yLine) ed.yLine = 'sav';
-    const cur = ed.yLine === 'sav' ? base.savings : ed.yLine[0] === 'e' ? (base.expenses[+ed.yLine.slice(1)] || {}).amount : (base.income[+ed.yLine.slice(1)] || {}).amount;
-    const nm = opts.find(o => o[0] === ed.yLine)?.[1] || 'Savings target';
-    let h = `<tr class="nlm-ed"><td></td><td colspan="6"><div class="nlm-edbox">`;
-    h += `<div class="nl-field"><span class="lb">What to change</span><div class="nlm-pills">${opts.map(o => `<button type="button" class="nl-gp${ed.yLine === o[0] ? ' on' : ''}" aria-pressed="${ed.yLine === o[0]}" onclick="NLM.set('yLine','${o[0]}')">${H(o[1])}</button>`).join('')}</div><span></span></div>`;
     const only = ed.yScope === 'only';
+    let h = `<tr class="nlm-ed"><td></td><td colspan="6"><div class="nlm-edbox nlm-yed">`;
     h += `<div class="nl-field"><span class="lb">Which years</span><div class="nlm-pills"><button type="button" class="nl-gp${only ? ' on' : ''}" aria-pressed="${only}" onclick="NLM.yScope('only')">Only ${row.year}</button><button type="button" class="nl-gp${only ? '' : ' on'}" aria-pressed="${!only}" onclick="NLM.yScope('from')">From ${row.year} on</button></div><span></span></div>`;
-    h += `<div class="nl-field"><span class="lb">Each month ${only ? 'in' : 'from'} ${row.year}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${H(ed.yLine)}" class="nl-num-in" value="${H(toShown(cur || 0))}" aria-label="Amount each month"> <span class="nlm-cur">${H(curSym())}</span></span><span></span></div>`;
-    h += `<p class="nl-note">${only ? `Changes ${row.year} only. ${row.year + 1} and later stay as they are.` : `Changes ${row.year} and every later year that follows it, until another change.`}</p>`;
-    h += `<div class="nlm-edacts"><button type="button" class="nl-black" onclick="NLM.saveYear(${row.year})">${H(`Change ${nm.replace(/ \(income\)$/, '')} ${only ? 'for ' + row.year + ' only' : 'from ' + row.year}`)}</button>${NLP.link('Cancel', 'NLM.close()')}</div></div></td></tr>`;
+    h += `<p class="nl-note">${only ? `Changes ${row.year} only. ${row.year + 1} and later stay as they are.` : `Changes ${row.year} and every later year that follows it, until another change.`} Type a new amount in any line; the others stay as they are.</p>`;
+    let grp = '';
+    yearLines(row.year).forEach(l => {
+      if(l.group !== grp){ grp = l.group; h += `<div class="nlm-ygrp">${H(grp)}</div>`; }
+      h += `<div class="nlm-yline"><span class="nm">${H(l.name)}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${l.id}" class="nl-num-in" value="${H(toShown(l.amount))}" aria-label="${H(l.name)}, each month ${only ? 'in' : 'from'} ${row.year}" oninput="NLM.yTyping(${row.year})" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveYear(${row.year});}"> <span class="nlm-cur">${H(curSym())} a month</span></span></div>`;
+    });
+    h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">Save with the black button at the bottom of the side panel, or press Enter.</span>${NLP.link('Cancel', 'NLM.close()')}</div></div></td></tr>`;
     return h;
+  }
+  function yearSaveLabel(year){
+    const ch = yearTyped(year), only = (ui().edit || {}).yScope === 'only', when = only ? `for ${year} only` : `from ${year}`;
+    if(!ch.length) return `Nothing changed yet`;
+    if(ch.length === 1) return `Save ${ch[0].name.replace(/ \(income\)$/, '')} ${when}`;
+    return `Save ${ch.length} changes ${when}`;
+  }
+  let yT = null;
+  NLM.yTyping = function(year){
+    const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b) b.textContent = yearSaveLabel(year);
+    clearTimeout(yT); yT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, 600);
+  };
+  function yearEditOverview(year){
+    const ch = yearTyped(year), only = (ui().edit || {}).yScope === 'only';
+    const rows = ch.slice(0, 6).map(c => door(H(c.name), { text:c.to > c.amount ? 'Higher' : 'Lower', kind:'steel' }, null, H(`${money(c.amount)} → ${money(c.to)} a month`)));
+    return { headline:ch.length ? `${ch.length} line${ch.length > 1 ? 's' : ''} to change ${only ? `in ${year} only` : `from ${year} on`}.` : `Change ${year}: type new amounts in the list.`,
+      groups:rows.length ? [{ title:'What will change', rows }] : [{ title:'How it works', rows:[door('Every line has its own box', null, null, H(`Change as many as you like, then save them together. ${only ? `Only ${year} changes.` : `${year} and the years after it change.`}`))] }],
+      button:ch.length ? { label:yearSaveLabel(year), onclick:`NLM.saveYear(${year})` } : { label:'Nothing changed yet', disabledWhy:'Type a new amount in a line first.' },
+      links:[{ label:'Cancel', short:'Cancel', onclick:'NLM.close()' }] };
   }
   NLM.yScope = function(v){ const ed = ui().edit || (ui().edit = {}); ed.yScope = v; NLP.renderPage(PANEL); };
   // Put one field of a year plan in place, for that year only or from that year on,
@@ -673,26 +712,29 @@
     }
   }
   NLM.saveYear = function(year){
-    const st = ui(), ed = st.edit || {}, line = ed.yLine || 'sav', only = ed.yScope === 'only';
-    const el = document.getElementById('nlm-yamt-' + line), raw = el ? el.value.trim() : '';
-    if(raw === '' || !(/\d/.test(raw) && parseNum(raw) >= 0)){ NLP.toast('Type an amount of 0 or more.', 'warn'); return; }
-    const amount = fromShown(raw), base = resolveYearBase(year);
-    let label;
+    const st = ui(), ed = st.edit || {}, only = ed.yScope === 'only', ch = yearTyped(year);
+    if(!ch.length){ NLP.toast('Type a new amount in a line first.', 'warn'); return; }
     const when = only ? `${year} only` : `from ${year}`;
-    if(line === 'sav') label = `Savings target: ${money(base.savings)} → ${money(amount)} a month · ${when}`;
-    else {
-      const field = line[0] === 'e' ? 'expenses' : 'income', it = (base[field] || [])[+line.slice(1)];
-      if(!it) return;
-      label = `${it.name}: ${money(it.amount)} → ${money(amount)} a month · ${when}`;
-    }
-    const nextBase = resolveYearBase(year + 1);
+    const label = ch.length === 1 ? `${ch[0].name}: ${money(ch[0].amount)} → ${money(ch[0].to)} a month · ${when}` : `${year}: ${ch.length} lines changed · ${when} (${ch.map(c => c.name).join(', ')})`;
+    const thisBase = resolveYearBase(year), nextBase = resolveYearBase(year + 1), afterBase = resolveYearBase(year + 2);
     const ok = NLP.record(label, s => {
-      if(line === 'sav'){ putYearField(s, year, 'savings', amount, only, nextBase.savings); return; }
-      const field = line[0] === 'e' ? 'expenses' : 'income';
-      const list = clone(resolveYearBase(year)[field] || []);
-      const it = list[+line.slice(1)]; if(!it) throw new Error('that line is gone');
-      it.amount = amount;
-      putYearField(s, year, field, list, only, nextBase[field] || []);
+      const sav = ch.find(c => c.id === 'sav');
+      if(sav) putYearField(s, year, 'savings', sav.to, only, nextBase.savings);
+      ['expenses', 'income'].forEach(field => {
+        const mine = ch.filter(c => c.id[0] === (field === 'expenses' ? 'e' : 'i')); if(!mine.length) return;
+        const list = clone(thisBase[field] || []);
+        mine.forEach(c => { const it = list[+c.id.slice(1)]; if(!it) throw new Error(`${c.name} is no longer in ${year}`); it.amount = c.to; });
+        const nextList = nextBase[field] || [];
+        // "From this year on" when this year already differs from the next (an earlier
+        // "only this year" change): this year keeps its own list, and the next year takes
+        // ITS list with the same new amounts, so the earlier one-year change stays in its year.
+        if(!only && JSON.stringify(thisBase[field] || []) !== JSON.stringify(nextList)){
+          putYearField(s, year, field, list, true, nextList);
+          const later = clone(nextList);
+          mine.forEach(c => { const it = later.find(x => norm(x.name) === norm(c.name)); if(it) it.amount = c.to; });
+          putYearField(s, year + 1, field, later, false, afterBase[field] || []);
+        } else putYearField(s, year, field, list, only, nextList);
+      });
     });
     if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
   };
@@ -1069,6 +1111,7 @@
       button:fr.length ? (fixPrepared(shorts[0].key) ? { label:'See the prepared fix', onclick:'NLM.seeFix()' } : { label:`Prepare a fix for ${monLong(shorts[0].key)}`, onclick:`NLM.proposeFix('${shorts[0].key}')` }) : { label:`Open ${monLong(shorts[0].key)}'s lines`, onclick:`NLM.goMonth('${shorts[0].key}')` } };
   }
   function overviewYears(){
+    if(ui().open && /^\d{4}$/.test(String(ui().open)) && document.getElementById('nlm-yamt-sav')) return yearEditOverview(+ui().open);
     const st = ui(), { rows, retireYear } = yearsModel();
     if(!rows.length) return { headline:'No years to show yet.', groups:[] };
     const changed = rows.filter(r => Object.values(r.source || {}).some(v => v === r.year));
@@ -1173,6 +1216,10 @@
 #panel-nl-money table.nl-tbl .nlm-st { width:134px; }
 #panel-nl-money .nlm-was { color:var(--nl-detail); font-size:13px; }
 #panel-nl-money .nlm-savehint { margin:0 8px 0 0; }
+#panel-nl-money .nlm-yed .nlm-ygrp { font:500 11.5px/1.4 var(--nl-sans); letter-spacing:.07em; text-transform:uppercase; color:var(--nl-quiet); margin:14px 0 2px; }
+#panel-nl-money .nlm-yed .nlm-yline { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:baseline; padding:7px 0; border-bottom:1px solid var(--nl-line); max-width:640px; }
+#panel-nl-money .nlm-yed .nlm-yline .nm { font-weight:500; overflow-wrap:anywhere; }
+#panel-nl-money .nlm-yed .nlm-yline .nl-num-in { width:120px; }
 #panel-nl-money table.nl-tbl .nlm-bk { color:var(--nl-quiet); width:1%; padding-left:18px; }
 html.nl .nl-side .nlm-mb { position:relative; display:flex; gap:8px; align-items:flex-end; height:56px; border-bottom:1px solid var(--nl-edge); }
 html.nl .nl-side .nlm-mb i { flex:1; background:var(--nl-accent); opacity:.8; border-radius:3px 3px 0 0; }
