@@ -9064,7 +9064,22 @@ function getPensionTaxRate(){
   const v = Number(state.pensionTaxRate);
   return Math.min(0.99, Math.max(0, (Number.isFinite(v) ? v : 25) / 100));
 }
-function getPensionAssets() { return state.externalAssets.filter(a=>a.assetType==='pension'); }
+// Years between you and your partner (positive when your partner is younger),
+// from both birth years. 0 when either is unknown.
+function partnerAgeGap() {
+  const P = state.partner || {}, pb = /^\d{4}/.test(String(P.birthDate || '')) ? +String(P.birthDate).slice(0, 4) : null, mb = Number(state.birthYear);
+  return pb && mb >= 1900 ? pb - mb : 0;
+}
+// The plan counts every age as YOUR age. A pension of your partner's starts at
+// THEIR age, so it is moved onto your age scale here (read-only copies; the
+// saved pension keeps your partner's own ages). Partner 5 years younger, pension
+// from their 65: it starts when you are 70.
+function getPensionAssets() {
+  const gap = partnerAgeGap();
+  return state.externalAssets.filter(a=>a.assetType==='pension').map(a => (a.owner === 'spouse' && gap)
+    ? Object.assign({}, a, { startAge:a.startAge != null ? a.startAge + gap : a.startAge, endAge:a.endAge ? a.endAge + gap : a.endAge, partnerStartAge:a.startAge })
+    : a);
+}
 function getInvestmentAssets() { return state.externalAssets.filter(a=>(a.assetType||'investment')==='investment'); }
 // Tax on portfolio withdrawals is now per-investment. For surfaces that
 // still need a single headline rate (Income Requirements, the shared
@@ -20625,10 +20640,11 @@ ${facts.block}`;
   // Per-pension detail for AI context (Bug 6)
   const pensionAccounts = (state.externalAssets || []).filter(a => a.assetType === 'pension');
   const pensionAccountLines = pensionAccounts.map(p => {
-    const pStart = p.startAge ?? state.retirementAge;
-    const pEnd = p.endAge ? `age ${p.endAge}` : 'no end';
+    const gapP = p.owner === 'spouse' ? partnerAgeGap() : 0;
+    const pStart = (p.startAge ?? state.retirementAge) + (p.startAge != null ? gapP : 0);
+    const pEnd = p.endAge ? `age ${p.endAge + gapP}` : 'no end';
     const gapYears = pStart > state.retirementAge ? ` ← STARTS ${pStart - state.retirementAge} YRS AFTER RETIREMENT` : ' ← active at retirement';
-    return `    · ${p.name} (owner: ${p.owner === 'spouse' ? 'spouse' : p.owner === 'joint' ? 'joint (both)' : p.owner === 'me' ? 'me' : 'me (not chosen yet)'}): ${Math.round(p.monthlyPayout || 0).toLocaleString()} kr/mo gross | starts age ${pStart} | ends ${pEnd}${gapYears}`;
+    return `    · ${p.name} (owner: ${p.owner === 'spouse' ? 'spouse' : p.owner === 'joint' ? 'joint (both)' : p.owner === 'me' ? 'me' : 'me (not chosen yet)'}): ${Math.round(p.monthlyPayout || 0).toLocaleString()} kr/mo gross | starts age ${pStart}${gapP && p.startAge != null ? ` (your age; your partner is ${p.startAge} then)` : ''} | ends ${pEnd}${gapYears}`;
   }).join('\n');
   // Compute all three retirement-expense scenarios so the AI can quote any
   // of them accurately and never has to multiply manually. The active
@@ -25019,7 +25035,13 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     // Mid-press (a box losing focus saves and redraws): wait until the press
     // ends, so the button being pressed is not swapped out under the pointer.
     if(window.__nlDown){ window.__nlPendSide = true; return; }
+    // A box in the panel being typed in keeps its cursor and what is typed when
+    // the panel redraws in the background (a save, a check a few seconds after opening).
+    const ov = $('nl-ov'), act = document.activeElement;
+    const typingId = act && ov && ov.contains(act) && act.id && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) ? act.id : null;
+    const typedVal = typingId ? act.value : null, selS = typingId && act.selectionStart != null ? act.selectionStart : null;
     renderOverview(); renderChat();
+    if(typingId){ const i = document.getElementById(typingId); if(i && i !== act){ if(i.value !== typedVal) i.value = typedVal; i.focus(); try { if(selS != null) i.setSelectionRange(selS, selS); } catch(_){} } }
     const hd = $('nl-face-hd');
     hd.classList.toggle('chat', face === 'chat');
     $('nl-face-title').textContent = face === 'chat' ? 'Horizon' : 'Overview';

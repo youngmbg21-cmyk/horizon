@@ -61,11 +61,13 @@
           const marks = new Map();
           [[a, 'a'], [b, 'b']].forEach(([f, k]) => (f.pensions || []).filter(q => q.monthly > 0 && q.start > x0 && q.start < x1).forEach(q => {
             const m = marks.get(q.start) || { age:q.start, in:new Set(), names:new Set() }; m.in.add(k); m.names.add(q.name); marks.set(q.start, m); }));
-          let lastX = -1e9, row = 0;
+          // Each label takes the lowest row whose last label ended before it starts (estimated width), up to 4 rows.
+          const rowEnd = [-1e9, -1e9, -1e9, -1e9];
           [...marks.values()].sort((p, q) => p.age - q.age).forEach(m => {
             const col = m.in.size === 2 ? '#48639A' : m.in.has('a') ? 'var(--nl-ink)' : 'var(--nl-accent)';
             const x = sx(m.age), y0 = sy(T.max), y1 = sy(T.min);
-            row = x - lastX < 92 ? (row + 1) % 2 : 0; lastX = x;
+            const txt = `${m.names.size === 1 ? [...m.names][0] : 'Pensions'} from ${m.age}`, wEst = txt.length * 6.4 + 10;
+            let row = rowEnd.findIndex(e => e < x); if(row < 0) row = rowEnd.indexOf(Math.min(...rowEnd)); rowEnd[row] = x + 5 + wEst;
             g += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y0.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${col}" stroke-width="1.2" stroke-dasharray="2 3" opacity=".75"/>`;
             g += `<text class="lab" style="fill:${col}" x="${(x + 5).toFixed(1)}" y="${(y1 - 8 - row * 15).toFixed(1)}">${H(m.names.size === 1 ? [...m.names][0] : 'Pensions')} from ${m.age}</text>`;
           });
@@ -127,7 +129,7 @@
       button:{ label:'Use the second future', disabledWhy:'Both futures are the same. Change something above first.' } };
     const g = X.figIf(mut(c)), label = pr.join(' + ');
     const d = (g.pct != null && f.pct != null) ? g.pct - f.pct : 0;
-    const headline = `${cap(label)} ${d < 0 ? `costs you ${-d} ${X.plural(-d, 'future', 'futures')} in 100` : d > 0 ? `wins you ${d} ${X.plural(d, 'future', 'futures')} in 100` : 'leaves the same number of futures'}.`;
+    const headline = (g.pct == null || f.pct == null) ? `${cap(label)}: add your retirement spending and savings to compare the two futures.` : `${cap(label)} ${d < 0 ? `costs you ${-d} ${X.plural(-d, 'future', 'futures')} in 100` : d > 0 ? `wins you ${d} ${X.plural(d, 'future', 'futures')} in 100` : 'leaves the same number of futures'}.`;
     const groups = [];
     if(d < 0){
       const tries = [];

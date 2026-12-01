@@ -132,7 +132,7 @@
     const it = u.chosen != null ? find(u.chosen) : null;
     if(it){
       const leftNow = isLeft(it);
-      return { headline:it.head || it.name + '.', graphic:it.graphic || '', groups:[{ title:'What you can do', rows:[
+      return { headline:NLP.h(it.head || it.name + '.'), graphic:it.graphic || '', groups:[{ title:'What you can do', rows:[
         X.door(H(it.act), null, { label:it.act, onclick:`NLWK.go('${X.js(it.id)}')` }, H('This only takes you there. Nothing is changed.')),
         leftNow ? X.door('Bring it back to the list', null, { label:'Bring it back', onclick:`NLWK.back('${X.js(it.id)}')` })
                 : X.door('Leave it for now', null, { label:'Leave it', onclick:`NLWK.leave('${X.js(it.id)}')` }, H('Horizon will not show it again unless it changes.')) ] }],

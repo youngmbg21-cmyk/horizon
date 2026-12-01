@@ -37,13 +37,16 @@
     const rest = t.replace(/\b20[2-9]\d\b/g, ' ').replace(/\b(?:in|om)\s+\d{1,2}\s*(?:years?|ar)\b/g, ' ');
     let best = null;
     rest.replace(/(\d[\d\s.,]*)\s*(million|miljon(?:er)?|mkr|mn|m|thousand|tusen|tkr|k)?\b/g, (all, num, unit) => {
-      let n = Number(String(num).replace(/[\s,]/g, '').replace(/\.(?=\d{3}\b)/g, '')); if(!isFinite(n) || n <= 0) return all;
+      // "1,5 miljoner" is 1.5 million; "600 000" and "1.250.000" are whole numbers.
+      let n = typeof parseNum === 'function' ? parseNum(String(num).trim().replace(/[.,]$/, '')) : Number(String(num).replace(/[\s,]/g, '')); if(!isFinite(n) || n <= 0) return all;
       if(/^(million|miljon|miljoner|mkr|mn|m)$/.test(unit || '')) n *= 1e6; else if(/^(thousand|tusen|tkr|k)$/.test(unit || '')) n *= 1e3;
       if(n >= 1000 && (!best || n > best)) best = n;
       return all;
     });
     const year = yearM ? +yearM[1] : (inY ? CY + (+inY[1]) : null);
-    if(best && year && year >= CY){ g.type = 'sum'; g.amount = Math.round(best / X.rate()); g.year = year; return g; }
+    // "kr" / "SEK" / "mkr" written by the person means kronor, whatever currency is shown.
+    const inKr = /\d\s*(kr|sek|kronor|mkr|tkr)\b|\b(kr|sek)\s*\d/.test(t);
+    if(best && year && year >= CY){ g.type = 'sum'; g.amount = Math.round(inKr ? best : best / X.rate()); g.year = year; return g; }
     if(g.place) g.type = 'place';
     return g;
   }
@@ -158,15 +161,22 @@
     } else if(p.bad){
       headline = p.bad; button = { label:'Write a new goal', onclick:'NLG.add(true)' };
     } else if(inPlan){
-      headline = g.type === 'sum' ? `You are on track: your plan saves enough for ${M(g.amount)} by ${g.year}.` : `Your plan already retires at ${g.age}. ${X.of100(f.pct)} futures last to ${L}.`;
+      headline = g.type === 'sum' ? `You are on track: your plan saves enough for ${M(g.amount)} by ${g.year}.` : `Your plan already retires at ${g.age}.${f.pct == null ? '' : ` ${X.of100(f.pct)} futures last to ${L}.`}`;
       if(g.type === 'sum') groups.push({ title:'What Horizon could not do', rows:[X.door('The sum stays in your savings', null, null, H('Horizon counts the saving, but does not yet take the sum out of your retirement money.'))] });
       button = { label:'See it on Runway', onclick:"NLX.go('nl-future','runway')" };
     } else {
       const n = p.changes.length;
       headline = p.reach === false
-        ? (g.type === 'sum' ? `Your plan has no room for ${M(p.need)} a month. With the most it can save, the goal is still short.` : `Even with these ${n} changes, ${X.of100(p.pct)} futures last to ${L}. Today it is ${X.of100(f.pct)}.`)
-        : `With ${n === 1 ? 'this change' : `these ${n} changes`}, ${X.of100(p.pct)} futures last to ${L}.`;
-      if(p.costFun > 0) groups.push({ title:'What it costs you', rows:[X.door(H(`${M(p.costFun)} less Fun Fund each month`), null, { label:'See your trips', onclick:"NLX.go('nl-plans','trips')" }, H('What you save is not there for trips and fun.'))] });
+        ? (g.type === 'sum' ? `Your plan has no room for ${M(p.need)} a month. With the most it can save, the goal is still short.` : p.pct == null ? 'Add your retirement spending and savings to see how sure this goal is.' : `Even with these ${n} changes, ${X.of100(p.pct)} futures last to ${L}. Today it is ${X.of100(f.pct)}.`)
+        : p.pct == null ? 'Add your retirement spending and savings to see how sure this goal is.' : `With ${n === 1 ? 'this change' : `these ${n} changes`}, ${X.of100(p.pct)} futures last to ${L}.`;
+      if(p.costFun > 0){
+        // What saving more does to the next 12 months: months that would run short.
+        const shortN = () => get12Months().filter(m => (Number(m.funFund) || 0) < 0).length;
+        const now = shortN(), after = p.extra ? NLP.whatIf(s => X.addSaving(s, p.extra), shortN) : now;
+        const rows = [X.door(H(`${M(p.costFun)} less Fun Fund each month`), null, { label:'See your trips', onclick:"NLX.go('nl-plans','trips')" }, H('What you save is not there for trips and fun.'))];
+        if(after > now) rows.push(X.door(H(`${after} of the next 12 months would run short (now ${now})`), { text:'Short months', kind:'ruby' }, { label:'See the months', onclick:"NLX.go('nl-money','forecast')" }, H('The Fun Fund would go below zero in those months. Save a little less, or move a trip.')));
+        groups.push({ title:'What it costs you', rows });
+      }
       const cant = [];
       if(g.type === 'retire' && !(state.externalAssets || []).some(a => a.assetType === 'pension')) cant.push(X.door('No pension added', { text:'Missing', kind:'amber' }, { label:'Add a pension in Future', onclick:"NLX.go('nl-future','accounts')" }, H('A pension would change this answer a lot.')));
       if(g.type === 'sum') cant.push(X.door('The sum stays in your savings', null, null, H('Horizon counts the saving, but does not yet take the sum out of your retirement money.')));

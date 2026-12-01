@@ -771,7 +771,7 @@
       String(c.t || '').split('\n').forEach(line => {
         if(out.length >= 5) return;
         const f = figFold(line), kind = FIG_KINDS.find(x => x.re.test(f)); if(!kind) return;
-        const re = /(\d{1,3}(?:[  .,]\d{3})+|\d{4,7})(?:[.,]\d{1,2})?\s*(kr\b|sek\b|kronor|:-|eur\b|€|usd\b|\$)?/gi;
+        const re = /(\d{1,3}(?:[  .,]\d{3})+|\d{3,7})(?:[.,]\d{1,2})?\s*(kr\b|sek\b|kronor|:-|eur\b|€|usd\b|\$)?/gi;
         let m, best = null;
         while((m = re.exec(line))){
           const digits = m[1].replace(/[  .,]/g, ''), n = Number(digits);
@@ -780,7 +780,7 @@
         }
         if(!best) return;
         const key = kind.k + ':' + best.n; if(seen.has(key)) return; seen.add(key);
-        out.push({ i, line:line.replace(/\s+/g, ' ').trim(), kind, amount:best.text, monthly:/(per month|a month|monthly|per manad|\/man\b|i manaden|manadsvis)/.test(f), w:c.w });
+        out.push({ i, line:line.replace(/\s+/g, ' ').trim(), kind, amount:best.text, monthly:/(per month|a month|monthly|per manad|\/man\b|i manaden|manadsvis|manadsavgift|manadskostnad|manadslon|manadsbelopp)/.test(f), w:c.w });
       });
     });
     return out;

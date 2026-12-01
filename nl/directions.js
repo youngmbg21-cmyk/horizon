@@ -143,7 +143,10 @@
     T('reports', 'Find a saved report', { p:'nl-notebook', tab:'reports' }, ['saved reports','my reports','saved analysis','old reviews','rapporter']),
     T('yourplan', 'Set up your plan', { p:'nl-yourplan', tab:'all' }, ['set up my plan','where do i set things up','change my settings','how do i set my savings','all my settings','plan settings','stall in min plan']),
     T('cando', 'See what Horizon can do', { p:'nl-cando' }, ['what can horizon do','what can you do','what can this app do','show me the features','what is horizon for','vad kan horizon gora']),
-    T('profile', 'Change your details', { p:'nl-yourplan', tab:'all', row:'name' }, ['my profile','my details','change my name','citizenship','home base','household','my age','date of birth','my birthday','children','my kids','our children','partner','about me','profil','medborgarskap','fodelsedatum','barn','mina barn']),
+    T('profile', 'Change your details', { p:'nl-yourplan', tab:'all', row:'name' }, ['my profile','my details','change my name','citizenship','home base','household','about me','profil','medborgarskap']),
+    T('birth-date', 'Change your date of birth', { p:'nl-yourplan', tab:'all', row:'age' }, ['date of birth','my date of birth','my birthday','birthday','how old am i','fodelsedatum','min fodelsedag','min alder']),
+    T('partner', 'Add or change your partner', { p:'nl-yourplan', tab:'all', row:'partner' }, ['partner','my partner','add my partner','partner date of birth','my wife','my husband','spouse','sambo','min partner','min fru','min man']),
+    T('children', 'Add or change your children', { p:'nl-yourplan', tab:'all', row:'children' }, ['children','my children','add a child','my kids','our children','kids','barn','mina barn','vara barn','lagg till barn']),
     T('retire-age', 'Change your retirement age', { p:'nl-yourplan', tab:'all', row:'retire' }, ['retirement age','retire at','when i retire','retire earlier','retire later','pensionsalder','ga i pension']),
     T('currency', 'Change the currency', { p:'nl-settings', tab:'general', set:'currency' }, ['currency','change currency','show in dollars','show in euros','show in kronor','sek','usd','eur','kes','valuta','byt valuta']),
     T('rates', 'Update exchange rates', { p:'nl-settings', tab:'general', set:'rates' }, ['exchange rates','conversion rates','fx rates','currency rates','update rates','vaxelkurs','valutakurs']),
@@ -338,12 +341,11 @@
     if(/^((open|show( me)?|go to|take me to|visa|oppna|ga till) )?((my|our|the|min|var|mitt) )?(plan|planen)$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'plan' } };
     // "What happens if…" (with or without "show me") is a question for the assistant.
     if(/^(show me |tell me )?what (happens|would happen|if)\b|^vad (hander|skulle handa|om)\b/.test(s)) return null;
-    // Doing, with an amount ("save 2000 more a month", "spara 2000 kr mer"), or
-    // removing a line: the assistant prepares it. Moving is never doing.
+    // Doing, with an amount ("save 2000 more a month", "spara 2000 kr mer"):
+    // the assistant prepares it. Moving is never doing.
     if(/\b(save|spara|add|lagg till|put|pay|betala)\b/.test(s) && /\b\d[\d ]*\b/.test(s.replace(/\b(in|from|until|till|by|i|fran|ar|year|aret)\s+(19|20)\d\d\b/g, ''))) return null;   // "2000" is an amount; "from 2028" is a year
-    if(/^(please )?(remove|delete|drop|ta bort|radera)\b/.test(s)) return null;
     // "I need help with my budget": asking for advice, not for the help sheet.
-    if(/\b(help (me )?(with|understand|to|figure)|need help|explain|hjalpa? (mig )?(med|att|forsta)|forklara)\b/.test(s) && !/\b(assistant|horizon|app|appen)\b/.test(s)) return null;
+    if(/\b(help (me )?(with|understand|to|figure)|need help|hjalpa? (mig )?(med|att|forsta))\b/.test(s) && !/\b(assistant|horizon|app|appen)\b/.test(s)) return null;
     // A worry or a remark about money is something to talk about, not a place to go.
     if(!hasNav && /\b(too (low|high|much|little|small|big)|went (up|down)|scary|worried|worrying|afraid|killing|lost my|for (lag|hog|lite|mycket)|orolig|radd)\b/.test(s)) return null;
     if(!hasNav && /^(when can|can (i|we) (retire|afford))\b/.test(s)) return null;

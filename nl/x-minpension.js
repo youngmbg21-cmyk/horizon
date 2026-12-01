@@ -92,10 +92,18 @@
   const mp = () => U().mp || null;
   function plan(){
     const m = mp(); if(!m) return null;
-    const p = pens();
+    // Match each pension in the file to at most one pension already in the plan,
+    // and only to one of the same person (your file never updates your partner's).
+    const who = couple() ? (m.ask.owner || null) : null;
+    const ownerOf = x => x.owner === 'spouse' ? 'spouse' : x.owner === 'joint' ? 'joint' : 'me';
+    const used = new Set();
+    const p = pens().filter(x => who == null || ownerOf(x) === who);
+    const free = test => p.find(x => !used.has(x.id) && test(x));
     m.found.forEach(f => {
-      const hit = p.find(x => x.mpKey === f.key) || p.find(x => norm(x.name) === norm(f.name)) || p.find(x => norm(x.name) && norm(f.title).includes(norm(x.name)) && norm(x.name).length > 5);
+      const hit = free(x => x.mpKey === f.key) || free(x => norm(x.name) === norm(f.name))
+        || free(x => norm(x.name).length > 8 && norm(f.title).includes(norm(x.name)));   // a short, general name such as "Pension" never matches by itself
       f.match = hit ? hit.id : null;
+      if(hit) used.add(hit.id);
     });
     // Accounts that may be the same money as a pension in the file.
     const words = m.found.map(f => norm(f.title + ' ' + f.provider));
@@ -111,7 +119,7 @@
     return q;
   }
   function apply(s){
-    const m = mp(); if(!m) return;
+    const m = plan(); if(!m) return;   // match again, now that whose they are is known
     const owner = couple() ? (m.ask.owner || 'me') : undefined;
     s.externalAssets = (s.externalAssets || []).filter(a => !(m.ask.same[a.id] === true));
     m.found.forEach(f => {

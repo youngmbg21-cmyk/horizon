@@ -341,7 +341,7 @@
       // The survivor's age: what the assistant passed, else the partner's date of birth (when you die) or your own age (when your partner dies).
       const partnerAge = typeof hzAgeFromDate === 'function' && state.partner ? hzAgeFromDate(state.partner.birthDate) : null;
       const knownSurvAge = own === 'me' ? partnerAge : (Number(state.currentAge) || null);
-      const survAge = Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? Math.round(+input.survivor_age) : (knownSurvAge || Number(state.currentAge) || 0);
+      const survAge = Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? Math.round(+input.survivor_age) : (knownSurvAge || 0);   // unknown: the assistant asks, and nothing is assumed
       const monthsToRet = Math.max(0, Math.round(((Number(state.retirementAge) || 65) - survAge) * 12));
       let drawn = 0; for(let m = 0; m < monthsToRet; m++){ const v = yearLeft(Math.floor(m / 12) + 1); if(v < 0) drawn -= v; }
       const after = NLP.whatIf(st => {
@@ -895,7 +895,7 @@
         <label>Income tax<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-pe-t-${H(p.id)}" value="${state.pensionTaxRate ?? 25}" onchange="NLF.penTax(this.value)"><span class="nlf-u">% on all pensions</span></label>
         ${whoRow(p, false)}
         <div class="nl-inrow">${NLP.link('Remove this pension', `NLF.accDel('${H(p.id)}')`)}${NLP.link('Done', 'NLF.accClose()')}</div></div>` : '';
-      rows.push(`<tr data-nl-row="${H(p.id)}"><td class="mk">${sw('var(--nlf-amber)')}</td><td><span class="nm">${H(p.name)}</span><span class="sub">Pays from age ${p.startAge ?? ra}${p.endAge ? ` to ${p.endAge}` : ', for life'}, about ${pct(state.pensionTaxRate ?? 25)} income tax</span>${ed}</td><td class="k">Pension</td><td class="r">—</td><td class="r">—</td><td class="r">—</td>${base ? '<td class="r"></td>' : ''}<td class="r">${M(p.monthlyPayout)}<span class="sub">a month</span></td></tr>`);
+      rows.push(`<tr data-nl-row="${H(p.id)}"><td class="mk">${sw('var(--nlf-amber)')}</td><td><span class="nm">${H(p.name)}</span><span class="sub">Pays from age ${p.startAge ?? ra}${p.endAge ? ` to ${p.endAge}` : ', for life'}${p.owner === 'spouse' ? ` (${H((state.partner && state.partner.name) || 'your partner')}’s age)` : ''}, about ${pct(state.pensionTaxRate ?? 25)} income tax</span>${ed}</td><td class="k">Pension</td><td class="r">—</td><td class="r">—</td><td class="r">—</td>${base ? '<td class="r"></td>' : ''}<td class="r">${M(p.monthlyPayout)}<span class="sub">a month</span></td></tr>`);
     });
     if(st.penSug){
       const s = st.penSug;
