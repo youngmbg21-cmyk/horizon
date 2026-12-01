@@ -180,14 +180,34 @@
     else if(Math.round(f0.ffLow) !== Math.round(f1.ffLow)){ const better = f1.ffLow > f0.ffLow;
       now = X.door(better ? 'A little more room in the Fun Fund' : 'A little less room in the Fun Fund', { text:f1.shortN ? `Still ${f1.shortN} short` : 'Never short', kind:f1.shortN ? 'amber' : 'green' }, null, H('Money plan › Forecast')); }
     else now = X.door('Nothing changes in the next 12 months', { text:'Same', kind:'grey' }, null, H('Money plan › Forecast'));
-    groups.push({ title:'Now', rows:[now] });
     // Your savings: what you have when you stop work.
-    let sav;
+    let sav, savWords = '';
     const moved = f1.retAge !== f0.retAge, when = moved ? ` at ${f1.retAge} than at ${f0.retAge}` : ' when you stop work';
     if(Math.abs(dRet) < 0.005) sav = X.door(H(moved ? `The same at ${f1.retAge} as at ${f0.retAge}` : 'The same when you stop work'), { text:'Same', kind:'grey' }, null, H('Future › Runway'));
-    else { const p = Math.max(1, Math.round(Math.abs(dRet) * 100));
-      sav = X.door(H(`About ${p}% ${dRet > 0 ? 'more' : 'less'}${when}`), { text:dRet > 0 ? 'Higher' : 'Lower', kind:dRet > 0 ? 'green' : 'amber' }, null, H('Future › Runway')); }
-    groups.push({ title:'Your savings', rows:[sav] });
+    else { const p = Math.max(1, Math.round(Math.abs(dRet) * 100)); savWords = `About ${p}% ${dRet > 0 ? 'more' : 'less'}${when}`;
+      sav = X.door(H(savWords), { text:dRet > 0 ? 'Higher' : 'Lower', kind:dRet > 0 ? 'green' : 'amber' }, null, H('Future › Runway')); }
+    // Each year: income, savings and Fun Fund over a whole year, when the change reaches one.
+    const y0 = f0.yr, y1 = f1.yr, M = v => NLP.money(Math.round(v)), sgn = v => (v > 0 ? '+' : '−') + M(Math.abs(v));
+    const dI = y0 && y1 ? y1.inc - y0.inc : 0, dS = y0 && y1 ? y1.sav - y0.sav : 0, dF = y0 && y1 ? y1.fun - y0.fun : 0;
+    if(y0 && y1 && (Math.abs(dI) >= 1 || Math.abs(dS) >= 1 || Math.abs(dF) >= 1)){
+      const line = (name, d, upGood, why) => Math.abs(d) < 1 ? X.door(H(`${name}: not touched`), { text:'Same', kind:'grey' }, null, H(why))
+        : X.door(H(`${name}: ${M(Math.abs(d))} ${d > 0 ? 'more' : 'less'} a year`), { text:sgn(d), kind:(d > 0) === upGood ? 'green' : 'amber' }, null, H(why));
+      const pc = y1.inc > 0 ? Math.round(y1.fun / y1.inc * 100) : 0;
+      const rail = !(y1.inc > 0) ? { text:'No income', kind:'ruby', why:`Nothing comes in in ${y1.year}.` }
+        : y1.fun < 0 ? { text:'Short', kind:'ruby', why:`Costs and saving are ${M(-y1.fun)} more than what comes in, in ${y1.year}.` }
+        : pc < 5 ? { text:'Tight', kind:'amber', why:`Only ${M(y1.fun)} a year left for fun, ${pc}% of what comes in.` }
+        : { text:'OK', kind:'green', why:`${M(y1.fun)} a year left for fun, ${pc}% of what comes in.` };
+      const shortWhy = f0.shortN !== f1.shortN ? `${f1.shortN} short months instead of ${f0.shortN} · Money plan › Forecast` : 'Money plan › Years ahead';
+      groups.push({ title:`Each year, from ${y1.year}`, rows:[
+        line('Income', dI, true, 'Money plan › Income'),
+        line('Savings', dS, true, savWords ? savWords + ' · Future › Runway' : 'Money plan › Savings'),
+        line('Fun Fund', dF, true, shortWhy),
+        X.door(H(`The year after the change`), { text:rail.text, kind:rail.kind }, null, H(rail.why)) ] });
+      if(moved) groups.push({ title:'Your savings', rows:[sav] });
+    } else {
+      groups.push({ title:'Now', rows:[now] });
+      groups.push({ title:'Your savings', rows:[sav] });
+    }
     // Your pension.
     const ps = (f1.pensions || []).filter(p => p.monthly > 0), sh = pctOf(f1.penShare), was = pctOf(f0.penShare);
     const list = ps.map(p => `${p.name} from ${p.start}`).join(', ');

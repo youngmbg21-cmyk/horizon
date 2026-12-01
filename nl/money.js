@@ -215,6 +215,59 @@
     if(b && b.found) return `${quotes(b.names)}, about ${H(money(roundTo(b.avg)))} a month, ${H(rangeText(b.months))}`;
     return H(r.src.text) + (txs().length ? ', not seen in the bank file' : '');
   }
+  // A line's total over the calendar year of the month shown (each month as it really is).
+  function yearLineTotals(y){
+    const out = { e:{}, i:{}, sav:0, inc:0, cost:0 };
+    for(let m = 0; m < 12; m++){
+      let e; try { e = monthEntry(y, m); } catch(_){ e = null; } if(!e) continue;
+      (e.expenseItems || []).forEach(x => { if(x.carryForward) return; const k = norm(x.fromTrip ? 'trip:' + x.id : x.name); out.e[k] = (out.e[k] || 0) + (Number(x.amount) || 0); out.cost += Number(x.amount) || 0; });
+      (e.incomeItems || []).forEach(x => { if(x.carryForward) return; const k = norm(x.name); out.i[k] = (out.i[k] || 0) + (Number(x.amount) || 0); out.inc += Number(x.amount) || 0; });
+      out.sav += Number(e.savings) || 0;
+    }
+    return out;
+  }
+  function yearCell(r, Y){
+    if(r.kind === 'carry') return '';
+    if(r.kind === 'savings') return money(Y.sav);
+    if(r.kind === 'trip') return money(Y.e[norm('trip:' + r.item.id)] || 0);
+    if(r.kind !== 'line') return '';
+    return money((r.list === 'income' ? Y.i : Y.e)[norm(r.name)] || 0);
+  }
+  // The month's sum at the foot of the Plan table: what comes in, minus costs and
+  // saving, what is left for the Fun Fund, then any carry-over and where the month ends.
+  function monthSum(v){
+    const e = monthEntry(v.y, v.m), it = (e && e.incomeItems) || [], ex = (e && e.expenseItems) || [];
+    const inc = it.filter(x => !x.carryForward).reduce((t, x) => t + (Number(x.amount) || 0), 0);
+    const cost = ex.filter(x => !x.carryForward).reduce((t, x) => t + (Number(x.amount) || 0), 0);
+    const sav = Number(e && e.savings) || 0, left = inc - cost - sav;
+    const cOut = ex.find(x => x.carryForward), cIn = it.find(x => x.carryForward);
+    const carry = (cIn ? Number(cIn.amount) || 0 : 0) - (cOut ? Number(cOut.amount) || 0 : 0);
+    return { inc, cost, sav, left, carry, carryFrom:(cOut || cIn || {}).fromKey, end:left + carry, trips:ex.filter(x => x.fromTrip).reduce((t, x) => t + (Number(x.amount) || 0), 0) };
+  }
+  function monthRail(t, v){
+    const pc = x => t.inc > 0 ? Math.round(x / t.inc * 100) : 0;
+    if(!(t.inc > 0)) return { kind:'ruby', badge:'No income', text:`Nothing comes in in ${monLong(v.key)}.` };
+    if(t.left < 0) return { kind:'ruby', badge:'Short', text:`Costs and saving are ${money(-t.left)} more than what comes in this month.${t.trips ? ` The trips this month cost ${money(t.trips)}.` : ''}` };
+    if(t.end < 0) return { kind:'ruby', badge:'Short this month', text:`The month leaves ${money(t.left)} for fun, but ${t.carryFrom ? monLong(t.carryFrom) + '’s gap' : 'a gap'} of ${money(-t.carry)} uses it all: ${monLong(v.key)} ends at ${money(t.end)}.` };
+    if(pc(t.left) < 5) return { kind:'amber', badge:'Tight', text:`Only ${money(t.left)} is left for fun this month: ${pc(t.left)}% of what comes in.` };
+    return { kind:'green', badge:'OK', text:`${money(t.left)} is left for fun this month: ${pc(t.left)}% of what comes in.` };
+  }
+  function monthSumRows(v, span){
+    const t = monthSum(v), Y = yearLineTotals(v.y), extra = span - 5;   // span = all columns but the first
+    const pad = extra > 0 ? '<td></td>'.repeat(extra) : '';
+    const row = (cls, sign, name, sub, badge, m, y) => `<tr class="nlm-sumr ${cls}"><td class="mk nlm-sg">${sign}</td><td><span class="nm">${H(name)}</span>${sub ? `<span class="sub">${H(sub)}</span>` : ''}</td><td></td><td>${badge || ''}</td><td class="r">${m == null ? '' : H(money(m))}</td><td class="r nlm-yrc${y != null && y >= 0 ? ' ok' : ''}">${y == null ? '' : H(money(y))}</td>${pad}</tr>`;
+    const pct = x => t.inc > 0 ? Math.round(x / t.inc * 100) : 0;
+    let h = row('first', '', 'Comes in', 'Your income lines', '', t.inc, Y.inc);
+    h += row('', '−', 'Costs', t.trips ? `Your cost lines, with ${money(t.trips)} of trips` : 'Your cost lines', '', t.cost, Y.cost);
+    h += row('', '−', 'Saving', 'Savings target', '', t.sav, Y.sav);
+    h += row('tot' + (t.left < 0 ? ' neg' : ''), '=', 'Left for the Fun Fund', `${String(pct(t.left)).replace('-', '−')}% of what comes in`, t.left < 0 ? NLP.badge('Short', 'ruby') : '', t.left, Y.inc - Y.cost - Y.sav);
+    if(t.carry){
+      h += row('', t.carry < 0 ? '−' : '+', t.carry < 0 ? `Carried over from ${monLong(t.carryFrom)}` : `Left over from ${monLong(t.carryFrom)}`, t.carry < 0 ? `${monLong(t.carryFrom)} spent more than it had` : '', t.carry < 0 ? NLP.badge('Short', 'ruby') : '', Math.abs(t.carry), null);
+      h += row('tot' + (t.end < 0 ? ' neg' : ''), '=', `Fun Fund at the end of ${monLong(v.key)}`, '', t.end < 0 ? NLP.badge('Short', 'ruby') : '', t.end, null);
+    }
+    h += `<tr class="nlm-sumbar"><td></td><td colspan="${span}">${sumBar(t.inc, t.cost, t.sav, t.left)}${railHtml(monthRail(t, v))}</td></tr>`;
+    return h;
+  }
   function amountCell(r){
     const s = isSug(r) ? r.sugs[0].c : null;
     if(s && s.kind === 'remove_line') return `<span class="nl-was">${H(money(r.amount))}</span>Removed`;
@@ -341,7 +394,7 @@
     const pills = (key, opts) => `<div class="nlm-pills">${opts.map(o => `<button type="button" class="nl-gp${ed[key] === o[0] ? ' on' : ''}" aria-pressed="${ed[key] === o[0]}" onclick="NLM.set('${key}','${o[0]}')">${H(o[1])}</button>`).join('')}</div>`;
     const amt = isAdd ? '' : toShown(r.amount);
     const nm = isAdd ? 'the new line' : r.name;
-    let h = `<tr class="nlm-ed"><td></td><td colspan="${txs().length ? 5 : 4}"><div class="nlm-edbox">`;
+    let h = `<tr class="nlm-ed"><td></td><td colspan="${txs().length ? 6 : 5}"><div class="nlm-edbox">`;
     if(isAdd){
       h += `<div class="nl-field"><span class="lb">Name</span><input type="text" id="nlm-name" placeholder="For example Gym" maxlength="60"><span></span></div>`;
       h += `<div class="nl-field"><span class="lb">Kind</span>${pills('list', [['expenses','Expense'],['income','Income']])}<span></span></div>`;
@@ -452,9 +505,10 @@
     const n = k => rows.filter(r => r.list === k && r.kind === 'line').length;
     const sugN = rows.filter(isSug).length;
     const chip = (key, label) => `<button type="button" class="nl-chip${f === key ? ' on' : ''}" aria-pressed="${f === key}" onclick="NLM.filt('${key}')">${H(label)}</button>`;
-    const hasBank = txs().length > 0, span = hasBank ? 5 : 4;
+    const hasBank = txs().length > 0, span = hasBank ? 6 : 5;
+    const yearOf = yearLineTotals(v.y);
     let h = `<div class="nlm-chiprow"><div class="nl-chips">${chip('expenses', `Expenses · ${n('expenses')}`)}${chip('income', `Income · ${n('income')}`)}${chip('savings', 'Savings')}${sugN ? chip('suggested', f === 'suggested' ? `Suggested · ${sugN} ×` : `+ Suggested · ${sugN}`) : ''}</div><span class="nlm-narrow">${monthChooser()}</span></div>`;
-    h += `<div class="nl-tbl-wrap" id="nlm-plan"><table class="nl-tbl nlm-plan"><thead><tr><th></th><th>Line and where the number comes from</th><th class="nlm-type">Type</th><th class="nlm-st">Status</th><th class="r">Each month</th>${hasBank ? '<th class="r nlm-bk">Bank shows</th>' : ''}</tr></thead><tbody>`;
+    h += `<div class="nl-tbl-wrap" id="nlm-plan"><table class="nl-tbl nlm-plan"><thead><tr><th></th><th>Line and where the number comes from</th><th class="nlm-type">Type</th><th class="nlm-st">Status</th><th class="r">Each month</th><th class="r nlm-yrc">In ${v.y}</th>${hasBank ? '<th class="r nlm-bk">Bank shows</th>' : ''}</tr></thead><tbody>`;
     let i = 0;
     shown.forEach(r => {
       const s = isSug(r) ? r.sugs[0] : null;
@@ -463,11 +517,12 @@
       if(s) sub += `<span class="sub">${H(s.c.why ? s.c.why : '')}${s.c.why ? ' ' : ''}${H(whereWords(s.c))}</span>${sugLinks(s)}`;
       if(r.kind === 'trip') sub += `<span class="nl-inrow">${NLP.link('Open trips in Plans', "NLP.go('nl-plans')")}</span>`;
       if(!s && st.open !== r.id) sub += backHtml(r);
-      h += `<tr data-nl-row="${H(r.id)}" class="${s ? 'sug' : ''}"><td class="mk">${mk}</td><td><span class="nm">${H(r.name)}</span>${sub}</td><td class="nlm-type">${H(r.kind === 'carry' || r.kind === 'trip' ? '' : (r.kind === 'savings' ? '' : r.type))}</td><td>${badgeFor(r)}</td><td class="r">${amountCell(r)}</td>${hasBank ? `<td class="r nlm-bk">${r.kind === 'line' && r.bank && r.bank.found ? H(money(Math.round(r.bank.avg))) : ''}</td>` : ''}</tr>`;
+      h += `<tr data-nl-row="${H(r.id)}" class="${s ? 'sug' : ''}"><td class="mk">${mk}</td><td><span class="nm">${H(r.name)}</span>${sub}</td><td class="nlm-type">${H(r.kind === 'carry' || r.kind === 'trip' ? '' : (r.kind === 'savings' ? '' : r.type))}</td><td>${badgeFor(r)}</td><td class="r">${amountCell(r)}</td><td class="r nlm-yrc">${H(yearCell(r, yearOf))}</td>${hasBank ? `<td class="r nlm-bk">${r.kind === 'line' && r.bank && r.bank.found ? H(money(Math.round(r.bank.avg))) : ''}</td>` : ''}</tr>`;
       if(st.open === r.id && (r.kind === 'line' || r.kind === 'savings')) h += editorHtml(r, v);
     });
     if(st.open === 'add') h += editorHtml('add', v);
     if(!shown.length && st.open !== 'add') h += `<tr><td></td><td colspan="${span}"><span class="sub">No ${f === 'suggested' ? 'suggested' : f === 'expenses' ? 'expense' : f} lines in ${H(monLabel(v.key))}.</span></td></tr>`;
+    h += monthSumRows(v, span);
     h += `</tbody></table></div>`;
     if(f !== 'savings' && f !== 'suggested' && st.open !== 'add') h += `<p class="nlm-foot">${NLP.link(f === 'income' ? '+ Add an income line' : '+ Add a line', 'NLM.addLine()')}</p>`;
     return h;
@@ -584,7 +639,7 @@
     const pick = info.find(x => x.key === NLP.chosen(PANEL)) || info[0];
     let h = `<div class="nlm-fc-top">${pick ? monthFlowCard(pick) : ''}` + NLP.card(title, 'Next 12 months. Grey: costs. Green: saved. Light green: Fun Fund. Red: a short month.', forecastChart(info) +
       NLP.legend([{ label:'Costs', color:'var(--nlm-cost)' }, { label:'Saved', color:'var(--nl-accent)' }, { label:'Fun Fund', color:'var(--nlm-fun)' }, { label:'Short month', color:'var(--nlm-short)' }])) + `</div>`;
-    h += `<div class="nl-tbl-wrap" id="nlm-fc"><table class="nl-tbl"><thead><tr><th></th><th>Month</th><th>Status</th><th class="r">Costs</th><th class="r">Fun Fund</th><th class="r">Fun balance</th><th class="r">Saved</th><th class="r">Savings total</th></tr></thead><tbody>`;
+    h += `<div class="nl-tbl-wrap" id="nlm-fc"><table class="nl-tbl"><thead><tr><th></th><th>Month</th><th>Status</th><th class="r">Comes in</th><th class="r">Costs</th><th class="r">Saved</th><th class="r">Left for fun</th><th class="r">Fun balance</th><th class="r">Savings total</th></tr></thead><tbody>`;
     info.forEach((x, i) => {
       const bits = [];
       if(x.carry && x.carry.amount > 0) bits.push(`Includes ${money(x.carry.amount)} carried over from ${monLong(x.carry.fromKey)}`);
@@ -592,8 +647,19 @@
       if(x.m.hasOverride) bits.push('This month has its own changes');
       const sub = bits.length ? bits.join('. ') : 'Same as your plan';
       const badge = x.short ? NLP.badge('Short', 'ruby') : x.trip ? NLP.badge('Trip', 'amber') : NLP.badge('OK', 'green');
-      h += `<tr data-nl-row="${x.key}"><td class="mk">${i + 1}</td><td><span class="nm">${H(monLabel(x.key))}</span><span class="sub">${H(sub)}</span></td><td>${badge}</td><td class="r">${H(money(x.m.pureExpenses))}</td><td class="r${x.fun < 0 ? ' nlm-neg' : ''}">${H(money(x.fun))}</td><td class="r${x.bal < 0 ? ' nlm-neg' : ''}">${H(money(x.bal))}</td><td class="r">${H(money(x.m.savings))}</td><td class="r">${H(money(x.savBal))}</td></tr>`;
+      h += `<tr data-nl-row="${x.key}"><td class="mk">${i + 1}</td><td><span class="nm">${H(monLabel(x.key))}</span><span class="sub">${H(sub)}</span></td><td>${badge}</td><td class="r">${H(money(x.m.pureIncome))}</td><td class="r">${H(money(x.m.pureExpenses))}</td><td class="r">${H(money(x.m.savings))}</td><td class="r${x.fun < 0 ? ' nlm-neg' : ''}">${H(money(x.fun))}</td><td class="r${x.bal < 0 ? ' nlm-neg' : ''}">${H(money(x.bal))}</td><td class="r">${H(money(x.savBal))}</td></tr>`;
     });
+    // The 12 months together.
+    const T = info.reduce((t, x) => ({ inc:t.inc + (Number(x.m.pureIncome) || 0), cost:t.cost + (Number(x.m.pureExpenses) || 0), sav:t.sav + (Number(x.m.savings) || 0), fun:t.fun + (Number(x.fun) || 0) }), { inc:0, cost:0, sav:0, fun:0 });
+    const last = info[info.length - 1];
+    h += `<tr class="nlm-sumr first tot${T.fun < 0 ? ' neg' : ''}"><td class="mk"></td><td><span class="nm">Next 12 months</span><span class="sub">Added up, month by month</span></td><td>${T.fun < 0 ? NLP.badge('Short', 'ruby') : ''}</td><td class="r">${H(money(T.inc))}</td><td class="r">${H(money(T.cost))}</td><td class="r">${H(money(T.sav))}</td><td class="r">${H(money(T.fun))}</td><td class="r">${last ? H(money(last.bal)) : ''}</td><td class="r">${last ? H(money(last.savBal)) : ''}</td></tr>`;
+    const pc = v => T.inc > 0 ? Math.round(v / T.inc * 100) : 0;
+    const rail = !(T.inc > 0) ? { kind:'ruby', badge:'No income', text:'Nothing comes in over the next 12 months.' }
+      : T.fun < 0 ? { kind:'ruby', badge:'Short', text:`Over the 12 months, costs and saving are ${money(-T.fun)} more than what comes in.` }
+      : shortM.length ? { kind:'ruby', badge:`Short in ${shortM.length} ${shortM.length === 1 ? 'month' : 'months'}`, text:`The 12 months leave ${money(T.fun)} for fun, but the Fun Fund is below zero in ${shortM.map(x => monShort(x.key)).join(', ')}.` }
+      : pc(T.fun) < 5 ? { kind:'amber', badge:'Tight', text:`Only ${money(T.fun)} is left for fun over the 12 months: ${pc(T.fun)}% of what comes in.` }
+      : { kind:'green', badge:'OK', text:`The 12 months leave ${money(T.fun)} for fun: ${pc(T.fun)}% of what comes in, and no month runs short.` };
+    h += `<tr class="nlm-sumbar"><td></td><td colspan="8">${sumBar(T.inc, T.cost, T.sav, T.fun)}${railHtml(rail)}</td></tr>`;
     h += `</tbody></table></div><p class="nlm-foot nl-note">Press a month to choose it; press again to open its lines.</p>`;
     return h;
   }
@@ -700,6 +766,13 @@
     return h;
   }
   NLM.yearTotalsHtml = yearTotalsHtml;
+  // Where what comes in goes, as a thin bar, and a one-line verdict (shared by Plan and Forecast).
+  function sumBar(inc, cost, sav, left){
+    const pc = v => inc > 0 ? Math.max(0, Math.min(100, v / inc * 100)) : 0, n = v => String(Math.round(inc > 0 ? v / inc * 100 : 0)).replace('-', '−');
+    return `<div class="nlm-ybar" role="img" aria-label="Costs ${n(cost)}%, saving ${n(sav)}%, left for fun ${n(left)}% of what comes in"><i class="c" style="width:${pc(cost)}%"></i><i class="s" style="width:${left < 0 ? Math.max(0, 100 - pc(cost)) : pc(sav)}%"></i><i class="f" style="width:${pc(Math.max(0, left))}%"></i></div>` +
+      `<div class="nlm-ykey"><span><s class="c"></s>Costs ${n(cost)}%</span><span><s class="s"></s>Saving ${n(sav)}%</span><span><s class="f"></s>Left for fun ${n(left)}%</span></div>`;
+  }
+  const railHtml = r => `<div class="nlm-yrail">${NLP.badge(r.badge, r.kind)}<span>${H(r.text)}</span></div>`;
   function yearEditor(row){
     const st = ui(); if(!st.edit) st.edit = {};
     let h = `<tr class="nlm-ed"><td></td><td colspan="6"><div class="nlm-edbox nlm-yed">`;
@@ -1267,6 +1340,16 @@
 #panel-nl-money .nlm-yed .nlm-yline { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px 16px; align-items:center; padding:6px 0; border-bottom:1px solid var(--nl-line); max-width:860px; }
 #panel-nl-money .nlm-yed .nlm-yscope button { padding:3px 10px; font-size:12.5px; }
 #panel-nl-money .nlm-ytot { max-width:860px; }
+#panel-nl-money table.nl-tbl tr.nlm-sumr td { background:#FAFAFB; padding-top:7px; padding-bottom:7px; cursor:default; }
+#panel-nl-money table.nl-tbl tr.nlm-sumr.first td { border-top:2px solid var(--nl-edge); }
+#panel-nl-money table.nl-tbl tr.nlm-sumr td.nlm-sg { font-size:15px; color:var(--nl-quiet); text-align:center; }
+#panel-nl-money table.nl-tbl tr.nlm-sumr.tot td { background:var(--nl-chosen); }
+#panel-nl-money table.nl-tbl tr.nlm-sumr.tot td.r { font-weight:600; }
+#panel-nl-money table.nl-tbl tr.nlm-sumr.tot.neg td { background:#FBE5E3; color:#8F2A22; }
+#panel-nl-money table.nl-tbl tr.nlm-sumbar td { border-bottom:0; padding-top:4px; cursor:default; }
+#panel-nl-money .nlm-ybar, #panel-nl-money .nlm-ykey, #panel-nl-money .nlm-yrail { max-width:860px; }
+#panel-nl-money table.nl-tbl .nlm-yrc { color:var(--nl-quiet); }
+#panel-nl-money table.nl-tbl tr.nlm-sumr.tot.neg td.nlm-yrc.ok { color:var(--nl-ink, #1a1a1a); }
 #panel-nl-money .nlm-ysum { display:grid; grid-template-columns:22px minmax(0,1fr) 140px 150px; gap:12px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--nl-line); font-variant-numeric:tabular-nums; }
 #panel-nl-money .nlm-ysum.hd { font-size:12.5px; color:var(--nl-detail); padding-top:2px; }
 #panel-nl-money .nlm-ysum .sg { color:var(--nl-quiet); text-align:center; }
