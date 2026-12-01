@@ -727,21 +727,19 @@
       const el = document.getElementById('nlm-yamt-' + l.id); if(!el) return;
       const raw = el.value.trim();
       if(raw === '' || !(/\d/.test(raw) && parseNum(raw) >= 0)) return;
-      const shownNow = toShown(l.amount * 12);
+      const shownNow = toShown(l.amount);
       if(parseMoney(raw) === shownNow) return;          // untouched: keep the exact stored amount
-      out.push(Object.assign({}, l, { to:perMonth(fromShown(raw)), only:scopeOf(l.id) === 'only' }));
+      out.push(Object.assign({}, l, { to:fromShown(raw), only:scopeOf(l.id) === 'only' }));
     });
     return out;
   }
-  // A yearly amount, kept as the month it spreads to (the plan stores months).
-  const perMonth = v => Math.round((Number(v) || 0) / 12 * 100) / 100;
   function scopeOf(id){ const ed = ui().edit || {}; return (ed.yScopes && ed.yScopes[id]) || 'from'; }
   // Every line's amount as it stands in the boxes (typed, or as it was).
   function yearNow(year){
     return yearLines(year).map(l => {
       const el = document.getElementById('nlm-yamt-' + l.id), raw = el ? el.value.trim() : '';
       const ok = raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0;
-      return Object.assign({}, l, { now:ok ? (parseMoney(raw) === toShown(l.amount * 12) ? l.amount : perMonth(fromShown(raw))) : l.amount });
+      return Object.assign({}, l, { now:ok ? (parseMoney(raw) === toShown(l.amount) ? l.amount : fromShown(raw)) : l.amount });
     });
   }
   function yearSum(year, trips){
@@ -785,12 +783,12 @@
   function yearEditor(row){
     const st = ui(); if(!st.edit) st.edit = {};
     let h = `<tr class="nlm-ed"><td></td><td colspan="6"><div class="nlm-edbox nlm-yed">`;
-    h += `<p class="nl-note">Type what each line comes to in the whole of ${row.year}; Horizon spreads it evenly over the 12 months. The others stay as they are. Each line has its own choice: <b>only ${row.year}</b>, or <b>${row.year} and the years after</b> (until another change).</p>`;
+    h += `<p class="nl-note">Type what each line costs a month in ${row.year}; beside it you see what it comes to in the year. The others stay as they are. Each line has its own choice: <b>only ${row.year}</b>, or <b>${row.year} and the years after</b> (until another change).</p>`;
     let grp = '';
     yearLines(row.year).forEach(l => {
       if(l.group !== grp){ grp = l.group; h += `<div class="nlm-ygrp">${H(grp)}</div>`; }
       const only = scopeOf(l.id) === 'only';
-      h += `<div class="nlm-yline"><span class="nm">${H(l.name)}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${l.id}" class="nl-num-in" value="${H(toShown(l.amount * 12))}" aria-label="${H(l.name)}, the whole year" oninput="NLM.yTyping(${row.year})" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveYear(${row.year});}"> <span class="nlm-cur">${H(curSym())} a year</span></span><span class="nlm-yhint" id="nlm-yhint-${l.id}">about ${H(money(l.amount))} a month</span>` +
+      h += `<div class="nlm-yline"><span class="nm">${H(l.name)}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${l.id}" class="nl-num-in" value="${H(toShown(l.amount))}" aria-label="${H(l.name)}, each month in ${row.year}" oninput="NLM.yTyping(${row.year})" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveYear(${row.year});}"> <span class="nlm-cur">${H(curSym())} a month</span></span><span class="nlm-yhint nlm-yrsum" id="nlm-yhint-${l.id}">= ${H(money(l.amount * 12))} a year</span>` +
         `<span class="nl-seg nlm-yscope" role="group" aria-label="${H(l.name)}: which years"><button type="button" aria-pressed="${only}" onclick="NLM.yScope('${l.id}','only')">Only ${row.year}</button><button type="button" aria-pressed="${!only}" onclick="NLM.yScope('${l.id}','from')">From ${row.year} on</button></span></div>`;
     });
     h += `<div class="nlm-ygrp">The year’s sum</div><div class="nlm-ytot" id="nlm-ytot" data-year="${row.year}" data-trips="${Math.round(Number(row.trips) || 0)}">${yearTotalsHtml(row.year, row.trips)}</div>`;
@@ -808,7 +806,7 @@
   let yT = null;
   NLM.yTyping = function(year){
     const tb = document.getElementById('nlm-ytot'); if(tb) tb.innerHTML = yearTotalsHtml(year, Number(tb.dataset.trips) || 0);
-    yearNow(year).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = `about ${money(l.now)} a month`; });
+    yearNow(year).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = `= ${money(l.now * 12)} a year`; });
     const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b) b.textContent = yearSaveLabel(year);
     clearTimeout(yT); yT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, 600);
   };
@@ -1471,7 +1469,7 @@
 #panel-nl-money .nlm-was { color:var(--nl-detail); font-size:13px; }
 #panel-nl-money .nlm-savehint { margin:0 8px 0 0; }
 #panel-nl-money .nlm-yed .nlm-ygrp { font:500 11.5px/1.4 var(--nl-sans); letter-spacing:.07em; text-transform:uppercase; color:var(--nl-quiet); margin:14px 0 2px; }
-#panel-nl-money .nlm-yed .nlm-yline { display:grid; grid-template-columns:minmax(0,1fr) auto 190px auto; gap:8px 16px; align-items:center; padding:6px 0; border-bottom:1px solid var(--nl-line); max-width:860px; }
+#panel-nl-money .nlm-yed .nlm-yline { display:grid; grid-template-columns:minmax(0,1fr) auto 190px auto; gap:8px 16px; align-items:center; padding:6px 0; border-bottom:1px solid var(--nl-line); max-width:960px; }
 #panel-nl-money .nlm-yed .nlm-yscope button { padding:3px 10px; font-size:12.5px; }
 #panel-nl-money .nlm-ytot { max-width:860px; }
 #panel-nl-money table.nl-tbl tr.nlm-sumr td { background:#FAFAFB; padding-top:7px; padding-bottom:7px; cursor:default; }
@@ -1485,6 +1483,7 @@
 #panel-nl-money table.nl-tbl .nlm-yrc { color:var(--nl-quiet); }
 #panel-nl-money table.nl-tbl tr.nlm-mrow td:nth-child(2) { padding-left:26px; }
 #panel-nl-money .nlm-yhint { font-size:12.5px; color:var(--nl-detail); white-space:nowrap; }
+#panel-nl-money .nlm-yhint.nlm-yrsum { font-size:14px; font-weight:600; color:var(--nl-ink); text-align:right; font-variant-numeric:tabular-nums; }
 #panel-nl-money table.nl-tbl tr.nlm-sumr.tot.neg td.nlm-yrc.ok { color:var(--nl-ink, #1a1a1a); }
 #panel-nl-money .nlm-ysum { display:grid; grid-template-columns:22px minmax(0,1fr) 140px 150px; gap:12px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--nl-line); font-variant-numeric:tabular-nums; }
 #panel-nl-money .nlm-ysum.hd { font-size:12.5px; color:var(--nl-detail); padding-top:2px; }
@@ -1522,6 +1521,7 @@ html.nl .nl-side .nlm-mbl span { flex:1; text-align:center; white-space:nowrap; 
 #panel-nl-money .nlm-when { color:var(--nl-detail); font-size:13px; }
 #panel-nl-money tr.nlm-ed > td { background:var(--nl-ground); border-bottom:1px solid var(--nl-line); padding-top:4px; padding-bottom:12px; }
 #panel-nl-money .nlm-edbox { max-width:720px; }
+#panel-nl-money .nlm-edbox.nlm-yed { max-width:960px; }
 #panel-nl-money .nlm-edbox .nl-field { grid-template-columns:150px minmax(0,1fr) auto; }
 #panel-nl-money .nlm-edbox .nl-note { margin:8px 0 0; }
 #panel-nl-money .nlm-edbox input.nl-num-in { width:130px; border-bottom:1px solid var(--nl-edge); text-align:right; }

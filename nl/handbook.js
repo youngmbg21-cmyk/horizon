@@ -49,7 +49,7 @@ window.NL_HANDBOOK = [
   { id:'years', title:'Plan future years', steps:['@go',
     'Each row is a year, in whole years. Press a year twice to open it.',
     'This year opens its months. Press a month twice to open its own list of lines, and type what each is that month: **Only** that month, or that month **and after**.',
-    'Later years: every line has its own box for the whole year. Type new amounts in as many lines as you like.',
+    'Later years: every line has its own box. Type the monthly amount; beside it you see what it comes to in the year.',
     'Each line has its own choice: **Only** that year, or **From** that year on.',
     'Press the black **Save** button at the bottom of the side panel, or press Enter.'] },
   { id:'bank', title:'Add a bank file', steps:['@go',
