@@ -76,6 +76,8 @@
       pts: life ? life.pts : [], retStart: life ? life.retStart : 0,
       shortN: months.filter(m => (Number(m.funFund) || 0) < 0).length,
       ffLow: months.length ? Math.min(...months.map(m => Number(m.funFund) || 0)) : 0,
+      // A full year ahead (next year), as Years ahead shows it: what comes in, is saved and is left for fun.
+      yr: (() => { try { const r = (getYearlyPlan() || []).find(x => x.year === CY + 1); return r ? { year:r.year, inc:Number(r.income) || 0, cost:(Number(r.expenses) || 0) + (Number(r.trips) || 0), sav:Number(r.savings) || 0, fun:Number(r.net) || 0 } : null; } catch(_){ return null; } })(),
       spendM, penShare,
       income: (state.baseIncome || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
       // Pensions: a pension with no start age of its own starts when you retire.
