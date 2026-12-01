@@ -235,7 +235,7 @@
     put('homeBase', v => { state.homeBase = v; });
     put('marital', v => { prof().maritalStatus = v || ''; });
     put('people', v => { state.raHouseholdSize = v == null ? null : Number(v); });
-    put('age', v => { const a = ageFrom(v); if(a == null) return; state.birthDate = v; state.birthYear = +String(v).slice(0, 4); state.currentAge = Math.max(18, Math.min(99, a)); });
+    put('age', v => { const a = ageFrom(v); if(a == null) return; state.birthDate = v; state.birthYear = +String(v).slice(0, 4); state.currentAge = Math.max(18, Math.min(99, new Date().getFullYear() - state.birthYear)); });   // the plan counts the age reached this year
     const partner = () => (state.partner && typeof state.partner === 'object') ? state.partner : (state.partner = {});
     put('partnerName', v => { partner().name = String(v || '').trim(); });
     put('partnerBirth', v => { if(!v) delete partner().birthDate; else if(ageFrom(v) != null) partner().birthDate = v; });
@@ -244,7 +244,7 @@
       state.children = v.has ? v.list.filter(c => String(c.name || '').trim() || Number(c.year) >= 1900).map(c => ({ id:/^new/.test(String(c.id)) || !c.id ? (typeof genId === 'function' ? genId() : 'c' + Date.now() + Math.random()) : c.id, name:String(c.name || '').trim(), birthYear:Number(c.year) >= 1900 ? Number(c.year) : null })) : [];
       if(v.has && !state.children.length) state.hasChildren = null;
     });
-    put('retire', v => { state.retirementAge = Number(v); });
+    // "Retire at" is saved on its own line of Set up your plan, never from a hidden draft.
     put('goals', v => { prof().goals = String(v || ''); });
     put('incomeLines', v => {
       state.baseIncome = v.filter(l => String(l.name || '').trim() || Number(l.amount)).map(l => ({ id:/^new/.test(String(l.id)) || !l.id ? (typeof genId === 'function' ? genId() : 'i' + Date.now()) : l.id, name:String(l.name || '').trim() || 'Income', amount:Math.round(Number(l.amount) || 0), type:l.type || 'fixed' }));
@@ -345,16 +345,16 @@
       else if(f === 'partner_name'){ field = 'partnerName'; v = raw.slice(0, 60); shown = v; }
       else if(f === 'children'){
         if(/^(none|no|0|nej|inga)\b/i.test(raw)){ setKids({ has:false, list:[] }); redraw(); return { ok:true, field:f, shown:'No children', saved:false, note:'Draft only. Nothing is saved until the person presses the save button in the side panel.' }; }
-        const list = raw.split(/[,;]| and | och /).map(x => x.trim()).filter(Boolean).map((x, i) => { const y = (/(19|20)\d{2}/.exec(x) || [])[0]; return { id:'new' + Date.now().toString(36) + i, name:x.replace(/\(?(19|20)\d{2}\)?/, '').replace(/\bborn\b|\bfödd\b/gi, '').trim(), year:y ? Number(y) : '' }; });
+        const list = raw.split(/[,;]| and | och /).map(x => x.trim()).filter(Boolean).map((x, i) => { const y = (/(19|20)\d{2}/.exec(x) || [])[0]; return { id:'new' + Date.now().toString(36) + i, name:x.replace(/\(?(19|20)\d{2}\)?/, '').replace(/\bborn\b|\bfödd\b|\bfodd\b/gi, '').replace(/[()\[\]]/g, ' ').replace(/\s+/g, ' ').trim(), year:y ? Number(y) : '' }; });
         if(!list.length) return { error:'Give each child as name and birth year, e.g. "Ada 2015, Leo 2019", or "none".' };
         setKids({ has:true, list }); redraw();
         return { ok:true, field:f, shown:list.map(c => c.name + (c.year ? ' (' + c.year + ')' : '')).join(', '), saved:false, note:'Draft only. Nothing is saved until the person presses the save button in the side panel.' + (list.some(c => !c.year) ? ' Ask for the birth year of any child without one.' : '') };
       }
       else if(f === 'retire_at'){
-        const n = Math.round(Number(String(raw).replace(/[^\d.]/g, ''))); if(!(n >= 18 && n <= 100)) return { error:'Give whole years between 18 and 100.' };
-        field = 'retire'; v = n; shown = n;
+        return { error:'Retire at is not filled in from here. Tell the person to press "Retire at" on this page and type the age there; it shows what the change does before it is saved.' };
       }
       else if(f === 'income'){
+        if(sumIncome() > 0) return { error:'This plan already has income lines (Money plan › Income). Change them with propose_changes (list income), not with fill_setup.' };
         const n = /\d/.test(String(raw)) ? parseMoney(raw) : NaN; if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
         field = 'income'; v = n / curRate(); shown = NLP.money(v) + ' a month';
       }

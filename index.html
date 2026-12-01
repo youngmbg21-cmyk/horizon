@@ -6991,11 +6991,14 @@ function parseNum(v){
   // "27 500 kr", "27,500:-". A minus (either the keyboard "-" or the "−"
   // the app prints) before the first digit makes it negative. A lone
   // "k" or "m" straight after the number means thousand / million.
-  const firstDigit = s.search(/\d/);
+  let firstDigit = s.search(/\d/);
   if(firstDigit === -1) return 0;
-  const neg = /[-\u2212]/.test(s.slice(0, firstDigit));
-  const tail = (/[\d.,\s\u00a0\u202f']*([a-zA-Z]*)/.exec(s.slice(firstDigit)) || [])[1] || '';
-  const mult = /^k$/i.test(tail) ? 1e3 : /^m$/i.test(tail) ? 1e6 : 1;
+  // ".5" / ",5": a decimal mark straight before the first digit belongs to the number (0.5).
+  const lead = firstDigit > 0 && /[.,]/.test(s[firstDigit - 1]) && !/\d/.test(s.slice(0, firstDigit - 1)) ? '0.' : '';
+  const neg = /[-\u2212]/.test(s.slice(0, lead ? firstDigit - 1 : firstDigit));
+  // The word straight after the number, in any alphabet ("mån" is a month, not "m").
+  const tail = (/[\d.,\s\u00a0\u202f']*([\p{L}]*)/u.exec(s.slice(firstDigit)) || [])[1] || '';
+  const mult = /^(k|tkr|tusen)$/i.test(tail) ? 1e3 : /^(m|mkr|mn|milj|miljoner)$/i.test(tail) ? 1e6 : 1;
   s = s.slice(firstDigit).replace(/[\s\u00a0\u202f']/g, '');
   s = (/^[\d.,]+/.exec(s) || [''])[0].replace(/[.,]+$/, '');
   const hasDot = s.indexOf('.') !== -1;
@@ -7008,13 +7011,13 @@ function parseNum(v){
     // "27,500" or "1,250,000": commas before groups of exactly three digits
     // are thousand separators (English style), not a decimal point.
     // Otherwise ("27,5") it is the Swedish decimal comma.
-    if(/^\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, '');
+    if(/^[1-9]\d{0,2}(,\d{3})+$/.test(s)) s = s.replace(/,/g, '');   // never after a leading 0 ("0,095" is a decimal)
     else s = s.replace(',', '.');
   } else if(hasDot){
     // "1.250.000": two or more dots can only be thousand separators.
-    if(/^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '');
+    if(/^[1-9]\d{0,2}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '');
   }
-  const n = parseFloat(s);
+  const n = parseFloat(lead + s);
   return isFinite(n) ? (neg ? -n : n) * mult : 0;
 }
 window.parseNum = parseNum;
@@ -7024,7 +7027,7 @@ window.parseNum = parseNum;
 function parseMoney(v){
   if(typeof v === 'number') return isFinite(v) ? v : 0;
   const s = String(v == null ? '' : v).trim();
-  const m = /^([^\d]*?)(\d{1,3})\.(\d{3})(?!\d)(.*)$/.exec(s);
+  const m = /^([^\d.,]*?)([1-9]\d{0,2})\.(\d{3})(?!\d)(.*)$/.exec(s);
   if(m && !/[.,]\d/.test(m[4])) return parseNum(m[1] + m[2] + m[3] + m[4]);
   return parseNum(s);
 }
@@ -7087,27 +7090,28 @@ function hzAgeFromDate(s) {
 window.hzAgeFromDate = hzAgeFromDate;
 function syncAgeFromBirthYear() {
   let st; try { st = state; } catch(_) { return; } if (!st) return;
-  // A full date of birth gives the exact age; it wins over the birth year.
-  const exact = hzAgeFromDate(state.birthDate);
-  if (exact != null) { state.currentAge = Math.max(18, Math.min(99, exact)); state.birthYear = +String(state.birthDate).slice(0, 4); return; }
+  // The plan counts in calendar years ("the age you reach this year"), so the
+  // retirement year stays put all year and only moves on in January. A full
+  // date of birth sets the birth year; Set up shows the exact age from it.
+  if (hzAgeFromDate(state.birthDate) != null) state.birthYear = +String(state.birthDate).slice(0, 4);
   const by = Number(state.birthYear), age = Number(state.currentAge);
   if (by >= 1900 && by <= CY) state.currentAge = Math.max(18, Math.min(99, CY - by));
   else if (age > 0) { state.birthYear = CY - Math.round(age); try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.assign(JSON.parse(raw), { birthYear:state.birthYear }))); } catch(_){} }
 }
 // When the age is typed or changed anywhere, remember the birth year it means.
 function _rememberBirthYear() {
-  const age = Number(state.currentAge);
-  const exact = hzAgeFromDate(state.birthDate);
-  if (exact != null) {
-    if (Math.max(18, Math.min(99, exact)) === Math.round(age)) return;   // agrees with the date of birth
+  const age = Math.round(Number(state.currentAge)), by = Number(state.birthYear);
+  // An age from last year (a save just after New Year, or a restored old
+  // backup) is not a new age: work it out again from the birth year.
+  if (by >= 1900 && age === CY - 1 - by) { syncAgeFromBirthYear(); return; }
+  if (hzAgeFromDate(state.birthDate) != null) {
+    if (age === CY - +String(state.birthDate).slice(0, 4)) return;   // agrees with the date of birth
     delete state.birthDate;   // the age was changed somewhere else (e.g. the old look): that change wins
   }
   if (age > 0 && Number(state.birthYear) !== CY - Math.round(age)) state.birthYear = CY - Math.round(age);
 }
 function refreshNow() {
   CURRENT_DATE = new Date();
-  // A birthday today: the age moves on without waiting for the next month.
-  try { const ex = hzAgeFromDate(state.birthDate); if (ex != null && Math.max(18, Math.min(99, ex)) !== state.currentAge) { syncAgeFromBirthYear(); if (typeof invalidateSelectors === 'function') invalidateSelectors(); } } catch(_) {}
   const ny = CURRENT_DATE.getFullYear();
   const nm = CURRENT_DATE.getMonth();
   if (ny !== CY || nm !== CM) {
@@ -8563,6 +8567,49 @@ function resolveYearBase(year) {
   }
   return out;
 }
+// Change lines of the year plans from `year`, so every year shows exactly what
+// each change promises, and nothing else moves. Each edit:
+//   { field:'income'|'expenses'|'savings', name, to:number|null (null = remove),
+//     type (for a new line), only:true|false }
+// "only": that year alone. Otherwise that year and each later year that still
+// follows it, until a year where the line was already changed on purpose
+// (that year and the ones after keep theirs). Used by Money plan › Years ahead
+// and by the assistant's changes, so the two always agree.
+function hzYearPlanApply(year, edits) {
+  year = Number(year);
+  const norm = x => String(x || '').trim().toLowerCase();
+  const clone = x => JSON.parse(JSON.stringify(x == null ? null : x));
+  const last = CY + Math.max(0, (Number(state.retirementAge) || 65) - (Number(state.currentAge) || 30)) + 1;
+  const F = YEAR_FIELDS, before = {}, target = {};
+  for (let y = year; y <= Math.max(year, last); y++) { before[y] = resolveYearBase(y); target[y] = { income:clone(before[y].income || []), expenses:clone(before[y].expenses || []), savings:before[y].savings }; }
+  const end = Math.max(year, last);
+  const lineIn = (list, name) => (list || []).find(x => norm(x.name) === norm(name));
+  (edits || []).forEach(c => {
+    const f = c.field;
+    const was = y => f === 'savings' ? Math.round(Number(before[y].savings) || 0) : (l => l ? Math.round(Number(l.amount) || 0) : null)(lineIn(before[y][f], c.name));
+    const put = y => {
+      if (f === 'savings') { target[y].savings = c.to; return; }
+      const list = target[y][f], i = list.findIndex(x => norm(x.name) === norm(c.name));
+      if (c.to == null) { if (i >= 0) list.splice(i, 1); return; }
+      if (i >= 0) list[i].amount = c.to; else list.push({ id:(typeof genId === 'function' ? genId() : 'l' + Date.now()), name:c.name, amount:c.to, type:c.type || 'variable' });
+    };
+    put(year);
+    if (c.only) return;
+    for (let y = year + 1; y <= end; y++) { if (was(y) !== was(y - 1)) break; put(y); }
+  });
+  const sig = (f, v) => f === 'savings' ? Math.round(Number(v) || 0) : (v || []).map(x => [norm(x.name), Math.round(Number(x.amount) || 0), x.type || '']);
+  const same = (f, a, b) => JSON.stringify(sig(f, a)) === JSON.stringify(sig(f, b));
+  if (!state.yearlyBases) state.yearlyBases = {};
+  const yb = state.yearlyBases, base = y => yb[String(y)] || (yb[String(y)] = {});
+  F.forEach(f => { if (!same(f, before[year][f], target[year][f])) base(year)[f] = clone(target[year][f]); });
+  if (yb[String(year)] && !('cascade' in yb[String(year)])) yb[String(year)].cascade = true;
+  for (let y = year; y <= end; y++) {
+    const got = resolveYearBase(y);
+    F.forEach(f => { if (same(f, got[f], target[y][f])) return; const b = base(y); b[f] = clone(target[y][f]); if (!('cascade' in b)) b.cascade = true; });
+  }
+  for (let y = year; y <= end; y++) { const got = resolveYearBase(y); F.forEach(f => { if (!same(f, got[f], target[y][f])) throw new Error(`${y} would not show what was chosen`); }); }
+}
+window.hzYearPlanApply = hzYearPlanApply;
 // Whether values flow on past `year` — what the Yearly "Cascade" switch
 // shows for that year. A year with no plan of its own and nothing
 // inherited shows the user's last chosen default.
@@ -8737,6 +8784,7 @@ function _get13MonthChain() {
         const ovRaw = carryOverrides[m.key];
         const hasOverride = (ovRaw != null && ovRaw !== '');
         const displayCarry = hasOverride ? Number(ovRaw) : naturalCarry;
+        if (i === 0) m.carryIn = displayCarry;   // what the current month starts with (kept, see _keepFunFundEndSoon)
         // Render the row if EITHER the displayed value or the
         // underlying computed value is non-zero. That means a user
         // who has "deleted" the rollover by overriding it to 0
@@ -8781,12 +8829,11 @@ function _get13MonthChain() {
     return months;
   });
 }
-// The Fun Fund carries from month to month. Each month's ending balance
-// (with everything carried into it) is kept while it is the current month,
-// and stays as it was once the month is over. Next month starts from that
-// kept balance, so a gap or a surplus from two or more months back is not
-// forgotten on the 1st of the month. (Before, last month was worked out on
-// its own, with nothing carried in, so forecasts changed by themselves.)
+// The Fun Fund carries from month to month. While a month is the current one,
+// Horizon keeps what it STARTED with (everything carried in from before). Next
+// month, last month's ending is that start plus last month's own lines as they
+// are now, so an edit to last month still reaches the forecast, and a gap from
+// two or more months back is not forgotten on the 1st of the month.
 let _ffEndTimer = null;
 function _keepFunFundEndSoon(){
   if (_ffEndTimer) return;
@@ -8794,12 +8841,12 @@ function _keepFunFundEndSoon(){
   _ffEndTimer = setTimeout(() => {
     _ffEndTimer = null;
     try {
-      const m = get12Months()[0]; if (!m || !Number.isFinite(m.funFund)) return;
-      const ends = (state.funFundEnds && typeof state.funFundEnds === 'object') ? state.funFundEnds : (state.funFundEnds = {});
-      const v = Math.round(m.funFund);
-      if (ends[m.key] === v) return;
-      ends[m.key] = v;
-      Object.keys(ends).sort().slice(0, -24).forEach(k => { delete ends[k]; });
+      const m = get12Months()[0]; if (!m) return;
+      const starts = (state.funFundStarts && typeof state.funFundStarts === 'object') ? state.funFundStarts : (state.funFundStarts = {});
+      const v = Math.round(Number(m.carryIn) || 0);
+      if (starts[m.key] === v) return;
+      starts[m.key] = v;
+      Object.keys(starts).sort().slice(0, -24).forEach(k => { delete starts[k]; });
       save();
     } catch(_) {}
   }, 0);
@@ -8858,8 +8905,11 @@ function getPrevMonthEntry() {
     const pureIncome   = sumArr(incomeItems,  'amount');
     const pureExpenses = sumArr(expenseItems, 'amount');
     const pureFunFund  = pureIncome - pureExpenses - v.savings;
-    // Last month's balance as it really ended, carry included (see _keepFunFundEndSoon).
-    const kept = state.funFundEnds && Number.isFinite(state.funFundEnds[key]) ? state.funFundEnds[key] : null;
+    // Last month's ending: what it started with (kept while it was the current
+    // month) plus its own lines as they are now. Older saves kept the ending itself.
+    const st0 = state.funFundStarts && Number.isFinite(state.funFundStarts[key]) ? state.funFundStarts[key] : null;
+    const kept = st0 != null ? st0 + (pureIncome - pureExpenses - v.savings)
+      : (state.funFundEnds && Number.isFinite(state.funFundEnds[key]) ? state.funFundEnds[key] : null);
     const _mn = monthNames();
     return {
       key,
@@ -9014,7 +9064,22 @@ function getPensionTaxRate(){
   const v = Number(state.pensionTaxRate);
   return Math.min(0.99, Math.max(0, (Number.isFinite(v) ? v : 25) / 100));
 }
-function getPensionAssets() { return state.externalAssets.filter(a=>a.assetType==='pension'); }
+// Years between you and your partner (positive when your partner is younger),
+// from both birth years. 0 when either is unknown.
+function partnerAgeGap() {
+  const P = state.partner || {}, pb = /^\d{4}/.test(String(P.birthDate || '')) ? +String(P.birthDate).slice(0, 4) : null, mb = Number(state.birthYear);
+  return pb && mb >= 1900 ? pb - mb : 0;
+}
+// The plan counts every age as YOUR age. A pension of your partner's starts at
+// THEIR age, so it is moved onto your age scale here (read-only copies; the
+// saved pension keeps your partner's own ages). Partner 5 years younger, pension
+// from their 65: it starts when you are 70.
+function getPensionAssets() {
+  const gap = partnerAgeGap();
+  return state.externalAssets.filter(a=>a.assetType==='pension').map(a => (a.owner === 'spouse' && gap)
+    ? Object.assign({}, a, { startAge:a.startAge != null ? a.startAge + gap : a.startAge, endAge:a.endAge ? a.endAge + gap : a.endAge, partnerStartAge:a.startAge })
+    : a);
+}
 function getInvestmentAssets() { return state.externalAssets.filter(a=>(a.assetType||'investment')==='investment'); }
 // Tax on portfolio withdrawals is now per-investment. For surfaces that
 // still need a single headline rate (Income Requirements, the shared
@@ -9483,12 +9548,17 @@ function getLifeWallData(gran) {
       // (an employer pension such as ITP1 is not taken from your income). The
       // same measure as Today's "Saving each month: X% of income".
       const fullYearAppContrib = monthsIn > 0 ? (Number(p.appYearlyContrib) || 0) * 12 / monthsIn : 0;
+      // Saving rate, the same measure as Today: what the Money plan saves over
+      // what comes in, month by month (one-month changes and January bonuses
+      // count once, not twelve times). This year: the same next 12 months Today uses.
+      let rateInc = 0, rateSav = 0;
+      for (let k = 0; k < 12; k++) { const d = y === 0 ? new Date(CY, CM + k, 1) : new Date(p.year, k, 1); const e = getEffective(d.getFullYear(), d.getMonth()); rateInc += Number(e.income) || 0; rateSav += Number(e.savings) || 0; }
       const annualIncome   = getEffective(p.year, 0).income   * 12;
       const annualExpenses = getEffective(p.year, 0).expenses * 12;
       yearMap[p.year] = { year: p.year, age: p.age,
         netWorth: p.total, realNetWorth: p.realTotal,
         inRetirement: false, depleted: false, shortfall: 0,
-        actualIncome: annualIncome, annualExpenses, annualContrib: fullYearContrib, annualAppContrib: fullYearAppContrib };
+        actualIncome: annualIncome, annualExpenses, annualContrib: fullYearContrib, annualAppContrib: fullYearAppContrib, rateInc, rateSav };
     });
 
     if (sim) {
@@ -9535,8 +9605,8 @@ function getLifeWallData(gran) {
       const avgIncome   = Math.round(slice.reduce((s, y) => s + y.actualIncome,   0) / slice.length);
       const avgExpenses = Math.round(slice.reduce((s, y) => s + y.annualExpenses,  0) / slice.length);
       const avgContrib  = Math.round(avgAnnualContrib);
-      const avgAppContrib = slice.reduce((s, y) => s + (y.annualAppContrib || 0), 0) / slice.length;
-      const savingsRate = avgIncome > 0 ? Math.round(avgAppContrib / avgIncome * 100) : 0;
+      const rInc = slice.reduce((s, y) => s + (y.rateInc || 0), 0), rSav = slice.reduce((s, y) => s + (y.rateSav || 0), 0);
+      const savingsRate = rInc > 0 ? Math.round(rSav / rInc * 100) : 0;
 
       // Coverage compares AFTER-TAX income with after-tax spending, using
       // the pension actually paid in these years (not the lifetime average).
@@ -19838,6 +19908,8 @@ function _restoreFullBackup(d){
     piq_history = _propiq;
     if(typeof piq_saveHistLS === 'function') piq_saveHistLS();
   }
+  // A copy from an earlier year still has that year's age: work it out for today.
+  syncAgeFromBirthYear();
 }
 function downloadJSON(filename, data){
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
@@ -20478,7 +20550,8 @@ function hzMaskIds(text){
   const isDate = v => /^(?:19|20)\d{2}[-\/.](?:0?[1-9]|1[0-2])(?:[-\/.](?:0?[1-9]|[12]\d|3[01]))?$/.test(v) || /^(?:19|20)\d{2}$/.test(v);
   const isAmount = v => /^\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{1,2})?$/.test(v) || /^\d+[.,]\d{1,2}$/.test(v);
   const afterMoney = rest => /^\s?(?:kr|sek|eur|usd|kes|:-|€|\$|£|%|kronor|per |a month|i månaden|\/mån)/i.test(rest);
-  const rule = (words, loose) => new RegExp('((?<![a-zåäö])(?:' + words + ')\\s*[:#.]?\\s*)((?:[A-Z]{1,4}[- ]?)?\\d[\\d \\-\\/.,]*\\d)', 'gi');
+  // Between the word and the number: ":", "#", ".", "=", "(", or "is" / "är" / "was".
+  const rule = (words, loose) => new RegExp('((?<![a-zåäö])(?:' + words + ')\\s*(?:[:#.=]|\\(|(?<![a-zåäö])(?:is|är|ar|was|var)(?![a-zåäö]))?\\s*\\(?\\s*)((?:[A-Z]{1,4}[- ]?)?\\d[\\d \\-\\/.,]*\\d)', 'gi');
   const hide = loose => (m, lead, val, off, all) => {
     const pre = (/^[A-Za-z]+/.exec(val) || [''])[0];
     if(pre && pre !== pre.toUpperCase()) return m;                 // a normal word, not a letter prefix
@@ -20567,10 +20640,11 @@ ${facts.block}`;
   // Per-pension detail for AI context (Bug 6)
   const pensionAccounts = (state.externalAssets || []).filter(a => a.assetType === 'pension');
   const pensionAccountLines = pensionAccounts.map(p => {
-    const pStart = p.startAge ?? state.retirementAge;
-    const pEnd = p.endAge ? `age ${p.endAge}` : 'no end';
+    const gapP = p.owner === 'spouse' ? partnerAgeGap() : 0;
+    const pStart = (p.startAge ?? state.retirementAge) + (p.startAge != null ? gapP : 0);
+    const pEnd = p.endAge ? `age ${p.endAge + gapP}` : 'no end';
     const gapYears = pStart > state.retirementAge ? ` ← STARTS ${pStart - state.retirementAge} YRS AFTER RETIREMENT` : ' ← active at retirement';
-    return `    · ${p.name} (owner: ${p.owner === 'spouse' ? 'spouse' : p.owner === 'joint' ? 'joint (both)' : p.owner === 'me' ? 'me' : 'me (not chosen yet)'}): ${Math.round(p.monthlyPayout || 0).toLocaleString()} kr/mo gross | starts age ${pStart} | ends ${pEnd}${gapYears}`;
+    return `    · ${p.name} (owner: ${p.owner === 'spouse' ? 'spouse' : p.owner === 'joint' ? 'joint (both)' : p.owner === 'me' ? 'me' : 'me (not chosen yet)'}): ${Math.round(p.monthlyPayout || 0).toLocaleString()} kr/mo gross | starts age ${pStart}${gapP && p.startAge != null ? ` (your age; your partner is ${p.startAge} then)` : ''} | ends ${pEnd}${gapYears}`;
   }).join('\n');
   // Compute all three retirement-expense scenarios so the AI can quote any
   // of them accurately and never has to multiply manually. The active
@@ -24450,16 +24524,7 @@ if(_origNav){
   }
   function writeSavings(c, amount){
     if(c.where === 'plan'){ state.baseSavings = amount; return; }
-    if(c.where === 'year'){
-      if(!state.yearlyBases) state.yearlyBases = {};
-      const b = state.yearlyBases[String(c.year)] || (state.yearlyBases[String(c.year)] = {});
-      // "From YEAR" must flow on even when an earlier "only YEAR" edit switched the flow off.
-      const ownOther = ['income','expenses'].some(f => b[f] != null);
-      b.savings = amount;
-      if(!ownOther || b.cascade !== false) b.cascade = true;
-      else { const n = state.yearlyBases[String(+c.year + 1)] || (state.yearlyBases[String(+c.year + 1)] = {}); n.savings = amount; if(!('cascade' in n)) n.cascade = true; }
-      return;
-    }
+    if(c.where === 'year'){ hzYearPlanApply(c.year, [{ field:'savings', to:amount }]); return; }
     const pm = parseMonth(c.month);
     if(!state.monthlyOverrides) state.monthlyOverrides = {};
     (state.monthlyOverrides[pm.key] || (state.monthlyOverrides[pm.key] = {})).savings = amount;
@@ -24545,6 +24610,11 @@ if(_origNav){
       if(c.to_month) ex.date = c.to_month;
       return;
     }
+    if(c.where === 'year'){
+      const f = LISTS[c.list][1];
+      hzYearPlanApply(c.year, [{ field:f, name:c.name, to:c.kind === 'remove_line' ? null : c.amount, type:c.type }]);
+      return;
+    }
     const arr = writableList(c);
     // "Your plan" and "from YEAR" must also reach later years and months that keep
     // their own copy of the list (made by an earlier change to another line). A
@@ -24552,9 +24622,10 @@ if(_origNav){
     // later change the person made on purpose is left alone.
     const flow = fn => {
       if(c.where !== 'plan' && c.where !== 'year') return;
-      const f = LISTS[c.list][1], from = c.where === 'year' ? +c.year : -Infinity;
-      Object.keys(state.yearlyBases || {}).map(Number).filter(y => y > from).sort((a, b) => a - b).forEach(y => { const l = state.yearlyBases[y] && state.yearlyBases[y][f]; if(Array.isArray(l) && l !== arr) fn(l); });
-      Object.keys(state.monthlyOverrides || {}).filter(k => +k.slice(0, 4) >= from).forEach(k => { const l = state.monthlyOverrides[k] && state.monthlyOverrides[k][f]; if(Array.isArray(l) && l !== arr) fn(l); });
+      // Only years and months still to come: what is already over keeps its record.
+      const f = LISTS[c.list][1], nowKey = `${CY}-${String(CM + 1).padStart(2, '0')}`;
+      Object.keys(state.yearlyBases || {}).map(Number).filter(y => y >= CY).sort((a, b) => a - b).forEach(y => { const l = state.yearlyBases[y] && state.yearlyBases[y][f]; if(Array.isArray(l) && l !== arr) fn(l); });
+      Object.keys(state.monthlyOverrides || {}).filter(k => k >= nowKey).forEach(k => { const l = state.monthlyOverrides[k] && state.monthlyOverrides[k][f]; if(Array.isArray(l) && l !== arr) fn(l); });
     };
     if(c.kind === 'add_line'){ arr.push({ id:genId(), name:c.name, amount:c.amount, type:c.type });
       flow(l => { if(!l.some(x => norm(x.name) === norm(c.name))) l.push({ id:genId(), name:c.name, amount:c.amount, type:c.type }); }); return; }
@@ -24964,7 +25035,13 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     // Mid-press (a box losing focus saves and redraws): wait until the press
     // ends, so the button being pressed is not swapped out under the pointer.
     if(window.__nlDown){ window.__nlPendSide = true; return; }
+    // A box in the panel being typed in keeps its cursor and what is typed when
+    // the panel redraws in the background (a save, a check a few seconds after opening).
+    const ov = $('nl-ov'), act = document.activeElement;
+    const typingId = act && ov && ov.contains(act) && act.id && /^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) ? act.id : null;
+    const typedVal = typingId ? act.value : null, selS = typingId && act.selectionStart != null ? act.selectionStart : null;
     renderOverview(); renderChat();
+    if(typingId){ const i = document.getElementById(typingId); if(i && i !== act){ if(i.value !== typedVal) i.value = typedVal; i.focus(); try { if(selS != null) i.setSelectionRange(selS, selS); } catch(_){} } }
     const hd = $('nl-face-hd');
     hd.classList.toggle('chat', face === 'chat');
     $('nl-face-title').textContent = face === 'chat' ? 'Horizon' : 'Overview';

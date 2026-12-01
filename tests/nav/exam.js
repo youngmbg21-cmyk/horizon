@@ -84,5 +84,8 @@ module.exports = [
   ['why is december short?', 'ai'], ['what is my runway', 'ai'], ['can I afford a trip to Japan', 'ai'], ['should I retire at 60', 'ai'],
   ['raise my savings to 30 000 from next year', 'ai'], ['change groceries to 8000', 'ai'], ['add a trip to Rome in May costing 20000', 'ai'],
   ['groceries are about 8 500 now', 'ai'], ['how much do I spend on food', 'ai'], ['is my plan ok', 'ai'], ['tell me a joke', 'ai'],
+  ['change my date of birth', 'nl-yourplan/all'], ['add a child', 'nl-yourplan/all'], ['add my partner', 'nl-yourplan/all'], ['mina barn', 'nl-yourplan/all'],
+  ['how do I change my date of birth', 'chapter:birth-date'], ['how do i add my children', 'chapter:children'], ['how do I add my partner', 'chapter:partner'],
+  ['save 2000 more a month', 'ai'], ['show me what happens if rent goes up', 'ai'], ['help me understand my pension', 'ai'], ['mina utgifter', 'nl-money/plan'], ['visa planen', 'nl-money/plan'],
   ['what would happen if markets fall', 'ai'], ['take me to the moon base', 'ai'], ['open the spaceship', 'ai'], ['where are my unicorns', 'ai'], ['explain the 4% rule', 'ai'],
 ];

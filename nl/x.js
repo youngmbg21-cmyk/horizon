@@ -31,7 +31,7 @@
   X.rate = () => (typeof rate === 'function' ? rate() : 1) || 1;
   X.sym = () => (typeof sym === 'function' ? sym() : 'kr');
   X.shown = v => Math.round((Number(v) || 0) * X.rate());                       // plan amount → the number shown in a box
-  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s) return null; const n = (typeof parseNum === 'function' ? parseNum(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? Math.round(n / X.rate()) : null; };
+  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s || !/\d/.test(s)) return null; const n = (typeof parseMoney === 'function' ? parseMoney(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? Math.round(n / X.rate()) : null; };   // money: "27.500" is 27 500; letters only = nothing typed
   X.plural = (n, one, many) => n === 1 ? one : many;
   X.go = (panel, tab) => { const u = NLP.ui(panel); u.tab = tab; u.chosen = null; u.open = null; NLP.go(panel); };
 
@@ -62,7 +62,7 @@
       const n = FE.retirement.numbers(), sim = n && n._simResult;
       spendM = n ? Number(n.totalExp) || 0 : null;
       if(sim && sim.labels && sim.labels.length && spendM > 0){
-        const starts = (state.externalAssets || []).filter(a => a.assetType === 'pension' && (Number(a.monthlyPayout) || 0) > 0).map(a => Number(a.startAge ?? state.retirementAge) || 0);
+        const starts = (typeof getPensionAssets === 'function' ? getPensionAssets() : []).filter(a => (Number(a.monthlyPayout) || 0) > 0).map(a => Number(a.startAge ?? state.retirementAge) || 0);
         const age = Math.max(Number(state.retirementAge) || 0, ...starts);
         let i = sim.labels.indexOf(age); if(i < 0) i = sim.labels.length - 1;
         penShare = Math.max(0, Math.min(1, (Number(sim.pensionNet[i]) || 0) / (spendM * 12)));
@@ -81,7 +81,7 @@
       spendM, penShare,
       income: (state.baseIncome || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
       // Pensions: a pension with no start age of its own starts when you retire.
-      pensions: (state.externalAssets || []).filter(a => a.assetType === 'pension').map(a => ({
+      pensions: (typeof getPensionAssets === 'function' ? getPensionAssets() : []).map(a => ({
         name:a.name || 'Pension', start:Number(a.startAge ?? state.retirementAge) || 0, end:a.endAge ? Number(a.endAge) : null, monthly:Number(a.monthlyPayout) || 0, follows:a.startAge == null })),
       costs: (state.baseExpenses || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
     };

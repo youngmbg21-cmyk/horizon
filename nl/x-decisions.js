@@ -85,7 +85,7 @@
     }
     const s = status(d), pct = X.figNow().pct, L = X.figNow().lifeExp, id = X.js(d.id);
     const had = d.snap && d.snap.pct != null;
-    const headline = had && pct != null ? (d.snap.pct === pct ? `${d.what}. The plan is as sure today as it was then: ${pct} of 100 futures last to ${L}.` : `You decided this when ${d.snap.pct} of 100 futures lasted. Today it is ${pct}.`) : d.what + '.';
+    const headline = had && pct != null ? (d.snap.pct === pct ? `${NLP.h(d.what)}. The plan is as sure today as it was then: ${pct} of 100 futures last to ${L}.` : `You decided this when ${d.snap.pct} of 100 futures lasted. Today it is ${pct}.`) : NLP.h(d.what) + '.';
     const graphic = had && pct != null ? X.bars2([{ label:X.monthYear(d.keptAt || d.at), pct:d.snap.pct, value:d.snap.pct + ' of 100', soft:true }, { label:'Today', pct, value:pct + ' of 100' }]) : '';
     const groups = [{ title:'Your reason', rows:[X.door(d.why ? NLP.quote(d.why) : 'None written yet', null, { label:d.why ? 'Change the reason' : 'Write the reason', onclick:`NLDC.open('${id}')` })] }];
     const hold = [];

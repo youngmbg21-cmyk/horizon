@@ -58,6 +58,12 @@
       const e = B[key];
       if(e){ if(same(e.was, cur)){ delete B[key]; touched = true; } return; }
       if(!same(was, cur) && was != null){ B[key] = { was, at:now, label }; touched = true; }
+      // Saving: also keep what years and months with their own saving had, so
+      // "Back to" puts those back too (a "save more" change moves them together).
+      if(key === 'baseSavings' && B[key] && B[key].at === now){
+        const own = (o, f) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v && v.savings != null).map(([k, v]) => [k, Number(v.savings) || 0]));
+        B[key].years = own(old.yearlyBases); B[key].months = own(old.monthlyOverrides);
+      }
     };
     Object.keys(SCALAR).forEach(k => { if(!same(old[k], state[k])) note(k, old[k], state[k], SCALAR[k].name); });
     [['baseExpenses','e:'], ['baseIncome','i:']].forEach(([f, pre]) => {
@@ -86,7 +92,14 @@
       NLP.toast(label + ' · saved', '', { label:'Undo', fn:() => { state[key] = keep; if(typeof invalidateSelectors === 'function') invalidateSelectors(); save(); } });
       return;
     }
+    const e = beforeStore()[key] || {};
     NLP.record(label, s => {
+      if(key === 'baseSavings'){
+        // Years and months that moved with the saving go back with it; one changed since on purpose keeps its own amount.
+        const delta = (Number(s.baseSavings) || 0) - (Number(b.was) || 0);
+        Object.entries(e.years || {}).forEach(([y, v]) => { const yb = s.yearlyBases && s.yearlyBases[y]; if(yb && yb.savings != null && Math.round(yb.savings) === Math.round(v + delta)) yb.savings = v; });
+        Object.entries(e.months || {}).forEach(([k, v]) => { const o = s.monthlyOverrides && s.monthlyOverrides[k]; if(o && o.savings != null && Math.round(o.savings) === Math.round(v + delta)) o.savings = v; });
+      }
       if(SCALAR[key]){ s[key] = b.was; return; }
       const m = /^([ei]):(.+)$/.exec(key), it = lineMap(s[m[1] === 'e' ? 'baseExpenses' : 'baseIncome'])[m[2]];
       if(!it) throw new Error(`${b.label} is no longer in your plan`); it.amount = b.was;
@@ -121,13 +134,27 @@
     catch(err){ console.warn('[nl] explain', err); base = { sig, snap, at:now }; return; }
     const hist = (state.nl && state.nl.history) || [], h0 = hist[0];
     const what = h0 && !h0.undone && h0.at >= base.at - 2000 ? String((h0.items || [])[0] || '') : '';
-    cur = { at:now, ctx:ctxNow(), fromSig:from.sig, fromSnap:from.snap, f0, f1, what:keepFrom && cur.what ? (what && what !== cur.what ? cur.what + ' · and more' : cur.what) : what,
+    cur = { at:now, ctx:ctxAtChange || ctxNow(), fromSig:from.sig, fromSnap:from.snap, f0, f1, what:keepFrom && cur.what ? (what && what !== cur.what && !/ · and more$/.test(cur.what) ? cur.what + ' · and more' : cur.what) : what,
       changed:F.filter(k => JSON.stringify(from.snap[k] === undefined ? null : from.snap[k]) !== JSON.stringify(state[k] === undefined ? null : state[k])), histAt:h0 ? h0.at : 0 };
     base = { sig, snap, at:now };
+    // Already on to something else since the change: keep the explanation for
+    // "Before your change", but don't cover what the person is doing now.
+    if(movedOnAt > changedAt + 300 || (ctxAtChange && !sameCtx(ctxAtChange, ctxNow()))) cur = null;
+    ctxAtChange = null;
     NLP.refreshPanel();
   }
-  let t = null;
-  const later = () => { clearTimeout(t); t = setTimeout(() => { if(NLP.typingDelay() > 100){ later(); return; } try { settle(); } catch(err){ console.warn('[nl] explain', err); } }, 1200); };
+  let t = null, changedAt = 0, movedOnAt = 0, ctxAtChange = null;
+  // The person moved on (pressed or typed in the page, not in the side panel):
+  // the explanation steps aside, so the page's own panel (and its button) shows.
+  const movedOn = e => {
+    const el = e.target; if(!el || !el.closest) return;
+    if(el.closest('#nl-side') || !el.closest('#app .content')) return;
+    movedOnAt = Date.now();
+    if(cur && movedOnAt - cur.at > 300){ cur = null; NLP.refreshPanel(); }
+  };
+  document.addEventListener('click', movedOn, true);
+  document.addEventListener('input', movedOn, true);
+  const later = () => { if(!t){ changedAt = Date.now(); ctxAtChange = ctxNow(); } clearTimeout(t); t = setTimeout(() => { if(NLP.typingDelay() > 100){ later(); return; } t = null; try { settle(); } catch(err){ console.warn('[nl] explain', err); } }, 1200); };
   if(typeof bus !== 'undefined') bus.on('state:changed', later);
   setTimeout(() => { try { settle(); } catch(_){} }, 1600);
 

@@ -49,7 +49,11 @@
     const prev = (typeof getPrevMonthEntry === 'function') ? getPrevMonthEntry() : null;
     if(prev && prev.key === key) return { key, incomeItems:prev.incomeItems, expenseItems:prev.expenseItems, savings:prev.savings, chained:false, entry:prev };
     const e = getEffective(y, m);
-    return { key, incomeItems:e.incomeItems.slice(), expenseItems:e.expenseItems.slice(), savings:e.savings, chained:false, entry:null };
+    // Months outside the chain (earlier this year): add their trip costs too, as the chain does.
+    const trips = [];
+    (state.trips || []).forEach(t => (t.expenses || []).forEach(ex => { if(String(ex.date || '').slice(0, 7) !== key || !(Number(ex.amount) > 0)) return;
+      trips.push({ id:`trip-${t.id}-${ex.id}`, name:`${t.icon || '✈️'} ${t.name || 'Trip'} · ${ex.name || 'Cost'}`, amount:Number(ex.amount) || 0, type:'variable', fromTrip:true, tripId:t.id, tripExpenseId:ex.id }); }));
+    return { key, incomeItems:e.incomeItems.slice(), expenseItems:e.expenseItems.slice().concat(trips), savings:e.savings, chained:false, entry:null };
   }
 
   // ── The bank file, read for each plan line ────────────────────────────
@@ -247,6 +251,9 @@
   function monthRail(t, v){
     const pc = x => t.inc > 0 ? Math.round(x / t.inc * 100) : 0;
     if(!(t.inc > 0)) return { kind:'ruby', badge:'No income', text:`Nothing comes in in ${monLong(v.key)}.` };
+    // A month is short when its Fun Fund ENDS below zero (as on Forecast and Today).
+    // Spending more than comes in, with the Fun Fund covering it, is not short.
+    if(t.left < 0 && t.end >= 0) return { kind:'amber', badge:'Uses the Fun Fund', text:`Costs and saving are ${money(-t.left)} more than what comes in this month${t.trips ? ` (the trips cost ${money(t.trips)})` : ''}. The Fun Fund covers it and ends ${monLong(v.key)} at ${money(t.end)}.` };
     if(t.left < 0) return { kind:'ruby', badge:'Short', text:`Costs and saving are ${money(-t.left)} more than what comes in this month.${t.trips ? ` The trips this month cost ${money(t.trips)}.` : ''}` };
     if(t.end < 0) return { kind:'ruby', badge:'Short this month', text:`The month leaves ${money(t.left)} for fun, but ${t.carryFrom ? monLong(t.carryFrom) + '’s gap' : 'a gap'} of ${money(-t.carry)} uses it all: ${monLong(v.key)} ends at ${money(t.end)}.` };
     if(pc(t.left) < 5) return { kind:'amber', badge:'Tight', text:`Only ${money(t.left)} is left for fun this month: ${pc(t.left)}% of what comes in.` };
@@ -260,7 +267,7 @@
     let h = row('first', '', 'Comes in', 'Your income lines', '', t.inc, Y.inc);
     h += row('', '−', 'Costs', t.trips ? `Your cost lines, with ${money(t.trips)} of trips` : 'Your cost lines', '', t.cost, Y.cost);
     h += row('', '−', 'Saving', 'Savings target', '', t.sav, Y.sav);
-    h += row('tot' + (t.left < 0 ? ' neg' : ''), '=', 'Left for the Fun Fund', `${String(pct(t.left)).replace('-', '−')}% of what comes in`, t.left < 0 ? NLP.badge('Short', 'ruby') : '', t.left, Y.inc - Y.cost - Y.sav);
+    h += row('tot' + (t.left < 0 ? ' neg' : ''), '=', 'Left for the Fun Fund', `${String(pct(t.left)).replace('-', '−')}% of what comes in`, t.left < 0 ? (t.end >= 0 ? NLP.badge('Uses the Fun Fund', 'amber') : NLP.badge('Short', 'ruby')) : '', t.left, Y.inc - Y.cost - Y.sav);
     if(t.carry){
       h += row('', t.carry < 0 ? '−' : '+', t.carry < 0 ? `Carried over from ${monLong(t.carryFrom)}` : `Left over from ${monLong(t.carryFrom)}`, t.carry < 0 ? `${monLong(t.carryFrom)} spent more than it had` : '', t.carry < 0 ? NLP.badge('Short', 'ruby') : '', Math.abs(t.carry), null);
       h += row('tot' + (t.end < 0 ? ' neg' : ''), '=', `Fun Fund at the end of ${monLong(v.key)}`, '', t.end < 0 ? NLP.badge('Short', 'ruby') : '', t.end, null);
@@ -812,50 +819,20 @@
       links:[{ label:'Cancel', short:'Cancel', onclick:'NLM.close()' }] };
   }
   NLM.yScope = function(id, v){ const ed = ui().edit || (ui().edit = {}); if(!ed.yScopes) ed.yScopes = {}; ed.yScopes[id] = v; NLP.renderPage(PANEL); };
-  // Put one field of a year plan in place, for that year only or from that year on,
-  // without changing what any other year shows.
-  function putYearField(s, year, field, value, only, nextBefore){
-    if(!s.yearlyBases) s.yearlyBases = {};
-    const yb = s.yearlyBases, b = yb[String(year)] || (yb[String(year)] = {});
-    const ownOther = ['income','expenses','savings'].some(f => f !== field && b[f] != null);
-    const carryNext = v => { const n = yb[String(year + 1)] || (yb[String(year + 1)] = {}); if(n[field] == null){ n[field] = clone(v); if(!('cascade' in n)) n.cascade = true; } };
-    if(only){
-      b[field] = value;
-      if(!ownOther || b.cascade === false) b.cascade = false;
-      else carryNext(nextBefore);              // this year keeps flowing its other fields: hold the next year as it was
-    } else {
-      b[field] = value;
-      if(!ownOther || b.cascade !== false) b.cascade = true;
-      else { const n = yb[String(year + 1)] || (yb[String(year + 1)] = {}); n[field] = clone(value); if(!('cascade' in n)) n.cascade = true; }
-    }
-  }
   NLM.saveYear = function(year){
     const st = ui(), ch = yearTyped(year);
     if(!ch.length){ NLP.toast('Type a new amount in a line first.', 'warn'); return; }
     const label = ch.length === 1 ? `${ch[0].name}: ${money(ch[0].amount)} → ${money(ch[0].to)} a month · ${whenOf(ch[0], year)}`
       : `${year}: ${ch.length} lines changed (${ch.map(c => `${c.name} ${whenOf(c, year)}`).join(', ')})`;
-    const thisBase = resolveYearBase(year), nextBase = resolveYearBase(year + 1), afterBase = resolveYearBase(year + 2);
-    const ok = NLP.record(label, s => {
-      const sav = ch.find(c => c.id === 'sav');
-      if(sav) putYearField(s, year, 'savings', sav.to, sav.only, nextBase.savings);
-      ['expenses', 'income'].forEach(field => {
-        const mine = ch.filter(c => c.id[0] === (field === 'expenses' ? 'e' : 'i')); if(!mine.length) return;
-        const list = clone(thisBase[field] || []);
-        mine.forEach(c => { const it = list[+c.id.slice(1)]; if(!it) throw new Error(`${c.name} is no longer in ${year}`); it.amount = c.to; });
-        const nextList = nextBase[field] || [], onward = mine.filter(c => !c.only);
-        const sameAhead = JSON.stringify(thisBase[field] || []) === JSON.stringify(nextList);
-        if(!onward.length) putYearField(s, year, field, list, true, nextList);                 // every change is for this year only
-        else if(onward.length === mine.length && sameAhead) putYearField(s, year, field, list, false, nextList);   // every change carries on
-        else {
-          // Some carry on, some don't (or this year already differs from the next): this year gets
-          // its own list, and the next year takes ITS list with only the carrying-on amounts.
-          putYearField(s, year, field, list, true, nextList);
-          const later = clone(nextList);
-          onward.forEach(c => { const it = later.find(x => norm(x.name) === norm(c.name)); if(it) it.amount = c.to; });
-          putYearField(s, year + 1, field, later, false, afterBase[field] || []);
-        }
-      });
+    // The shared rule (hzYearPlanApply in index.html): "Only YEAR" changes that year;
+    // "From YEAR on" changes it and each later year that follows it, until another change.
+    const resolved = resolveYearBase(year);
+    const edits = ch.map(c => {
+      const field = c.id === 'sav' ? 'savings' : c.id[0] === 'e' ? 'expenses' : 'income';
+      if(field !== 'savings' && !(resolved[field] || []).some(x => norm(x.name) === norm(c.name))) throw new Error(`${c.name} is no longer in ${year}`);
+      return { field, name:c.name, to:c.to, only:c.only };
     });
+    const ok = NLP.record(label, () => hzYearPlanApply(year, edits));
     if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
   };
   NLM.yearsAll = function(){ const st = ui(); st.yearsAll = !st.yearsAll; NLP.renderPage(PANEL); };
