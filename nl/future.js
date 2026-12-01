@@ -1192,7 +1192,7 @@
     if(w.key === 'spend' || w.trips.length) rows.push({ text:`Trips: ${H(ellip(w.trips.map(t => t.title).join(', '), 80))}`, badge:{ text:w.key === 'spend' ? 'Wobble' : 'Planned', kind:w.key === 'spend' ? 'amber' : 'grey' }, link:{ label:'Open Plans', onclick:"NLP.go('nl-plans')" } });
     if(w.isRet) rows.push({ text:'The years you stop working and start taking from savings', badge:{ text:'Change-over', kind:'amber' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });
     const kidEv = b.events.filter(e => e.type === 'child');
-    if(kidEv.length) rows.push({ text:H(kidEv.map(e => e.title).join(', ')), badge:{ text:'Family', kind:'steel' }, link:{ label:'Open Setup', onclick:"NLP.go('nl-setup')" } });
+    if(kidEv.length) rows.push({ text:H(kidEv.map(e => e.title).join(', ')), badge:{ text:'Family', kind:'steel' }, link:{ label:'Open children', onclick:"nlSetupFocus('kids')" } });
     if(w.pens.length) rows.push({ text:`Pension starts: ${H(w.pens.map(p => p.name).join(', '))}`, badge:{ text:'Info', kind:'steel' }, link:{ label:'Open Accounts', onclick:"NLP.tab('nl-future','accounts')" } });
     if(w.key === 'depleted' || w.key === 'short') rows.push({ text:'Your savings can’t cover your spending here', badge:{ text:'Shortfall', kind:'ruby' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });
     if(w.key === 'penfund') rows.push({ text:'Savings run out, pensions cover the spending', badge:{ text:'Pension-funded', kind:'amber' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });

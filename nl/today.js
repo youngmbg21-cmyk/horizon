@@ -153,7 +153,7 @@
   const GO = {
     pending:() => { if(typeof window.nlFlip === 'function') window.nlFlip('chat'); },
     short:() => goTab('nl-money', 'forecast'), trips:() => goTab('nl-plans', 'trips'),
-    runout:() => goTab('nl-future', 'runway'), pension:() => goTab('nl-future', 'accounts'), profile:() => NLP.go('nl-setup'),
+    runout:() => goTab('nl-future', 'runway'), pension:() => goTab('nl-future', 'accounts'), profile:() => NLP.go('nl-yourplan'),
     rates:() => { NLP.ui('nl-settings').tab = 'general'; NLP.go('nl-settings'); setTimeout(() => document.getElementById('nlst-row-rates')?.scrollIntoView({ block:'center' }), 80); },
   };
   function needs(d){

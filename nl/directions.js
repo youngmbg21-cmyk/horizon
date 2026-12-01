@@ -54,10 +54,10 @@
   }
 
   // ── Places (pages and tabs) ──────────────────────────────────────────────
-  const PAGE = { 'nl-yourplan':'Set up your plan', 'nl-cando':'What Horizon can do', 'nl-today':'Today', 'nl-money':'Money plan', 'nl-plans':'Plans', 'nl-future':'Future', 'nl-notebook':'Notebook', 'nl-setup':'Set up', 'nl-settings':'Settings' };
+  const PAGE = { 'nl-yourplan':'Set up your plan', 'nl-cando':'What Horizon can do', 'nl-today':'Today', 'nl-money':'Money plan', 'nl-plans':'Plans', 'nl-future':'Future', 'nl-notebook':'Notebook', 'nl-settings':'Settings' };
   const TAB = { 'nl-today':{ how:'How are we doing', needs:'Needs you', week:'This week', review:'Full review' }, 'nl-money':{ plan:'Plan', waiting:'Waiting', forecast:'Forecast', years:'Years ahead', bank:'Bank files', history:'History' },
     'nl-plans':{ trips:'Trips', places:'Places to retire', goals:'Goals', life:'Life changes' }, 'nl-future':{ runway:'Runway', compare:'Compare', accounts:'Accounts', wall:'Life wall' }, 'nl-notebook':{ files:'Files', notes:'Notes', reports:'Reports', decisions:'Decisions' },
-    'nl-setup':{ all:'All', filled:'Filled', needed:'Needed', optional:'Optional' }, 'nl-yourplan':{ all:'All', needed:'Needed', done:'Done' }, 'nl-cando':{}, 'nl-settings':{ general:'General', assistant:'Assistant', sync:'Sync and backup' } };
+    'nl-yourplan':{ all:'All', needed:'Needed', optional:'Optional', done:'Done' }, 'nl-cando':{}, 'nl-settings':{ general:'General', assistant:'Assistant', sync:'Sync and backup' } };
   const SEC = { 'nl-today':'today', 'nl-money':'money', 'nl-plans':'plans', 'nl-future':'future', 'nl-notebook':'notebook' };
   const placeName = pl => pl.label || (PAGE[pl.p] + (pl.tab && TAB[pl.p][pl.tab] && TAB[pl.p][pl.tab] !== PAGE[pl.p] ? ' → ' + TAB[pl.p][pl.tab] : ''));
 
@@ -88,14 +88,11 @@
     { id:'notes', p:'nl-notebook', tab:'notes', words:['notes','journal','diary','anteckningar','dagbok'] },
     { id:'reports', p:'nl-notebook', tab:'reports', words:['reports','saved reports','rapporter'] },
     { id:'decisions', p:'nl-notebook', tab:'decisions', words:['decisions','my decisions','decision diary','decision','beslut','mina beslut'] },
-    { id:'yourplan', p:'nl-yourplan', tab:'all', words:['set up your plan','set up my plan','all my settings','every setting','plan settings','my whole plan','stall in min plan','alla installningar'] },
-    { id:'yourplan-needed', p:'nl-yourplan', tab:'needed', words:['settings still needed','unfinished settings','what is left to set up','installningar som saknas'] },
-    { id:'yourplan-done', p:'nl-yourplan', tab:'done', words:['finished settings','settings done','klara installningar'] },
+    { id:'yourplan', p:'nl-yourplan', tab:'all', words:['set up your plan','set up my plan','all my settings','every setting','plan settings','my whole plan','stall in min plan','alla installningar','setup','set up','profile','about me','my details','onboarding','profil','mina uppgifter'] },
+    { id:'yourplan-needed', p:'nl-yourplan', tab:'needed', words:['settings still needed','unfinished settings','what is left to set up','installningar som saknas','needed details','missing details','what setup needs','saknade uppgifter'] },
+    { id:'yourplan-optional', p:'nl-yourplan', tab:'optional', words:['optional settings','optional details','valfria uppgifter','valfria installningar'] },
+    { id:'yourplan-done', p:'nl-yourplan', tab:'done', words:['finished settings','settings done','klara installningar','filled in details','what i filled in','ifyllda uppgifter'] },
     { id:'cando', p:'nl-cando', words:['what can horizon do','what can you do','what can this app do','features','vad kan horizon gora','funktioner'] },
-    { id:'setup', p:'nl-setup', tab:'all', words:['setup','set up','profile','about me','my details','onboarding','profil','mina uppgifter'] },
-    { id:'setup-needed', p:'nl-setup', tab:'needed', words:['needed details','missing details','what setup needs','saknade uppgifter'] },
-    { id:'setup-filled', p:'nl-setup', tab:'filled', words:['filled in details','what i filled in','ifyllda uppgifter'] },
-    { id:'setup-optional', p:'nl-setup', tab:'optional', words:['optional details','valfria uppgifter'] },
     { id:'settings', p:'nl-settings', tab:'general', words:['settings','preferences','options','installningar'] },
     { id:'settings-assistant', p:'nl-settings', tab:'assistant', words:['assistant settings','ai settings','assistentinstallningar'] },
     { id:'sync', p:'nl-settings', tab:'sync', words:['sync','sync and backup','backup','synk','sakerhetskopia'] },
@@ -145,8 +142,8 @@
     T('reports', 'Find a saved report', { p:'nl-notebook', tab:'reports' }, ['saved reports','my reports','saved analysis','old reviews','rapporter']),
     T('yourplan', 'Set up your plan', { p:'nl-yourplan', tab:'all' }, ['set up my plan','where do i set things up','change my settings','how do i set my savings','all my settings','plan settings','stall in min plan']),
     T('cando', 'See what Horizon can do', { p:'nl-cando' }, ['what can horizon do','what can you do','what can this app do','show me the features','what is horizon for','vad kan horizon gora']),
-    T('profile', 'Change your details', { p:'nl-setup', tab:'all' }, ['my profile','my details','change my name','citizenship','home base','household','my age','date of birth','my birthday','children','my kids','our children','partner','about me','profil','medborgarskap','fodelsedatum','barn','mina barn']),
-    T('retire-age', 'Change your retirement age', { p:'nl-setup', tab:'all', setup:'retire' }, ['retirement age','retire at','when i retire','retire earlier','retire later','pensionsalder','ga i pension']),
+    T('profile', 'Change your details', { p:'nl-yourplan', tab:'all', row:'name' }, ['my profile','my details','change my name','citizenship','home base','household','my age','date of birth','my birthday','children','my kids','our children','partner','about me','profil','medborgarskap','fodelsedatum','barn','mina barn']),
+    T('retire-age', 'Change your retirement age', { p:'nl-yourplan', tab:'all', row:'retire' }, ['retirement age','retire at','when i retire','retire earlier','retire later','pensionsalder','ga i pension']),
     T('currency', 'Change the currency', { p:'nl-settings', tab:'general', set:'currency' }, ['currency','change currency','show in dollars','show in euros','show in kronor','sek','usd','eur','kes','valuta','byt valuta']),
     T('rates', 'Update exchange rates', { p:'nl-settings', tab:'general', set:'rates' }, ['exchange rates','conversion rates','fx rates','currency rates','update rates','vaxelkurs','valutakurs']),
     T('money-view', 'Show today’s money or future money', { p:'nl-settings', tab:'general', set:'displayMode' }, ['todays money','future money','nominal','real terms','inflation adjusted','dagens pengar','nominellt']),
@@ -177,7 +174,7 @@
     if(pl.info === 'how'){ nlShowHow(); return { ok:true }; }
     if(pl.info === 'history'){ nlShowHistory(); return { ok:true }; }
     if(pl.menu){ const m = document.getElementById('nl-menu'); if(m && m.hidden) nlMenu(); return { ok:true }; }
-    if(pl.p !== 'nl-setup' && pl.p !== 'nl-settings' && !onboardOK()) return { blocked:'setup' };
+    if(!['nl-setup','nl-yourplan','nl-settings'].includes(pl.p) && !onboardOK()) return { blocked:'setup' };
     const ui = NLP.ui(pl.p);
     if(pl.tab) ui.tab = pl.tab;
     ui.chosen = pl.row != null ? pl.row : null; ui.open = null;
@@ -376,7 +373,7 @@
     c.push(Object.assign({ role:'assistant', kind:'dir', id, at:Date.now(), content:text, buttons:buttons || [] }, extra || {}));
     return id;
   }
-  const RULE_SETUP = 'Horizon needs your citizenship and home base before it can open that page, because taxes and pensions depend on them. You can lift this yourself by finishing Setup.';
+  const RULE_SETUP = 'Horizon needs your citizenship and home base before it can open that page, because taxes and pensions depend on them. You can lift this yourself: fill in citizenship and home on Set up your plan.';
   // Act on a decision. Returns true when handled (the AI is not called).
   function act(d, text){
     if(!d) return false;
@@ -384,7 +381,7 @@
     const doingNote = d.doing ? ' I only take you there: pressing the button is yours to do.' : '';
     if(d.kind === 'go'){
       const r = land(d.pl);
-      if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-setup' } }]); return true; }
+      if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'all', row:'home' } }]); return true; }
       const where = d.what ? `**${d.what}** in ${placeName(d.pl)}` : `**${placeName(d.pl)}**`;
       const book = d.task && BOOK()[d.task] ? [{ label:'How do I do it?', chapter:d.task }] : [];
       say(`Here is ${where}.${syncNote(d.pl)}${doingNote}`, book);
@@ -416,7 +413,7 @@
   });
   function press(id, j){
     const c = chat() || []; const m = c.find(x => x.id === id); const b = m && m.buttons && m.buttons[j]; if(!b) return;
-    if(b.go){ const r = land(b.go); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-setup' } }]); save(); NLP.refreshPanel(); } return; }
+    if(b.go){ const r = land(b.go); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'all', row:'home' } }]); save(); NLP.refreshPanel(); } return; }
     if(b.chapter){ chapterMsg(b.chapter); save(); NLP.refreshPanel(); return; }
     if(b.guide){ guide(b.guide); return; }
     if(b.book){ openBook(b.book); return; }
@@ -471,16 +468,13 @@
       s.push({ t:'Press **Set up your plan**.', target:'#nlst-yourplan', done:() => at() === 'nl-yourplan' }); }
     else if(pl.p === 'nl-cando'){ s.push({ t:'Press **New look ▾** in the black bar.', target:'#nl-menu-btn', done:() => !document.getElementById('nl-menu')?.hidden || at() === 'nl-cando' });
       s.push({ t:'Press **What Horizon can do**.', target:'#nl-menu-cando', done:() => at() === 'nl-cando' }); }
-    else if(pl.p === 'nl-setup'){ s.push({ t:'Press the gear (**Settings**) at the top right.', target:'#nl-gear', done:() => at() === 'nl-settings' || at() === 'nl-setup' });
-      s.push({ t:'Press the **General** tab.', target:`.panel.active button[role=tab][onclick*="'general')"]`, done:() => at() === 'nl-setup' || (at() === 'nl-settings' && NLP.tabOf('nl-settings', 'general') === 'general') });
-      s.push({ t:'Press **Change in Setup** (or **Finish setup**).', target:'#nlst-row-about button', done:() => at() === 'nl-setup' }); }
     if(pl.tab && TAB[pl.p][pl.tab]) s.push({ t:`Press the **${TAB[pl.p][pl.tab]}** tab.`, target:`.panel.active button[role=tab][onclick*="'${pl.tab}')"]`, done:() => at() === pl.p && NLP.tabOf(pl.p, Object.keys(TAB[pl.p])[0]) === pl.tab });
     return s;
   }
   function guide(id){
     stopGuide(true);
     const steps = guideSteps(id); if(!steps.length) return;
-    if(TASK[id].place.p && TASK[id].place.p !== 'nl-setup' && TASK[id].place.p !== 'nl-settings' && !onboardOK()){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-setup' } }]); save(); NLP.refreshPanel(); return; }
+    if(TASK[id].place.p && !['nl-setup','nl-yourplan','nl-settings'].includes(TASK[id].place.p) && !onboardOK()){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'all', row:'home' } }]); save(); NLP.refreshPanel(); return; }
     G = { id, steps, i:0, el:null };
     if(isPhone() && NLP.closeSheet) NLP.closeSheet();
     advanceDone(); paint();
@@ -551,7 +545,7 @@
   // ── For other files and the tests ────────────────────────────────────────
   window.NLD = {
     read, PLACES, TASKS, press, openBook, guide:id => guide(id), next, stop:() => stopGuide(),
-    go(id){ const t = TASK[id], p = PLACES.find(x => x.id === id); const pl = t ? t.place : p; if(!pl) return; const r = land(pl); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-setup' } }]); save(); NLP.refreshPanel(); } },
+    go(id){ const t = TASK[id], p = PLACES.find(x => x.id === id); const pl = t ? t.place : p; if(!pl) return; const r = land(pl); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'all', row:'home' } }]); save(); NLP.refreshPanel(); } },
     guideState:() => G ? { id:G.id, i:G.i, n:G.steps.length, step:G.steps[G.i] && G.steps[G.i].t, target:!!G.el } : null,
     guideSteps, findTarget, placeName, misses,
     missesHtml(){ const m = misses(); if(!m.length) return '<div class="nls-val">None yet</div><p class="nl-cs">When Horizon cannot place what you typed, the words are kept here for 90 days, so the task list can learn them.</p>';
