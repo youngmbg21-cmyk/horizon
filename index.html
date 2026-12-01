@@ -9533,12 +9533,17 @@ function getLifeWallData(gran) {
       // (an employer pension such as ITP1 is not taken from your income). The
       // same measure as Today's "Saving each month: X% of income".
       const fullYearAppContrib = monthsIn > 0 ? (Number(p.appYearlyContrib) || 0) * 12 / monthsIn : 0;
+      // Saving rate, the same measure as Today: what the Money plan saves over
+      // what comes in, month by month (one-month changes and January bonuses
+      // count once, not twelve times). This year: the same next 12 months Today uses.
+      let rateInc = 0, rateSav = 0;
+      for (let k = 0; k < 12; k++) { const d = y === 0 ? new Date(CY, CM + k, 1) : new Date(p.year, k, 1); const e = getEffective(d.getFullYear(), d.getMonth()); rateInc += Number(e.income) || 0; rateSav += Number(e.savings) || 0; }
       const annualIncome   = getEffective(p.year, 0).income   * 12;
       const annualExpenses = getEffective(p.year, 0).expenses * 12;
       yearMap[p.year] = { year: p.year, age: p.age,
         netWorth: p.total, realNetWorth: p.realTotal,
         inRetirement: false, depleted: false, shortfall: 0,
-        actualIncome: annualIncome, annualExpenses, annualContrib: fullYearContrib, annualAppContrib: fullYearAppContrib };
+        actualIncome: annualIncome, annualExpenses, annualContrib: fullYearContrib, annualAppContrib: fullYearAppContrib, rateInc, rateSav };
     });
 
     if (sim) {
@@ -9585,8 +9590,8 @@ function getLifeWallData(gran) {
       const avgIncome   = Math.round(slice.reduce((s, y) => s + y.actualIncome,   0) / slice.length);
       const avgExpenses = Math.round(slice.reduce((s, y) => s + y.annualExpenses,  0) / slice.length);
       const avgContrib  = Math.round(avgAnnualContrib);
-      const avgAppContrib = slice.reduce((s, y) => s + (y.annualAppContrib || 0), 0) / slice.length;
-      const savingsRate = avgIncome > 0 ? Math.round(avgAppContrib / avgIncome * 100) : 0;
+      const rInc = slice.reduce((s, y) => s + (y.rateInc || 0), 0), rSav = slice.reduce((s, y) => s + (y.rateSav || 0), 0);
+      const savingsRate = rInc > 0 ? Math.round(rSav / rInc * 100) : 0;
 
       // Coverage compares AFTER-TAX income with after-tax spending, using
       // the pension actually paid in these years (not the lifetime average).
@@ -20530,7 +20535,8 @@ function hzMaskIds(text){
   const isDate = v => /^(?:19|20)\d{2}[-\/.](?:0?[1-9]|1[0-2])(?:[-\/.](?:0?[1-9]|[12]\d|3[01]))?$/.test(v) || /^(?:19|20)\d{2}$/.test(v);
   const isAmount = v => /^\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{1,2})?$/.test(v) || /^\d+[.,]\d{1,2}$/.test(v);
   const afterMoney = rest => /^\s?(?:kr|sek|eur|usd|kes|:-|€|\$|£|%|kronor|per |a month|i månaden|\/mån)/i.test(rest);
-  const rule = (words, loose) => new RegExp('((?<![a-zåäö])(?:' + words + ')\\s*[:#.]?\\s*)((?:[A-Z]{1,4}[- ]?)?\\d[\\d \\-\\/.,]*\\d)', 'gi');
+  // Between the word and the number: ":", "#", ".", "=", "(", or "is" / "är" / "was".
+  const rule = (words, loose) => new RegExp('((?<![a-zåäö])(?:' + words + ')\\s*(?:[:#.=]|\\(|(?<![a-zåäö])(?:is|är|ar|was|var)(?![a-zåäö]))?\\s*\\(?\\s*)((?:[A-Z]{1,4}[- ]?)?\\d[\\d \\-\\/.,]*\\d)', 'gi');
   const hide = loose => (m, lead, val, off, all) => {
     const pre = (/^[A-Za-z]+/.exec(val) || [''])[0];
     if(pre && pre !== pre.toUpperCase()) return m;                 // a normal word, not a letter prefix

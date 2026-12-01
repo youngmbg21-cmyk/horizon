@@ -295,14 +295,16 @@
       for(const x of payments.concat(lumps)) if(!String(x.source || '').trim()) return { error:`Say where "${x.name}" comes from (a file and [ref], or "your answer"). Never estimate cover.` };
       const files = await notebookCover();
       const pl = planLines();
-      let incStops = pl.inc.filter(i => wordIn(i.name, who)), incOther = pl.inc.filter(i => !wordIn(i.name, who) && !wordIn(i.name, surv) && i.amount > 0);
-      const survLines = pl.inc.filter(i => wordIn(i.name, surv));
+      // A line with both names ("Anna & Erik rental") is shared: it carries on, counted once.
+      const both = i => wordIn(i.name, who) && wordIn(i.name, surv);
+      let incStops = pl.inc.filter(i => wordIn(i.name, who) && !both(i)), incOther = pl.inc.filter(i => (both(i) || (!wordIn(i.name, who) && !wordIn(i.name, surv))) && i.amount > 0);
+      const survLines = pl.inc.filter(i => wordIn(i.name, surv) && !both(i));
       // No income line carries the name of the person who dies (e.g. one line called
       // "Income"): the unnamed lines cannot be counted on top of the survivor's own
       // income, or the household income is counted twice. They are treated as
       // stopping, and the assistant is told to ask.
-      const incUnclear = !incStops.length && incOther.length > 0;
-      if(incUnclear){ incStops = incOther; incOther = []; }
+      const incUnclear = !incStops.length && incOther.some(i => !both(i));
+      if(incUnclear){ incStops = incOther.filter(i => !both(i)); incOther = incOther.filter(both); }
       const stopNames = incStops.map(i => i.name);
       const survPlan = survLines.reduce((t, x) => t + x.amount, 0), survNow = survLines.reduce((t, x) => t + x.thisMonth, 0);
       const survIncome = Number.isFinite(+input.survivor_income_monthly) && +input.survivor_income_monthly >= 0 ? +input.survivor_income_monthly : survPlan;

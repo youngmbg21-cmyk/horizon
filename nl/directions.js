@@ -14,7 +14,7 @@
 
   // ── Words ────────────────────────────────────────────────────────────────
   const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’'`]/g, '').replace(/&/g, ' and ');
-  const STOP = new Set(('a an the my me i im to of for in on at and or is it this that with from please pls just some any your you we our up there here page tab section screen ' +
+  const STOP = new Set(('a an the my me i im to of for in on at and or is it this that with from please pls just some any your you we our up there here page tab section screen list lista ' +
     'want like would could can will let lets need get got thing things go goto open opening show showing see find take bring where wheres whats which ' +
     'en ett den det de min mitt mina jag till av for i pa och eller ar att med fran vill kan ga gaa visa oppna var hitta sidan fliken mig du snalla').split(' '));
   const stem = w => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 5 && w.endsWith('ing') ? w.slice(0, -3) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
@@ -31,7 +31,7 @@
   }
   // Everyday words that look like other words ("lean"/"loan"/"clean", "back"/"backup",
   // "lost"/"cost", "clear"/"cleaning"): only an exact match (or a plain plural) counts.
-  const NOFUZZY = new Set(['lean','loan','loans','clean','clear','back','lost','cost','costs','rate','rates','help','last','list','late','lend']);
+  const NOFUZZY = new Set(['lean','loan','loans','clean','clear','back','lost','cost','costs','rate','rates','help','last','list','late','lend','utgifter','uppgifter']);
   function sim(a, b){
     if(a === b) return 1;
     if(NOFUZZY.has(a) || NOFUZZY.has(b)) return (a + 's' === b || b + 's' === a) ? 0.9 : 0;
@@ -43,7 +43,7 @@
     return 0;
   }
   // Same word with a typo (not a longer or shorter word).
-  const typo = (a, b) => a === b || (Math.min(a.length, b.length) >= 5 && lev(a, b, 1) <= 1) || (Math.min(a.length, b.length) >= 8 && lev(a, b, 2) <= 2);
+  const typo = (a, b) => a === b || (!NOFUZZY.has(a) && !NOFUZZY.has(b) && ((Math.min(a.length, b.length) >= 5 && lev(a, b, 1) <= 1) || (Math.min(a.length, b.length) >= 8 && lev(a, b, 2) <= 2)));
   // How well a phrasing (list of tokens) covers the query tokens.
   function score(phr, q){
     if(!phr.length || !q.length) return 0;
@@ -75,7 +75,7 @@
     { id:'history', p:'nl-money', tab:'history', words:['history','change history','changes','log','audit','historik','andringar'] },
     { id:'plans', p:'nl-plans', tab:'trips', words:['plans','planer'] },
     { id:'trips', p:'nl-plans', tab:'trips', words:['trips','travel','holidays','vacations','fun fund','resor','semester','resa'] },
-    { id:'places', p:'nl-plans', tab:'places', words:['places to retire','places','retire abroad','cities','where to retire','compare cities','platser','pensionsort'] },
+    { id:'places', p:'nl-plans', tab:'places', words:['places to retire','places','retire abroad','cities','where to retire','where can we retire','where can i retire','retire cheaply','cheap places','compare cities','platser','pensionsort','var kan vi bo'] },
     { id:'goals', p:'nl-plans', tab:'goals', words:['goals','my goals','goal','mal','mina mal'] },
     { id:'life', p:'nl-plans', tab:'life', words:['life changes','life change','life events','life event','livshandelser','livsforandringar'] },
     { id:'future', p:'nl-future', tab:'runway', words:['future','framtid','framtiden'] },
@@ -106,7 +106,7 @@
     T('needs', 'See what needs you', { p:'nl-today', tab:'needs' }, ['what needs attention','what should i fix','problems','warnings','things to do','what needs me','vad behover goras']),
     T('week', 'See what is new this week', { p:'nl-today', tab:'week' }, ['what changed this week','what is new this week','weekly summary','monday note','news about my plan','since last monday','vad har hant','veckans nyheter']),
     T('review', 'Read the full review', { p:'nl-today', tab:'review' }, ['full review','financial review','analyse my finances','ai financial analysis','health check','review my plan','granska min ekonomi']),
-    T('expenses', 'Change a monthly expense', { p:'nl-money', tab:'plan', filt:'expenses' }, ['change an expense','edit expenses','my expenses','costs','spending','bills','budget lines','monthly costs','categories','groceries budget','utgifter','kostnader','andra utgift']),
+    T('expenses', 'Change a monthly expense', { p:'nl-money', tab:'plan', filt:'expenses' }, ['change an expense','edit expenses','my expenses','mina utgifter','vara utgifter','costs','spending','bills','budget lines','monthly costs','categories','groceries budget','utgifter','kostnader','andra utgift']),
     T('income', 'Change your income', { p:'nl-money', tab:'plan', filt:'income' }, ['change my income','edit income','salary','pay','wages','earnings','paycheck','inkomst','lon','andra inkomst']),
     T('savings-target', 'Change how much you save each month', { p:'nl-money', tab:'plan', filt:'savings', row:'sav' }, ['savings target','savings','my savings','monthly savings','save more','save less','how much i save','what i save','what we save','savings goal','sparmal','spara mer','manadssparande']),
     T('add-line', 'Add a new expense or income line', { p:'nl-money', tab:'plan' }, ['add an expense','new expense','add a cost','add a bill','add a line','new budget line','add income line','add subscription','lagg till utgift','ny kostnad']),
@@ -302,7 +302,7 @@
     walk:/^(walk me through|walk through|guide me( through)?|show me how( to)?|teach me how( to)?|take me through|visa mig hur|guida mig( genom)?)\b/,
     question:/^(why|what|whats|when|which|who|should|would|will|is|are|am|was|were|does|did|do i have|do we have|do we|have i|have we|can i afford|can we|can i retire|could i|could we|show me what happens|explain|tell me|describe|varfor|vad|nar|vilken|ska|borde|racker|har jag|forklara|hur mycket|how much|how many|how long|how is|how are|hows)\b/,
     polite:/^(could|can|would|will) you (please )?|^please |^kan du |^skulle du /,
-    navverb:/\b(take me|go to|goto|open|show me|show|find|where|bring me|navigate|jump to|ga till|oppna|visa|var ar|var finns|hitta)\b/,
+    navverb:/\b(take me|go to|goto|open|show me|show|find|where|bring me|navigate|jump to|list|ga till|oppna|visa|lista|var ar|var finns|hitta)\b/,
     changeNum:/\b(change|set|raise|lower|increase|reduce|cut|make|move|add|put|save|spara|andra|hoj|sank|lagg|minska|oka)\b/,
   };
   const strip = (s, rx) => s.replace(rx, '').trim();
@@ -335,9 +335,15 @@
       return null;
     }
     // "plan" / "my plan" (one plan, not "plans") is the Money plan.
-    if(/^((open|show( me)?|go to|take me to) )?((my|our|the) )?plan$|^(min|var) plan$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'plan' } };
+    if(/^((open|show( me)?|go to|take me to|visa|oppna|ga till) )?((my|our|the|min|var|mitt) )?(plan|planen)$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'plan' } };
+    // "What happens if…" (with or without "show me") is a question for the assistant.
+    if(/^(show me |tell me )?what (happens|would happen|if)\b|^vad (hander|skulle handa|om)\b/.test(s)) return null;
+    // Doing, with an amount ("save 2000 more a month", "spara 2000 kr mer"), or
+    // removing a line: the assistant prepares it. Moving is never doing.
+    if(/\b(save|spara|add|lagg till|put|pay|betala)\b/.test(s) && /\b\d[\d ]*\b/.test(s.replace(/\b(in|from|until|till|by|i|fran|ar|year|aret)\s+(19|20)\d\d\b/g, ''))) return null;   // "2000" is an amount; "from 2028" is a year
+    if(/^(please )?(remove|delete|drop|ta bort|radera)\b/.test(s)) return null;
     // "I need help with my budget": asking for advice, not for the help sheet.
-    if(!hasNav && /\b(help (me )?with|need help|hjalp (mig )?med)\b/.test(s) && !/\b(assistant|horizon|app)\b/.test(s)) return null;
+    if(/\b(help (me )?(with|understand|to|figure)|need help|explain|hjalpa? (mig )?(med|att|forsta)|forklara)\b/.test(s) && !/\b(assistant|horizon|app|appen)\b/.test(s)) return null;
     // A worry or a remark about money is something to talk about, not a place to go.
     if(!hasNav && /\b(too (low|high|much|little|small|big)|went (up|down)|scary|worried|worrying|afraid|killing|lost my|for (lag|hog|lite|mycket)|orolig|radd)\b/.test(s)) return null;
     if(!hasNav && /^(when can|can (i|we) (retire|afford))\b/.test(s)) return null;
