@@ -62,7 +62,7 @@
       const n = FE.retirement.numbers(), sim = n && n._simResult;
       spendM = n ? Number(n.totalExp) || 0 : null;
       if(sim && sim.labels && sim.labels.length && spendM > 0){
-        const starts = (state.externalAssets || []).filter(a => a.assetType === 'pension' && (Number(a.monthlyPayout) || 0) > 0).map(a => Number(a.startAge ?? state.retirementAge) || 0);
+        const starts = (typeof getPensionAssets === 'function' ? getPensionAssets() : []).filter(a => (Number(a.monthlyPayout) || 0) > 0).map(a => Number(a.startAge ?? state.retirementAge) || 0);
         const age = Math.max(Number(state.retirementAge) || 0, ...starts);
         let i = sim.labels.indexOf(age); if(i < 0) i = sim.labels.length - 1;
         penShare = Math.max(0, Math.min(1, (Number(sim.pensionNet[i]) || 0) / (spendM * 12)));
@@ -81,7 +81,7 @@
       spendM, penShare,
       income: (state.baseIncome || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
       // Pensions: a pension with no start age of its own starts when you retire.
-      pensions: (state.externalAssets || []).filter(a => a.assetType === 'pension').map(a => ({
+      pensions: (typeof getPensionAssets === 'function' ? getPensionAssets() : []).map(a => ({
         name:a.name || 'Pension', start:Number(a.startAge ?? state.retirementAge) || 0, end:a.endAge ? Number(a.endAge) : null, monthly:Number(a.monthlyPayout) || 0, follows:a.startAge == null })),
       costs: (state.baseExpenses || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
     };
