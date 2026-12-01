@@ -577,7 +577,7 @@
     const sc = state.retirementScenario || 'baseline';
     let actions = '';
     if(tab === 'runway') actions = `<div class="nl-seg" role="group" aria-label="Lifestyle">${Object.keys(SC).map(k => `<button type="button" aria-pressed="${k === sc}" onclick="NLF.scen('${k}')">${SC[k]}</button>`).join('')}</div>`;
-    else if(tab === 'accounts') actions = NLP.pill('+ Account that grows', 'NLF.accAdd()') + NLP.pill('+ Pension that pays', 'NLF.penOpen()');
+    else if(tab === 'accounts') actions = NLP.pill('+ Account that grows', 'NLF.accAdd()') + NLP.pill('+ Pension that pays', 'NLF.penOpen()') + (window.NLMP ? NLP.pill('Bring in from minPension', 'NLMP.start()', 'id="nlf-minpension"') : '');
     else actions = `<div class="nl-seg" role="group" aria-label="Years in a brick">${[1,2,5].map(g => `<button type="button" aria-pressed="${g === gran()}" onclick="NLF.gran(${g})">${g} yr</button>`).join('')}</div>`;
     const head = NLP.head({ title:'Future', panel:P, actions, tabs:[
       { key:'runway', label:'Runway', on:tab === 'runway' },
@@ -594,7 +594,7 @@
     if(tab === 'accounts' && tb) NLP.rows(tb, P, id => {
       const st = U();
       if(id === 'sav'){ st.open = st.open === 'sav' ? null : 'sav'; NLP.renderPage(P); if(st.open) setTimeout(() => document.getElementById('nlf-sv-g')?.focus(), 60); return; }
-      if(id === 'pen-sug') return;
+      if(id === 'pen-sug' || /^mp-/.test(String(id))) return;
       if(id === 'pen-none'){ st.penForm = !st.penForm; st.open = st.penForm ? id : null; NLP.renderPage(P); return; }
       st.open = st.open === id ? null : id; NLP.renderPage(P);
     });
@@ -907,6 +907,8 @@
         <div class="nl-inrow">${NLP.pill('Add this pension', 'NLF.penAddForm()')}${NLP.link('Cancel', 'NLF.penShowForm()')}</div></div>` : '';
       rows.push(`<tr data-nl-row="pen-none"><td class="mk">·</td><td><span class="nm">${pens.length ? 'New pension' : 'Pensions'}</span><span class="sub">${pens.length ? 'Type what it pays you each month once you retire' : 'None added yet'}</span>${form}${st.penForm ? '' : `<span class="nl-inrow">${NLP.link('Add a pension', 'NLF.penShowForm()')}${NLP.link('Tell Horizon about your pension', 'NLF.askPension()')}</span>`}</td><td class="k">${pens.length ? 'Pension' : NLP.badge('Missing', 'amber')}</td><td class="r"></td><td class="r"></td><td class="r"></td>${base ? '<td class="r"></td>' : ''}<td class="r"></td></tr>`);
     }
+    // Pensions read from a minPension file, highlighted until saved (nl/x-minpension.js).
+    if(window.NLMP && NLMP.active()) rows.unshift(NLMP.rows(base));
     const table = `<div class="nl-tbl-wrap"><table class="nl-tbl nlf-acct" id="nlf-tbl"><thead><tr><th></th><th>Account</th><th>Kind</th><th class="r">Now</th><th class="r">Added a month</th><th class="r">Growth</th>${base ? `<th class="r" title="Since ${H(monthWords(base.m))}">Change</th>` : ''}<th class="r">At ${ra}</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
     return `<div class="nl-two nlf-two">${nwCard()}${card}</div>` + table;
   }
@@ -1031,7 +1033,7 @@
 
   function overview(){
     const tab = NLP.tabOf(P, 'runway');
-    if(tab === 'accounts') return ovAccounts();
+    if(tab === 'accounts'){ const o = window.NLMP && NLMP.active() ? NLMP.overview() : null; return o || ovAccounts(); }
     if(tab === 'wall') return ovWall();
     return ovRunway();
   }
