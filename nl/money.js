@@ -661,6 +661,45 @@
     return out;
   }
   function scopeOf(id){ const ed = ui().edit || {}; return (ed.yScopes && ed.yScopes[id]) || 'from'; }
+  // Every line's amount as it stands in the boxes (typed, or as it was).
+  function yearNow(year){
+    return yearLines(year).map(l => {
+      const el = document.getElementById('nlm-yamt-' + l.id), raw = el ? el.value.trim() : '';
+      const ok = raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0;
+      return Object.assign({}, l, { now:ok ? (parseMoney(raw) === toShown(l.amount) ? l.amount : fromShown(raw)) : l.amount });
+    });
+  }
+  function yearSum(year, trips){
+    const ls = yearNow(year), sum = g => ls.filter(l => l.group === g).reduce((t, l) => t + (Number(l.now) || 0), 0);
+    const inc = sum('Income'), cost = sum('Costs'), sav = sum('Saving'), left = inc - cost - sav;
+    return { inc, cost, sav, left, trips:Number(trips) || 0, yearLeft:left * 12 - (Number(trips) || 0) };
+  }
+  // The guard rail: is the money going out more than what comes in?
+  function yearRail(t){
+    const pc = v => t.inc > 0 ? Math.round(v / t.inc * 100) : 0;
+    if(!(t.inc > 0)) return { kind:'ruby', badge:'No income', text:'Nothing comes in this year, so every cost and the saving is short.' };
+    if(t.left < 0) return { kind:'ruby', badge:'Short', text:`Costs and saving are ${money(-t.left)} a month more than what comes in. Lower a cost or the saving.` };
+    if(t.yearLeft < 0) return { kind:'ruby', badge:'Short this year', text:`Each month leaves ${money(t.left)}, but the trips this year (${money(t.trips)}) take more than that.` };
+    if(pc(t.left) < 5) return { kind:'amber', badge:'Tight', text:`Only ${money(t.left)} a month is left for fun: ${pc(t.left)}% of what comes in.` };
+    return { kind:'green', badge:'OK', text:`${money(t.left)} a month is left for fun: ${pc(t.left)}% of what comes in.` };
+  }
+  function yearTotalsHtml(year, trips){
+    const t = yearSum(year, trips), r = yearRail(t), pc = v => t.inc > 0 ? Math.max(0, Math.min(100, v / t.inc * 100)) : 0;
+    const row = (sign, name, m, y, cls) => `<div class="nlm-ysum ${cls || ''}"><span class="sg">${sign}</span><span class="nm">${H(name)}</span><span class="r">${m == null ? '' : H(money(m))}</span><span class="r">${y == null ? '' : H(money(y))}</span></div>`;
+    let h = `<div class="nlm-ysum hd"><span></span><span></span><span class="r">Each month</span><span class="r">The year</span></div>`;
+    h += row('', 'Comes in', t.inc, t.inc * 12);
+    h += row('−', 'Costs', t.cost, t.cost * 12);
+    h += row('−', 'Saving', t.sav, t.sav * 12);
+    h += row('=', 'Left for the Fun Fund', t.left, t.left * 12, 'tot' + (t.left < 0 ? ' neg' : ''));
+    if(t.trips) h += row('−', 'Trips this year, from Plans', null, t.trips) + row('=', 'Fun Fund for the year', null, t.yearLeft, 'tot' + (t.yearLeft < 0 ? ' neg' : ''));
+    // Where each kr goes: costs, saving, fun (a thin bar), and the guard rail in words.
+    const over = t.left < 0;
+    h += `<div class="nlm-ybar" role="img" aria-label="Costs ${Math.round(pc(t.cost))}%, saving ${Math.round(pc(t.sav))}%, left ${Math.round(pc(Math.max(0, t.left)))}% of what comes in"><i class="c" style="width:${pc(t.cost)}%"></i><i class="s" style="width:${over ? Math.max(0, 100 - pc(t.cost)) : pc(t.sav)}%"></i><i class="f" style="width:${pc(Math.max(0, t.left))}%"></i></div>`;
+    h += `<div class="nlm-ykey"><span><s class="c"></s>Costs ${Math.round(t.inc > 0 ? t.cost / t.inc * 100 : 0)}%</span><span><s class="s"></s>Saving ${Math.round(t.inc > 0 ? t.sav / t.inc * 100 : 0)}%</span><span><s class="f"></s>Left for fun ${String(Math.round(t.inc > 0 ? t.left / t.inc * 100 : 0)).replace('-', '−')}%</span></div>`;
+    h += `<div class="nlm-yrail">${NLP.badge(r.badge, r.kind)}<span>${H(r.text)}</span></div>`;
+    return h;
+  }
+  NLM.yearTotalsHtml = yearTotalsHtml;
   function yearEditor(row){
     const st = ui(); if(!st.edit) st.edit = {};
     let h = `<tr class="nlm-ed"><td></td><td colspan="6"><div class="nlm-edbox nlm-yed">`;
@@ -672,6 +711,7 @@
       h += `<div class="nlm-yline"><span class="nm">${H(l.name)}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${l.id}" class="nl-num-in" value="${H(toShown(l.amount))}" aria-label="${H(l.name)}, each month" oninput="NLM.yTyping(${row.year})" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveYear(${row.year});}"> <span class="nlm-cur">${H(curSym())} a month</span></span>` +
         `<span class="nl-seg nlm-yscope" role="group" aria-label="${H(l.name)}: which years"><button type="button" aria-pressed="${only}" onclick="NLM.yScope('${l.id}','only')">Only ${row.year}</button><button type="button" aria-pressed="${!only}" onclick="NLM.yScope('${l.id}','from')">From ${row.year} on</button></span></div>`;
     });
+    h += `<div class="nlm-ygrp">The year’s sum</div><div class="nlm-ytot" id="nlm-ytot" data-year="${row.year}" data-trips="${Math.round(Number(row.trips) || 0)}">${yearTotalsHtml(row.year, row.trips)}</div>`;
     h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">Save with the black button at the bottom of the side panel, or press Enter.</span>${NLP.link('Cancel', 'NLM.close()')}</div></div></td></tr>`;
     return h;
   }
@@ -685,14 +725,16 @@
   }
   let yT = null;
   NLM.yTyping = function(year){
+    const tb = document.getElementById('nlm-ytot'); if(tb) tb.innerHTML = yearTotalsHtml(year, Number(tb.dataset.trips) || 0);
     const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b) b.textContent = yearSaveLabel(year);
     clearTimeout(yT); yT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, 600);
   };
   function yearEditOverview(year){
-    const ch = yearTyped(year);
+    const ch = yearTyped(year), tb = document.getElementById('nlm-ytot'), rail = yearRail(yearSum(year, tb ? Number(tb.dataset.trips) || 0 : 0));
+    const railDoor = { title:'The year’s sum', rows:[door(H(rail.text), { text:rail.badge, kind:rail.kind })] };
     const rows = ch.slice(0, 6).map(c => door(H(c.name), { text:c.only ? `${year} only` : `From ${year} on`, kind:c.only ? 'amber' : 'steel' }, null, H(`${money(c.amount)} → ${money(c.to)} a month`)));
     return { headline:ch.length ? `${ch.length} line${ch.length > 1 ? 's' : ''} to change in ${year}.` : `Change ${year}: type new amounts in the list.`,
-      groups:rows.length ? [{ title:'What will change', rows }] : [{ title:'How it works', rows:[door('Every line has its own box and its own years', null, null, H(`Change as many as you like, then save them together. Each line says “Only ${year}” or “From ${year} on”.`))] }],
+      groups:rows.length ? [railDoor, { title:'What will change', rows }] : [railDoor, { title:'How it works', rows:[door('Every line has its own box and its own years', null, null, H(`Change as many as you like, then save them together. Each line says “Only ${year}” or “From ${year} on”.`))] }],
       button:ch.length ? { label:yearSaveLabel(year), onclick:`NLM.saveYear(${year})` } : { label:'Nothing changed yet', disabledWhy:'Type a new amount in a line first.' },
       links:[{ label:'Cancel', short:'Cancel', onclick:'NLM.close()' }] };
   }
@@ -1224,6 +1266,23 @@
 #panel-nl-money .nlm-yed .nlm-ygrp { font:500 11.5px/1.4 var(--nl-sans); letter-spacing:.07em; text-transform:uppercase; color:var(--nl-quiet); margin:14px 0 2px; }
 #panel-nl-money .nlm-yed .nlm-yline { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px 16px; align-items:center; padding:6px 0; border-bottom:1px solid var(--nl-line); max-width:860px; }
 #panel-nl-money .nlm-yed .nlm-yscope button { padding:3px 10px; font-size:12.5px; }
+#panel-nl-money .nlm-ytot { max-width:860px; }
+#panel-nl-money .nlm-ysum { display:grid; grid-template-columns:22px minmax(0,1fr) 140px 150px; gap:12px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--nl-line); font-variant-numeric:tabular-nums; }
+#panel-nl-money .nlm-ysum.hd { font-size:12.5px; color:var(--nl-detail); padding-top:2px; }
+#panel-nl-money .nlm-ysum .sg { color:var(--nl-quiet); text-align:center; }
+#panel-nl-money .nlm-ysum .nm { font-weight:500; }
+#panel-nl-money .nlm-ysum .r { text-align:right; white-space:nowrap; }
+#panel-nl-money .nlm-ysum.tot { background:var(--nl-chosen); font-weight:600; border-radius:6px; padding-left:4px; padding-right:8px; }
+#panel-nl-money .nlm-ysum.tot.neg { background:#FBE5E3; color:#8F2A22; }
+#panel-nl-money .nlm-ybar { display:flex; height:12px; border-radius:4px; overflow:hidden; background:var(--nl-pill); margin:12px 0 5px; }
+#panel-nl-money .nlm-ybar i { display:block; height:100%; }
+#panel-nl-money .nlm-ybar .c, #panel-nl-money .nlm-ykey s.c { background:#9A9AA2; }
+#panel-nl-money .nlm-ybar .s, #panel-nl-money .nlm-ykey s.s { background:var(--nl-accent); }
+#panel-nl-money .nlm-ybar .f, #panel-nl-money .nlm-ykey s.f { background:#B9A77E; }
+#panel-nl-money .nlm-ykey { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12.5px; color:var(--nl-detail); }
+#panel-nl-money .nlm-ykey s { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:-1px; text-decoration:none; }
+#panel-nl-money .nlm-yrail { display:flex; gap:10px; align-items:baseline; margin:10px 0 4px; font-size:13.5px; }
+@container (max-width:760px){ #panel-nl-money .nlm-ysum { grid-template-columns:18px minmax(0,1fr) 110px 120px; gap:8px; } }
 @container (max-width:760px){ #panel-nl-money .nlm-yed .nlm-yline { grid-template-columns:minmax(0,1fr) auto; } #panel-nl-money .nlm-yed .nlm-yscope { grid-column:1 / -1; justify-self:start; } }
 #panel-nl-money .nlm-yed .nlm-yline .nm { font-weight:500; overflow-wrap:anywhere; }
 #panel-nl-money .nlm-yed .nlm-yline .nl-num-in { width:120px; }
