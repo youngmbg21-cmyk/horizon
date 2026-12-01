@@ -1,8 +1,9 @@
 /* ══ NEW LOOK (L+S) · Setup by chat, and Settings ═══════════════════════════
    Two pages:
-   · nl-setup    — "Set up Horizon": open fields filled by typing or by the
-                   assistant (fill_setup puts DRAFTS here; nothing is saved
-                   until the person presses "Save and start").
+   · Setup       — the About you questions. No longer a page: they are the
+                   first group of "Set up your plan" (nl/x-yourplan.js),
+                   answered in its side panel. fill_setup puts DRAFTS there;
+                   nothing is saved until the person presses the black button.
    · nl-settings — "Settings": currency, money mode, language, growth
                    numbers, Claude key, sync status and backups.
    In the new look the classic welcome wizard (#welcome-modal) and the
@@ -13,7 +14,19 @@
   'use strict';
   if(!window.NLP || typeof state === 'undefined') return;
   const H = NLP.h;
-  const SETUP = 'nl-setup', SETTINGS = 'nl-settings';
+  const SETUP = 'nl-setup', SETTINGS = 'nl-settings', YP = 'nl-yourplan';
+  // Setup is no longer a page of its own: its questions are the "About you"
+  // rows of Set up your plan (nl/x-yourplan.js), answered in the side panel.
+  // This file keeps the drafts, the editors, the save and the setup chat.
+  let soonT = null;
+  function redraw(){
+    clearTimeout(soonT);
+    const a = document.activeElement, id = a && a.id, pos = a && typeof a.selectionStart === 'number' ? (() => { try { return a.selectionStart; } catch(_){ return null; } })() : null;
+    const p = typeof state !== 'undefined' ? state.activePanel : null;
+    if(p && NLP.page(p)) NLP.renderPage(p); else NLP.refreshPanel();
+    if(id){ const n = document.getElementById(id); if(n && n !== document.activeElement){ n.focus({ preventScroll:true }); if(pos != null) try { n.setSelectionRange(pos, pos); } catch(_){} } }
+  }
+  const redrawSoon = () => { clearTimeout(soonT); soonT = setTimeout(redraw, 700); };
   const prof = () => (state.profile && typeof state.profile === 'object') ? state.profile : (state.profile = { salary:0, maritalStatus:'', householdIncome:0, goals:'' });
   const words = () => (state.nlSetupWords && typeof state.nlSetupWords === 'object') ? state.nlSetupWords : {};
   const curRate = () => (typeof rate === 'function' ? rate() : 1) || 1;
@@ -60,9 +73,9 @@
     if(sig(k) === sig(savedKids())) delete D().kids; else D().kids = { value:k, words:null };
   }
   const couple = () => ['partnered','married'].includes(val('marital')) || val('people') === 2 || !!val('partnerName') || !!val('partnerBirth');
-  window.nlSetupKidsHas = function(v){ const k = kids(); setKids({ has:k.has === v ? null : v, list:v && !k.list.length ? [{ id:'new' + Date.now().toString(36), name:'', year:'' }] : k.list }); NLP.renderPage(SETUP); };
-  window.nlSetupKidAdd = function(){ const k = kids(), l = k.list.slice(); l.push({ id:'new' + Date.now().toString(36), name:'', year:'' }); setKids({ has:true, list:l }); NLP.renderPage(SETUP); setTimeout(() => document.getElementById('nls-kid-name-' + (l.length - 1))?.focus(), 30); };
-  window.nlSetupKidRemove = function(i){ const k = kids(), l = k.list.slice(); l.splice(i, 1); setKids({ has:l.length ? true : k.has, list:l }); NLP.renderPage(SETUP); };
+  window.nlSetupKidsHas = function(v){ const k = kids(); setKids({ has:k.has === v ? null : v, list:v && !k.list.length ? [{ id:'new' + Date.now().toString(36), name:'', year:'' }] : k.list }); redraw(); };
+  window.nlSetupKidAdd = function(){ const k = kids(), l = k.list.slice(); l.push({ id:'new' + Date.now().toString(36), name:'', year:'' }); setKids({ has:true, list:l }); redraw(); setTimeout(() => document.getElementById('nls-kid-name-' + (l.length - 1))?.focus(), 30); };
+  window.nlSetupKidRemove = function(i){ const k = kids(), l = k.list.slice(); l.splice(i, 1); setKids({ has:l.length ? true : k.has, list:l }); redraw(); };
   // Income lines: edited right here as a draft list, saved with "Save and start".
   const savedIncome = () => (state.baseIncome || []).map(l => ({ id:l.id, name:l.name || '', amount:Number(l.amount) || 0, type:l.type || 'fixed' }));
   const incomeLines = () => D().incomeLines ? D().incomeLines.value : savedIncome();
@@ -71,8 +84,8 @@
     const same = JSON.stringify(lines.map(l => [l.name, Math.round(l.amount)])) === JSON.stringify(savedIncome().map(l => [l.name, Math.round(l.amount)]));
     if(same) delete D().incomeLines; else D().incomeLines = { value:lines, words:null };
   }
-  window.nlSetupIncAdd = function(){ const l = incomeLines().slice(); l.push({ id:'new' + Date.now().toString(36), name:'', amount:0, type:'fixed' }); setIncomeLines(l); NLP.renderPage(SETUP); setTimeout(() => document.getElementById('nls-inc-name-' + (l.length - 1))?.focus(), 30); };
-  window.nlSetupIncRemove = function(i){ const l = incomeLines().slice(); l.splice(i, 1); setIncomeLines(l); NLP.renderPage(SETUP); };
+  window.nlSetupIncAdd = function(){ const l = incomeLines().slice(); l.push({ id:'new' + Date.now().toString(36), name:'', amount:0, type:'fixed' }); setIncomeLines(l); redraw(); setTimeout(() => document.getElementById('nls-inc-name-' + (l.length - 1))?.focus(), 30); };
+  window.nlSetupIncRemove = function(i){ const l = incomeLines().slice(); l.splice(i, 1); setIncomeLines(l); redraw(); };
 
   // The rows of the Setup page. req = needed before the plan makes sense.
   const ROWS = [
@@ -112,53 +125,6 @@
   }
   const firstRun = () => !onboardOK() || !state.welcomeComplete;
 
-  // Money at retirement, from the app's own projection, with the drafts tried out.
-  function projection(){
-    const d = D();
-    try {
-      return NLP.whatIf(st => {
-        if(d.age) st.currentAge = ageFrom(d.age.value) || st.currentAge;
-        if(d.retire) st.retirementAge = Number(d.retire.value) || st.retirementAge;
-        if(d.incomeLines) st.baseIncome = d.incomeLines.value.map(l => ({ id:l.id, name:l.name || 'Income', amount:Number(l.amount) || 0, type:l.type || 'fixed' }));
-        else if(d.income && sumIncome() <= 0) st.baseIncome = [{ id:'nl-draft', name:'Income', amount:Number(d.income.value) || 0, type:'fixed' }];
-      }, () => {
-        // Start at what the accounts hold today (as Today does), then each
-        // year-end: year 0 ends in December, the retirement year ends this month.
-        const cur = Number(state.currentAge) || 0, ytr = Math.max(0, (Number(state.retirementAge) || 0) - cur);
-        const now = (typeof getInvestmentAssets === 'function' ? getInvestmentAssets() : []).reduce((s, a) => s + (Number(a.balance) || 0), 0);
-        const out = [{ age:cur, v:now }];
-        getProjection().forEach((r, y) => {
-          const age = y === ytr ? cur + ytr : cur + y + (12 - CM) / 12;
-          if(age > out[out.length - 1].age) out.push({ age, v:(state.displayMode === 'nominal' ? r.total : r.realTotal) || 0 });
-        });
-        return out;
-      });
-    } catch(err){ return []; }
-  }
-  function chartTitle(pts){
-    if(!pts || pts.length < 2) return 'Your money at retirement shows once your ages are set.';
-    const last = pts[pts.length - 1];
-    return `Your money at ${last.age}: about ${NLP.moneyShort(last.v)}`;
-  }
-  function drawProjection(w, h){
-    const pts = projection();
-    if(pts.length < 2) return `<div class="nl-empty"><p>Set a retirement age above your age to see this.</p></div>`;
-    const mx = Math.max(1, ...pts.map(p => p.v)), mn = Math.min(0, ...pts.map(p => p.v));
-    const yt = NLP.ticks(mn, mx, 3, v => NLP.moneyShort(v));
-    const a0 = pts[0].age, a1 = pts[pts.length - 1].age, span = a1 - a0;
-    const step = span > 30 ? 10 : span > 12 ? 5 : span > 5 ? 2 : 1;
-    const xt = [[a0, String(a0)]]; for(let a = Math.ceil((a0 + 1) / step) * step; a < a1; a += step) if(a - a0 >= step / 2 && a1 - a >= step / 2) xt.push([a, String(a)]); xt.push([a1, String(a1)]);
-    return NLP.chart({ w, h, x:[a0, a1], y:[yt.min, yt.max], yt:yt.ticks, xt, pad:{ l:58, r:20, t:22 }, label:chartTitle(pts),
-      hover:{ n:pts.length, x:i => pts[i].age, title:i => `Age ${Math.round(pts[i].age)}`, rows:i => [{ name:'Your money', value:NLP.money(pts[i].v), color:'#087363' }], y:i => [{ v:pts[i].v, color:'#087363' }] },
-      draw:k => {
-      const xy = pts.map(p => [p.age, p.v]), f = xy[0], l = xy[xy.length - 1];
-      return `<path d="${k.area(xy, Math.max(yt.min, 0))}" fill="#087363" fill-opacity=".10"/><path d="${k.line(xy)}" fill="none" stroke="#087363" stroke-width="2.2"/>`
-        + `<circle cx="${k.sx(f[0])}" cy="${k.sy(f[1])}" r="3.5" fill="#1D1D1F"/><circle cx="${k.sx(l[0])}" cy="${k.sy(l[1])}" r="4" fill="#087363"/>`
-        + `<text class="lab" x="${k.sx(f[0]) + 8}" y="${k.sy(f[1]) - 8}">Now, ${H(NLP.moneyShort(f[1]))}</text>`
-        + `<text class="lab" x="${k.sx(l[0]) - 6}" y="${Math.max(14, k.sy(l[1]) - 9)}" text-anchor="end">${H(NLP.moneyShort(l[1]))} at ${l[0]}</text>`;
-    } });
-  }
-
   // ── Setup: the open fields ──
   function sub(r){
     const d = r.key === 'household' ? (D().marital || D().people) : D()[r.key];
@@ -178,7 +144,7 @@
     const list = typeof countryList === 'function' ? countryList() : [];
     return `<option value="">Choose a country</option>` + list.map(c => `<option value="${H(c.code)}"${c.code === sel ? ' selected' : ''}>${H(c.flag ? c.flag + ' ' : '')}${H(c.name)}</option>`).join('');
   }
-  function fieldHtml(r){
+  function fieldHtml(r, bare){
     const k = r.key; let v = '';
     if(k === 'name') v = `<input type="text" id="nls-name" data-f="name" data-nl-keep="no" autocomplete="given-name" placeholder="What should Horizon call you?" value="${H(val('name'))}">`;
     else if(k === 'citizenship') v = `<select id="nls-citizenship" data-f="citizenship" data-nl-keep="no" class="${val('citizenship') ? '' : 'empty'}">${countryOptions(val('citizenship'))}</select>`;
@@ -214,81 +180,45 @@
         + (d && !D().incomeLines ? `<div class="nls-det">You said ${H(NLP.money(d.value))} a month in all.</div>` : '');
     }
     else if(k === 'goals') v = `<textarea id="nls-goals" data-f="goals" data-nl-keep="no" rows="2" placeholder="A house, a long trip, retiring early…">${H(val('goals'))}</textarea>`;
+    if(bare) return `<div class="nls-ed-f" id="nls-row-${k}"><label class="lb"${['name','citizenship','homeBase','age','retire','goals','partner'].includes(k) ? ` for="nls-${k}"` : ''}>${H(r.label)}</label><div class="v">${v}${sub(r)}</div></div>`;
     return `<div class="nl-field nls-row" id="nls-row-${k}" data-state="${stateOf(r)}"><label class="lb"${['name','citizenship','homeBase','age','retire','goals','income','partner'].includes(k) ? ` for="nls-${k}"` : ''}>${H(r.label)}</label><div class="v">${v}${sub(r)}${k === 'income' ? `<div class="nls-det">Your everyday income. Changes for one month or a future year go in ${NLP.link('Money plan', "NLP.go('nl-money')")}.</div>` : ''}</div><div class="a">${badge(r)}</div></div>`;
   }
 
-  function renderSetup(host){
-    const st = sui(), tab = NLP.tabOf(SETUP, 'all');
-    const all = rows();
-    const by = { filled:[], needed:[], optional:[] }; all.forEach(r => by[stateOf(r)].push(r));
-    const shown = tab === 'all' ? all : by[tab] || all;
-    const pts = projection();
-    host.innerHTML = `<div class="nl-wrap nls">${NLP.head({ title:'Set up Horizon', panel:SETUP, tabs:[
-        { key:'all', label:'All', count:all.length, on:tab === 'all' },
-        { key:'filled', label:'Filled', count:by.filled.length, on:tab === 'filled' },
-        { key:'needed', label:'Needed', count:by.needed.length, on:tab === 'needed' },
-        { key:'optional', label:'Optional', count:by.optional.length, on:tab === 'optional' } ] })}
-      <div class="nls-fields">${shown.length ? shown.map(fieldHtml).join('') : NLP.empty(tab === 'needed' ? 'Nothing is needed. You can start.' : 'Nothing here.')}</div>
-      ${ageProblem() ? `<p class="nls-hint nls-age-why">${H(ageProblem())}</p>` : ''}
-      <section class="nl-cc nls-chart"><h2 class="nl-ct" id="nls-chart-title">${H(chartTitle(pts))}</h2><p class="nl-cs">From your answers, in ${state.displayMode === 'nominal' ? 'future' : 'today’s'} money. It redraws as you fill them in.</p>${NLP.chartBox(drawProjection, 170, 'Money until retirement')}</section>
-    </div>`;
-    wireSetup(host);
-    st.drawn = true;
-  }
-  let liveT = null;
-  function live(host){
-    clearTimeout(liveT);
-    liveT = setTimeout(() => {
-      NLP.mountCharts(host);
-      const t = document.getElementById('nls-chart-title'); if(t) t.textContent = chartTitle(projection());
-      NLP.refreshPanel();
-    }, 120);
-  }
-  function wireSetup(host){
-    host.querySelectorAll('[data-inc]').forEach(el => {
+  // The editors sit in the side panel of Set up your plan, inside .nls-ed.
+  // One set of listeners for the whole document, so a redraw never loses them.
+  const inEd = el => !!(el && el.closest && el.closest('.nls-ed'));
+  function onField(el, kind){
+    if(el.dataset.inc != null){
       const i = Number(el.dataset.i), which = el.dataset.inc;
-      const update = () => {
-        const l = incomeLines().map(x => Object.assign({}, x));
-        if(!l[i]) return;
-        if(which === 'name') l[i].name = el.value; else l[i].amount = el.value === '' ? 0 : Math.max(0, Number(el.value) / curRate());
-        setIncomeLines(l);
-      };
-      // No full redraw while typing: it would drop the box the person is moving into.
-      const refresh = () => { update(); const t = host.querySelector('.nls-inc-total'); if(t) t.textContent = NLP.money(incomeTotal()); live(host); NLP.refreshPanel(); };
-      el.addEventListener('input', refresh);
-      el.addEventListener('change', refresh);
-    });
-    host.querySelectorAll('[data-kid]').forEach(el => {
+      const l = incomeLines().map(x => Object.assign({}, x)); if(!l[i]) return;
+      if(which === 'name') l[i].name = el.value; else l[i].amount = el.value === '' ? 0 : Math.max(0, Number(el.value) / curRate());
+      setIncomeLines(l); redrawSoon(); return;
+    }
+    if(el.dataset.kid != null){
       const i = Number(el.dataset.i), which = el.dataset.kid;
-      const update = () => { const k = kids(), l = k.list.map(x => Object.assign({}, x)); if(!l[i]) return; if(which === 'name') l[i].name = el.value; else { const y = String(el.value).replace(/\D/g, '').slice(0, 4); l[i].year = y === '' ? '' : Number(y); } setKids({ has:true, list:l }); NLP.refreshPanel(); };
-      // No full redraw: it would drop the box the person is moving into. Only the small age note changes.
-      const note = () => { if(which !== 'year') return; const t = el.parentElement && el.parentElement.querySelector('span'); const y = Number(String(el.value).replace(/\D/g, '')); if(t) t.textContent = y >= 1900 ? `born ${y}, about ${Math.max(0, new Date().getFullYear() - y)}` : 'birth year'; };
-      el.addEventListener('input', () => { update(); note(); });
-      el.addEventListener('change', () => { update(); note(); });
-    });
-    host.querySelectorAll('[data-f]').forEach(el => {
-      const f = el.dataset.f;
-      const read = () => {
-        let v = el.value;
-        if(f === 'retire') v = v === '' ? '' : Math.round(Number(v));
-        if(f === 'income') v = v === '' ? '' : Math.max(0, Number(v) / curRate());
-        return v;
-      };
-      if(el.tagName === 'SELECT'){
-        el.addEventListener('change', () => { setDraft(f, el.value); NLP.renderPage(SETUP); });
-        return;
-      }
-      el.addEventListener('input', () => { setDraft(f, read()); live(host); });
-      // Redraw once the cursor has moved on (Tab), so it lands in the next box instead of being dropped.
-      el.addEventListener('change', () => { setDraft(f, read()); setTimeout(() => NLP.renderPage(SETUP), 0); });
-    });
-    host.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
-      const f = b.dataset.pick, v = f === 'people' ? Number(b.dataset.v) : b.dataset.v;
-      setDraft(f, val(f) === v ? (f === 'people' ? null : '') : v);
-      if(f === 'people' && D().people && D().people.value == null && SAVED.people() == null) delete D().people;
-      NLP.renderPage(SETUP);
-    }));
+      const k = kids(), l = k.list.map(x => Object.assign({}, x)); if(!l[i]) return;
+      if(which === 'name') l[i].name = el.value; else { const y = String(el.value).replace(/\D/g, '').slice(0, 4); l[i].year = y === '' ? '' : Number(y); }
+      setKids({ has:true, list:l });
+      if(which === 'year'){ const t = el.parentElement && el.parentElement.querySelector('span'); const y = Number(String(el.value).replace(/\D/g, '')); if(t) t.textContent = y >= 1900 ? `born ${y}, about ${Math.max(0, new Date().getFullYear() - y)}` : 'birth year'; }
+      redrawSoon(); return;
+    }
+    const f = el.dataset.f; if(!f) return;
+    let v = el.value;
+    if(f === 'retire') v = v === '' ? '' : Math.round(Number(v));
+    if(el.tagName === 'SELECT'){ if(kind === 'change'){ setDraft(f, v); redraw(); } return; }
+    setDraft(f, v);
+    // A date box sends half-typed dates while typing: wait for the whole date.
+    if(kind === 'change') setTimeout(redraw, 0); else if(el.type !== 'date') redrawSoon();
   }
+  document.addEventListener('input', e => { if(inEd(e.target)) onField(e.target, 'input'); });
+  document.addEventListener('change', e => { if(inEd(e.target)) onField(e.target, 'change'); });
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest && e.target.closest('.nls-ed [data-pick]'); if(!b) return;
+    const f = b.dataset.pick, v = f === 'people' ? Number(b.dataset.v) : b.dataset.v;
+    setDraft(f, val(f) === v ? (f === 'people' ? null : '') : v);
+    if(f === 'people' && D().people && D().people.value == null && SAVED.people() == null) delete D().people;
+    redraw();
+  });
 
   // ── Save and start ──
   function saveSetup(){
@@ -337,51 +267,38 @@
       keepKeys.forEach(k => { if(before[k] === undefined) delete state[k]; else state[k] = before[k]; });
       if(typeof invalidateSelectors === 'function') invalidateSelectors();
       save(); NLP.toast('Setup undone');
-      if(!onboardOK() && NLP.isOn()) nav(SETUP);
+      if(!onboardOK() && NLP.isOn()) nav(YP);
+      else redraw();
     } });
-    NLP.go('nl-today');
+    if(first) NLP.go('nl-today'); else redraw();
   }
   function skipSetup(){
     sui().draft = {};
     if(!state.welcomeComplete){ state.welcomeComplete = true; save(); }
     NLP.go('nl-today');
   }
+  // Setup lines → the rows of Set up your plan.
+  const ROW_OF = { citizenship:'home', homeBase:'home', marital:'household', people:'household', partnerName:'partner', partnerBirth:'partner', kids:'children' };
+  const rowOf = k => ROW_OF[k] || k;
   function focusField(k){
-    const ui = sui(); if(NLP.tabOf(SETUP, 'all') !== 'all'){ ui.tab = 'all'; NLP.renderPage(SETUP); }
-    const row = document.getElementById('nls-row-' + k); if(!row) return;
-    row.scrollIntoView({ block:'center', behavior:'smooth' });
-    const i = row.querySelector('input,select,textarea,button'); if(i) setTimeout(() => i.focus({ preventScroll:true }), 250);
-  }
-
-  function setupOverview(){
-    const needed = rows().filter(r => stateOf(r) === 'needed'), nd = draftCount();
-    const step = (ok, need) => ok ? 'ok' : (need ? 'on' : '');
-    const about = ROWS.filter(r => ['citizenship','homeBase','age','retire'].includes(r.key)).every(r => r.filled());
-    const money = ROWS.find(r => r.key === 'income').filled(), goals = ROWS.find(r => r.key === 'goals').filled();
-    const graphic = `<div class="nl-counts nls-steps"><div class="${step(about, true)}">About you</div><div class="${step(money, true)}">Money in</div><div class="${step(goals, false)}">Goals</div></div>`;
-    let headline;
-    if(val('citizenship') && val('homeBase')) headline = firstRun() || nd ? 'Almost done. Check the lines on the left, then start.' : 'Your setup is saved. Change any line on the left.';
-    else headline = 'Tell Horizon about yourself.';
-    const groups = [];
-    if(needed.length) groups.push({ title:'Still needed', rows:needed.map(r => ({ text:H(r.label), badge:{ text:'Needed', kind:'amber' }, why:H(r.block ? 'Horizon can’t start without it.' : 'Your plan’s numbers depend on it.'), link:{ label:'Fill in ' + r.label.toLowerCase(), onclick:`nlSetupFocus('${r.key}')` } })) });
-    if(nd){
-      const ks = rows().filter(r => drafted(r)), n = ks.length;
-      groups.push({ title:'Not saved yet', rows:[{ text:`${n} line${n > 1 ? 's' : ''} filled in, not saved`, badge:{ text:'Not saved', kind:'steel' }, why:H(ks.map(r => r.label).join(', ')) + '. Saved when you press ' + H(firstRun() ? 'Save and start' : 'Save changes') + '.' }] });
-    }
-    groups.push({ title:'Talk instead', rows:[{ text:'Tell Horizon in your own words. It asks one question at a time and fills the lines for you.', link:{ label:'Start talking', onclick:"NLP.ask('Help me set up Horizon. Ask me one question at a time.')" } }] });
-    const block = saveBlock();
-    const label = firstRun() ? 'Save and start' : 'Save changes';
-    const links = [];
-    if(onboardOK() && (firstRun() || nd)) links.push({ label:firstRun() ? 'Skip for now' : 'Leave without saving', short:firstRun() ? 'Skip' : 'Leave', onclick:'nlSetupSkip()' });
-    links.push({ label:'Settings', short:'Settings', onclick:"NLP.go('nl-settings')" });
-    const button = (!firstRun() && !nd) ? null : block ? { label, disabledWhy:block } : { label, onclick:'nlSetupSave()' };
-    return { headline, graphic, groups, button, links };
+    if(!NLP.has(YP)) return;
+    if(state.activePanel !== YP) nav(YP);
+    if(window.NLY) NLY.pick_row(rowOf(k));
   }
   window.nlSetupSave = saveSetup;
   window.nlSetupSkip = skipSetup;
   window.nlSetupFocus = focusField;
 
-  NLP.register({ panel:SETUP, section:'setup', label:'Set up', render:renderSetup, overview:setupOverview });
+  // For Set up your plan (nl/x-yourplan.js).
+  const rowBy = k => ROWS.find(x => x.key === k) || null;
+  window.NLS = {
+    editor:keys => `<div class="nls-ed">${keys.map(k => rowBy(k) ? fieldHtml(rowBy(k), true) : '').join('')}${ageProblem() && keys.some(k => ['age','partner','children'].includes(k)) && (val('age') || Number(state.currentAge)) ? `<p class="nls-hint">${H(ageProblem())}</p>` : ''}</div>`,
+    state:k => rowBy(k) ? stateOf(rowBy(k)) : 'optional',
+    drafted:k => !!(rowBy(k) && drafted(rowBy(k))),
+    shown:k => !!(rowBy(k) && (!rowBy(k).hidden || !rowBy(k).hidden())),
+    draftLabels:() => rows().filter(r => drafted(r)).map(r => r.label),
+    draftCount, saveBlock, firstRun, onboardOK, val, kids, curAge, ageFrom, maritalLabel, countryName,
+  };
 
   // ── The assistant fills drafts ──
   function findCountry(s){
@@ -398,7 +315,7 @@
   }
   NLP.addTool({
     def:{ name:'fill_setup',
-      description:'On the Set up Horizon page: put one DRAFT value into a setup line. Nothing is saved; the person checks the lines and presses "Save and start". Call once per line you learned. Pass the person\'s own short words in `words` so the page can quote them.',
+      description:'On the Set up your plan page: put one DRAFT value into an About you line. Nothing is saved; the person checks the lines and presses the save button in the side panel ("Save and start" the first time). Call once per line you learned. Pass the person\'s own short words in `words` so the page can quote them.',
       input_schema:{ type:'object', properties:{
         field:{ type:'string', enum:['name','citizenship','home_base','relationship','people_at_home','date_of_birth','partner_name','partner_date_of_birth','children','retire_at','income','goals'] },
         value:{ type:'string', description:'name: what to call them. citizenship / home_base: a country name or ISO code. relationship: single, partnered, married, divorced or widowed. people_at_home: 1 or 2. date_of_birth / partner_date_of_birth: a full date, YYYY-MM-DD (ask for the date if they give only an age). partner_name: their partner first name. children: "none", or each child as name and birth year separated by commas, e.g. "Ada 2015, Leo 2019". retire_at: whole years. income: total money coming in each month after tax for the household, as a plain number in the currency the person uses in Horizon. goals: a short plain sentence.' },
@@ -406,7 +323,7 @@
       }, required:['field','value'], additionalProperties:false } },
     label:i => 'Filling in ' + String(i && i.field || 'a line').replace(/_/g, ' '),
     run(input){
-      if(state.activePanel !== SETUP) return { error:'The Set up Horizon page is not open. Tell the person they can open it from Settings › About you.' };
+      if(state.activePanel !== YP) return { error:'The Set up your plan page is not open. Tell the person they can open it from the gear (Settings) › Set up your plan.' };
       const f = String(input.field || ''), raw = String(input.value == null ? '' : input.value).trim(), w = input.words ? String(input.words).slice(0, 160) : null;
       let field, v, shown;
       if(f === 'name'){ field = 'name'; v = raw.slice(0, 60); shown = v; }
@@ -427,11 +344,11 @@
       }
       else if(f === 'partner_name'){ field = 'partnerName'; v = raw.slice(0, 60); shown = v; }
       else if(f === 'children'){
-        if(/^(none|no|0|nej|inga)\b/i.test(raw)){ setKids({ has:false, list:[] }); NLP.renderPage(SETUP); return { ok:true, field:f, shown:'No children', saved:false, note:'Draft only. Nothing is saved until the person presses Save and start.' }; }
+        if(/^(none|no|0|nej|inga)\b/i.test(raw)){ setKids({ has:false, list:[] }); redraw(); return { ok:true, field:f, shown:'No children', saved:false, note:'Draft only. Nothing is saved until the person presses the save button in the side panel.' }; }
         const list = raw.split(/[,;]| and | och /).map(x => x.trim()).filter(Boolean).map((x, i) => { const y = (/(19|20)\d{2}/.exec(x) || [])[0]; return { id:'new' + Date.now().toString(36) + i, name:x.replace(/\(?(19|20)\d{2}\)?/, '').replace(/\bborn\b|\bfödd\b/gi, '').trim(), year:y ? Number(y) : '' }; });
         if(!list.length) return { error:'Give each child as name and birth year, e.g. "Ada 2015, Leo 2019", or "none".' };
-        setKids({ has:true, list }); NLP.renderPage(SETUP);
-        return { ok:true, field:f, shown:list.map(c => c.name + (c.year ? ' (' + c.year + ')' : '')).join(', '), saved:false, note:'Draft only. Nothing is saved until the person presses Save and start.' + (list.some(c => !c.year) ? ' Ask for the birth year of any child without one.' : '') };
+        setKids({ has:true, list }); redraw();
+        return { ok:true, field:f, shown:list.map(c => c.name + (c.year ? ' (' + c.year + ')' : '')).join(', '), saved:false, note:'Draft only. Nothing is saved until the person presses the save button in the side panel.' + (list.some(c => !c.year) ? ' Ask for the birth year of any child without one.' : '') };
       }
       else if(f === 'retire_at'){
         const n = Math.round(Number(String(raw).replace(/[^\d.]/g, ''))); if(!(n >= 18 && n <= 100)) return { error:'Give whole years between 18 and 100.' };
@@ -445,9 +362,11 @@
       else return { error:'Unknown field.' };
       setDraft(field, v, w);
       if(!D()[field]) D()[field] = { value:v, words:w };
-      NLP.renderPage(SETUP);
+      // Show the line that was just filled in, so the person can check it.
+      if(['retire','income'].indexOf(field) < 0) NLP.ui(YP).chosen = rowOf(field);
+      redraw();
       const still = rows().filter(r => stateOf(r) === 'needed').map(r => r.label);
-      return { ok:true, field:f, shown:String(shown), saved:false, still_needed:still, note:'Draft only. Nothing is saved until the person presses Save and start.' };
+      return { ok:true, field:f, shown:String(shown), saved:false, still_needed:still, note:'Draft only. Nothing is saved until the person presses the save button in the side panel.' };
     }
   });
   // Dynamic instructions: read each time a message is sent.
@@ -456,14 +375,14 @@
 
 ## Settings the assistant can suggest
 You can suggest a change to these settings with suggest_setting: currency, money shown as today's or future money, language, growth before retiring, inflation, growth after retiring, life expectancy. It never changes anything: the person sees it marked Suggested on the Settings page and presses "Use it". Say so.`;
-    if(typeof state === 'undefined' || state.activePanel !== SETUP) return s;
+    if(typeof state === 'undefined' || state.activePanel !== YP) return s;
     const filled = rows().filter(r => r.filled()).map(r => r.label), needed = rows().filter(r => stateOf(r) === 'needed').map(r => r.label), opt = rows().filter(r => stateOf(r) === 'optional').map(r => r.label);
     return s + `
 
-## The person is on the "Set up Horizon" page
+## The person is on the "Set up your plan" page
 Help them set up Horizon by chatting. Ask friendly, short questions ONE AT A TIME (where they live, their citizenship, who is at home, their date of birth (and their partner's name and date of birth if they have one), whether they have children and their birth years, when they'd like to retire, roughly what comes in each month, and anything they are saving towards).
 Each time you learn something, call fill_setup for that line, with their own short words in "words". Citizenship and home base are required. Then ask the next question.
-fill_setup only puts DRAFTS on the page. Nothing is saved until the person presses "Save and start". Never say anything is saved.
+fill_setup only puts DRAFTS on the page. Nothing is saved until the person presses the save button in the side panel ("Save and start" the first time). Never say anything is saved.
 Lines filled now: ${filled.join(', ') || 'none'}. Still needed: ${needed.join(', ') || 'none'}. Optional and empty: ${opt.join(', ') || 'none'}.
 Amounts the person says are in ${state.currency || 'SEK'}.`;
   } });
@@ -676,7 +595,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       if(window.NLXE){ const on = NLXE.on();
         body += row('explain', 'Explain my changes', `<span class="nl-seg" role="group" aria-label="Explain my changes"><button type="button" aria-pressed="${on}" onclick="NLXE.set(true)">On</button><button type="button" aria-pressed="${!on}" onclick="NLXE.set(false)">Off</button></span>` + det('After you save a change, the side panel says what it means for the next 12 months, your savings, your pension and your retirement spending.')); }
       const ab = aboutSummary();
-      body += row('about', 'About you', `<div class="nls-val">${ab || '<span class="nls-hint">Not set up yet</span>'}</div>` + det(Object.keys(words()).length ? 'From your setup chat' : 'From your setup'), `${!onboardOK() ? NLP.badge('Needed', 'amber') + ' ' : ''}${NLP.link(onboardOK() ? 'Change in Setup' : 'Finish setup', "NLP.go('nl-setup')")}`);
+      body += row('about', 'About you', `<div class="nls-val">${ab || '<span class="nls-hint">Not set up yet</span>'}</div>` + det(Object.keys(words()).length ? 'From your setup chat' : 'From your setup'), `${!onboardOK() ? NLP.badge('Needed', 'amber') + ' ' : ''}${NLP.link(onboardOK() ? 'Change your details' : 'Finish setup', onboardOK() ? "nlSetupFocus('name')" : "nlSetupFocus('home')")}`);
       // Savings growth lives on Future → Accounts (the Savings row).
       ['inflationRate','retirementPostGrowth','lifeExp'].forEach(k => {
         const s = SET[k];
@@ -720,7 +639,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
   function settingsOverview(){
     if(NLP.tabOf(SETTINGS, 'general') === 'sync') return syncOverview();
     const miss = [];
-    if(!onboardOK()) miss.push({ text:'About you is not finished', why:'Citizenship and home base are needed.', link:{ label:'Finish setup', onclick:"NLP.go('nl-setup')" }, btn:{ label:'Finish setup', onclick:"NLP.go('nl-setup')" } });
+    if(!onboardOK()) miss.push({ text:'About you is not finished', why:'Citizenship and home base are needed.', link:{ label:'Finish setup', onclick:"nlSetupFocus('home')" }, btn:{ label:'Finish setup', onclick:"nlSetupFocus('home')" } });
     if(!keyOk()) miss.push({ text:'The assistant needs your Claude key', why:'Without it you can still type everything yourself.', link:{ label:'Add your key', onclick:"nlSettingsKey()" }, btn:{ label:'Add your Claude key', onclick:'nlSettingsKey()' } });
     const sg = tui().sug, sk = Object.keys(sg);
     const si = syncInfo();
@@ -779,14 +698,14 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
     if(!NLP.isOn() || onboardOK() || panel === 'settings' || (typeof VALID_PANELS !== 'undefined' && !VALID_PANELS.includes(panel))) return orig.nav.apply(this, arguments);
     // New look, setup not done: Setup and Settings stay open; everything else waits.
     let target = panel;
-    if(panel !== SETUP && panel !== SETTINGS){
-      target = SETUP;
-      if(state.activePanel === SETUP) NLP.toast('Choose your citizenship and home base first.', 'warn');
+    if(panel !== YP && panel !== SETTINGS){
+      target = YP;
+      if(state.activePanel === YP) NLP.toast('Choose your citizenship and home base first.', 'warn');
     }
     bypass++;
     try { return orig.nav.call(this, target, opts); } finally { bypass--; }
   };
-  const toSetup = () => { closeClassicPopups(); if(state.activePanel !== SETUP && state.activePanel !== SETTINGS) setTimeout(() => { if(NLP.isOn()) nav(SETUP); }, 0); };
+  const toSetup = () => { closeClassicPopups(); if(state.activePanel !== YP && state.activePanel !== SETTINGS) setTimeout(() => { if(NLP.isOn()) nav(YP); }, 0); };
   if(typeof orig.show === 'function') window.showOnboardingBlock = function(){ if(NLP.isOn()){ toSetup(); return; } return orig.show.apply(this, arguments); };
   if(typeof orig.welcome === 'function') window.showWelcomeModal = function(){ if(NLP.isOn()){ toSetup(); return; } return orig.welcome.apply(this, arguments); };
   // The new look switching on or off while setup is not done.
@@ -794,15 +713,22 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
   new MutationObserver(() => {
     const on = NLP.isOn(); if(on === wasOn) return; wasOn = on;
     if(!needsSetup()) return;
-    if(on){ closeClassicPopups(); if(state.activePanel !== SETUP && state.activePanel !== SETTINGS) setTimeout(() => nav(SETUP), 0); }
+    if(on){ closeClassicPopups(); if(state.activePanel !== YP && state.activePanel !== SETTINGS) setTimeout(() => nav(YP), 0); }
     else setTimeout(() => { if(!state.welcomeComplete) orig.welcome && orig.welcome(); else if(!onboardOK()) orig.show && orig.show(); }, 30);
   }).observe(document.documentElement, { attributes:true, attributeFilter:['class'] });
   // First load: the classic boot already opened its pop-ups before this file ran.
-  if(NLP.isOn() && needsSetup()){
-    closeClassicPopups();
-    const want = (location.hash || '').replace(/^#/, '').split('/')[0];
-    nav(want === SETTINGS ? SETTINGS : SETUP);
-  }
+  // Set up your plan is drawn by a later file, so the move waits for the start-up.
+  if(NLP.isOn() && needsSetup()) closeClassicPopups();
+  const boot0 = NLP.boot;
+  NLP.boot = function(){
+    const r = boot0 ? boot0.apply(this, arguments) : undefined;
+    if(NLP.isOn() && needsSetup()){
+      closeClassicPopups();
+      const want = (location.hash || '').replace(/^#/, '').split('/')[0];
+      nav(want === SETTINGS ? SETTINGS : YP);
+    }
+    return r;
+  };
 
   // ══ Styles (scoped to the two pages) ═════════════════════════════════════
   NLP.css('nl-setup-css', `
@@ -851,5 +777,29 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 #panel-nl-settings .nls-sug .nls-det { flex-basis:100%; margin:0; }
 #panel-nl-settings .nls-sug-acts { display:inline-flex; gap:12px; margin-left:auto; }
 .nl-side .nls-steps div { font-size:12.5px; }
+/* The About you editors in the side panel of Set up your plan. */
+html.nl .nl-side .nls-ed { margin:4px 0 2px; }
+html.nl .nl-side .nls-ed-f { padding:8px 0 10px; border-bottom:1px solid var(--nl-line); }
+html.nl .nl-side .nls-ed-f > .lb { display:block; font-size:12.5px; color:var(--nl-detail); margin-bottom:6px; }
+html.nl .nl-side .nls-ed input[type=text], html.nl .nl-side .nls-ed input[type=number], html.nl .nl-side .nls-ed textarea, html.nl .nl-side .nls-ed select, html.nl .nl-side .nls-ed .nls-date, html.nl .nl-side .nls-ed .nls-year {
+  border:0; border-bottom:1px solid var(--nl-edge); border-radius:0; background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); padding:4px 0; outline:0; max-width:100%; }
+html.nl .nl-side .nls-ed input[type=text], html.nl .nl-side .nls-ed textarea, html.nl .nl-side .nls-ed select { width:100%; }
+html.nl .nl-side .nls-ed input:focus, html.nl .nl-side .nls-ed textarea:focus, html.nl .nl-side .nls-ed select:focus { border-bottom-color:var(--nl-accent); }
+html.nl .nl-side .nls-ed input::placeholder, html.nl .nl-side .nls-ed textarea::placeholder { color:var(--nl-detail); font-weight:400; }
+html.nl .nl-side .nls-ed select { cursor:pointer; }
+html.nl .nl-side .nls-ed select.empty { color:#8A5A0A; }
+html.nl .nl-side .nls-ed textarea { resize:vertical; min-height:58px; line-height:1.5; }
+html.nl .nl-side .nls-ed .nls-date { width:150px !important; }
+html.nl .nl-side .nls-ed .nls-year { width:56px !important; }
+html.nl .nl-side .nls-ed .nls-num { display:inline-flex; align-items:baseline; gap:6px; color:var(--nl-detail); font-size:13px; flex-wrap:wrap; }
+html.nl .nl-side .nls-ed .nls-pills { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+html.nl .nl-side .nls-ed .nl-seg { flex-wrap:wrap; }
+html.nl .nl-side .nls-ed .nls-pair { display:flex; flex-direction:column; gap:8px; }
+html.nl .nl-side .nls-ed .nls-inc { display:flex; align-items:baseline; gap:6px 10px; flex-wrap:wrap; padding:6px 0 2px; }
+html.nl .nl-side .nls-ed .nls-inc-name { width:140px !important; }
+html.nl .nl-side .nls-ed .nls-inc .nls-num { flex:1 1 auto; }
+html.nl .nl-side .nls-ed .nls-det { font-size:12.5px; color:var(--nl-detail); margin-top:5px; }
+html.nl .nl-side .nls-ed .nls-sub { margin-top:4px; font-size:13px; }
+html.nl .nl-side .nls-ed .nls-hint { color:#8A5A0A; font-size:12.5px; margin:6px 0 0; }
 `);
 })();

@@ -130,7 +130,7 @@
   // while a text box has the focus (the person is still typing).
   NLP.typingDelay = () => { const a = document.activeElement; return a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|file)$/i.test(a.type))) ? 600 : 60; };
   NLP.rerender = () => { const p = NLP.activePage(); if(p) NLP.renderPage(p.panel); };
-  NLP.go = function(panel){ if(pages[panel] && NLP.isOn()) nav(panel); else nav(NLP.OLD_FOR[panel] || panel); };
+  NLP.go = function(panel){ if(panel === 'nl-setup' && pages['nl-yourplan']) panel = 'nl-yourplan'; if(pages[panel] && NLP.isOn()) nav(panel); else nav(NLP.OLD_FOR[panel] || panel); };
   // The page the top bar should open for a section.
   NLP.sectionTarget = sec => (NLP.isOn() && pages[NLP.SECTIONS[sec]]) ? NLP.SECTIONS[sec] : null;
 
@@ -406,6 +406,8 @@
     transactions:['nl-money','bank'], funfund:['nl-plans','trips'], retireanywhere:['nl-plans','places'], propiq:['nl-plans','places'],
     retirement:['nl-future','runway'], lifewall:['nl-future','wall'], journal:['nl-notebook','notes'], vault:['nl-notebook','reports'],
     settings:['nl-settings'],
+    // Setup is now the About you group of Set up your plan.
+    'nl-setup':['nl-yourplan'],
   };
   const newFor = panel => { const m = NLP.CLASSIC_TO_NEW[panel]; return (m && pages[m[0]]) ? m : null; };
   if(typeof nav === 'function'){

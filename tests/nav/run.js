@@ -47,7 +47,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
   // 2. Reachability: every page/tab is a known place; every place and task is asked for in the exam.
   const appTabs = await page.evaluate(async () => {
     const out = [];
-    for(const p of ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-setup','nl-settings','nl-yourplan','nl-cando']){
+    for(const p of ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-settings','nl-yourplan','nl-cando']){
       NLP.ui(p).tab = undefined; nav(p); await new Promise(r => setTimeout(r, 150));
       const tabs = [...document.querySelectorAll(`#panel-${p} button[role=tab]`)].map(b => (/'([a-z]+)'\)$/.exec(b.getAttribute('onclick') || '') || [])[1]).filter(Boolean);
       if(!tabs.length) out.push(`${p}/`); else tabs.forEach(t => out.push(`${p}/${t}`));
@@ -78,7 +78,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
     const out = []; const text = (window.NL_HANDBOOK || []).map(c => c.title + ' ' + c.steps.map(s => Array.isArray(s) ? s[0] : s).join(' ')).join(' ') + ' ' + NLD.TASKS.map(t => t.label + ' ' + t.words.join(' ')).join(' ');
     const fold = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, '').replace(/\d[\d\s]*/g, '').replace(/[·]/g, '').replace(/\s+/g, ' ').trim();
     const book = fold(text);
-    for(const p of ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-setup','nl-settings','nl-yourplan','nl-cando']){
+    for(const p of ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-settings','nl-yourplan','nl-cando']){
       nav(p); await new Promise(r => setTimeout(r, 120));
       const tabs = [...document.querySelectorAll(`#panel-${p} button[role=tab]`)];
       for(const tb of (tabs.length ? tabs : [null])){
@@ -95,7 +95,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
   const NO_PRESS = ['Back to the old look','Restore the backup','Connect and sign in','Download a copy','Choose a bank file','+ Upload','Save to Notebook','#nlst-row-rates button','Add this pension','Save trip','Fill a template','#nl-ask-input','[onclick="nlShowHow()"]','#nl-links [onclick="nlShowHistory()"]'];
   let walked = 0;
   for(const id of chapters){
-    await page.evaluate(() => { NLD.stop(); document.getElementById('nl-info-back')?.classList.remove('on'); const m = document.getElementById('nl-menu'); if(m && !m.hidden) nlMenu(); ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-setup','nl-settings','nl-yourplan','nl-cando'].forEach(p => { NLP.ui(p).open = null; NLP.ui(p).chosen = null; }); nav('nl-today'); });
+    await page.evaluate(() => { NLD.stop(); document.getElementById('nl-info-back')?.classList.remove('on'); const m = document.getElementById('nl-menu'); if(m && !m.hidden) nlMenu(); ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-settings','nl-yourplan','nl-cando'].forEach(p => { NLP.ui(p).open = null; NLP.ui(p).chosen = null; }); nav('nl-today'); });
     await page.waitForTimeout(150);
     await page.evaluate(id => NLD.guide(id), id);
     for(let guard = 0; guard < 12; guard++){

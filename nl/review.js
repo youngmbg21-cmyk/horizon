@@ -18,7 +18,7 @@
   const PAGES = {
     'runway':['nl-future','runway','Future · Runway'], 'accounts':['nl-future','accounts','Future · Accounts'], 'wall':['nl-future','wall','Future · Life wall'],
     'plan':['nl-money','plan','Money plan · Plan'], 'forecast':['nl-money','forecast','Money plan · Forecast'], 'years':['nl-money','years','Money plan · Years ahead'],
-    'trips':['nl-plans','trips','Plans · Trips'], 'places':['nl-plans','places','Plans · Places to retire'], 'setup':['nl-setup',null,'Setup'],
+    'trips':['nl-plans','trips','Plans · Trips'], 'places':['nl-plans','places','Plans · Places to retire'], 'setup':['nl-yourplan',null,'Set up your plan'],
   };
   const openPage = k => { const p = PAGES[k]; if(!p) return; if(p[1]) NLP.ui(p[0]).tab = p[1]; NLP.go(p[0]); };
   const dateWords = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); };

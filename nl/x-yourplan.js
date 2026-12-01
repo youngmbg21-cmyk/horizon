@@ -22,18 +22,29 @@
   const pct = v => (Math.round(num(v) * 10) / 10).toLocaleString('en-GB') + '% a year';
   const goMoney = filt => { const u = NLP.ui('nl-money'); u.tab = 'plan'; u.filt = filt; u.chosen = filt === 'savings' ? 'sav' : null; u.open = null; NLP.go('nl-money'); };
   const goFuture = (tab, row) => { const u = NLP.ui('nl-future'); u.tab = tab; u.chosen = row || null; u.open = null; NLP.go('nl-future'); };
-  const ST = { done:['Done', 'green'], needed:['Needed', 'amber'], check:['Check', 'amber'], dflt:['Default', 'grey'], opt:['Optional', 'grey'] };
+  const ST = { done:['Done', 'green'], needed:['Needed', 'amber'], check:['Check', 'amber'], dflt:['Default', 'grey'], opt:['Optional', 'grey'], unsaved:['Not saved', 'steel'] };
+  // About you: answered with Setup's own editors (nl/setup.js, window.NLS).
+  const S = () => window.NLS || null;
+  const setupStatus = keys => { const s = S(); if(!s) return 'opt'; if(keys.some(k => s.drafted(k))) return 'unsaved'; const st = keys.map(k => s.state(k)); return st.includes('needed') ? 'needed' : st.every(x => x === 'filled') ? 'done' : 'opt'; };
+  const short = (t, n) => { t = String(t || '').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
   // ── The settings ─────────────────────────────────────────────────────────
   // edit: { kind:'money'|'int'|'pct'|'text'|'pick', key (for "Back to"), get, apply(s, v), record (saved through History), min, max, opts }
   const ROWS = [
-    { id:'name', step:0, name:'Your name', what:'What Horizon calls you', where:'Setup', go:() => NLP.go('nl-setup'),
-      status:() => String(state.userName || '').trim() ? 'done' : 'opt', value:() => String(state.userName || '').trim() || 'Not given',
-      edit:{ kind:'text', get:() => state.userName || '', apply:(s, v) => { s.userName = v; } } },
-    { id:'home', step:0, name:'Citizenship and home', what:'Sets the tax and pension rules', where:'Setup', go:() => NLP.go('nl-setup'),
-      status:() => state.citizenship && state.homeBase ? 'done' : 'needed', value:() => state.citizenship ? [state.citizenship, state.homeBase].filter(Boolean).join(' · ') : 'Not given' },
-    { id:'age', step:0, name:'Your age', what:'Counts the years until you retire', where:'Setup', go:() => NLP.go('nl-setup'),
-      status:() => num(state.currentAge) > 0 ? 'done' : 'needed', value:() => num(state.currentAge) > 0 ? String(state.currentAge) : 'Not given' },
+    { id:'name', step:0, name:'Your name', what:'What Horizon calls you', setup:['name'],
+      status:() => setupStatus(['name']), value:() => short(S() ? S().val('name') : state.userName, 28) || 'Not given' },
+    { id:'home', step:0, name:'Citizenship and home', what:'Sets the tax and pension rules', setup:['citizenship','homeBase'],
+      status:() => setupStatus(['citizenship','homeBase']), value:() => { const s = S(), c = s ? s.val('citizenship') : state.citizenship, h = s ? s.val('homeBase') : state.homeBase; return c || h ? [c, h].filter(Boolean).map(x => s ? s.countryName(x) : x).join(' · ') : 'Not given'; } },
+    { id:'age', step:0, name:'Your date of birth', what:'Counts the years until you retire', setup:['age'],
+      status:() => setupStatus(['age']), value:() => { const a = S() ? S().curAge() : num(state.currentAge); return a ? String(a) : 'Not given'; } },
+    { id:'household', step:0, name:'Household', what:'Single, partner, married… and how many of you', setup:['household'],
+      status:() => setupStatus(['household']), value:() => { const s = S(); if(!s) return 'Not given'; const m = s.maritalLabel(s.val('marital')), p = s.val('people'); return [m, p === 1 ? 'Just me' : p === 2 ? 'Two of us' : ''].filter(Boolean).join(' · ') || 'Not given'; } },
+    { id:'partner', step:0, name:'Your partner', what:'Their name and date of birth', setup:['partner'], hidden:() => !S() || !S().shown('partner'),
+      status:() => setupStatus(['partner']), value:() => { const s = S(); if(!s) return ''; const b = s.val('partnerBirth'), a = b ? s.ageFrom(b) : null; return [short(s.val('partnerName'), 18), a != null ? String(a) : ''].filter(Boolean).join(' · ') || 'Not given'; } },
+    { id:'children', step:0, name:'Children', what:'Shows the year each turns 18 on your life wall', setup:['children'],
+      status:() => setupStatus(['children']), value:() => { const s = S(); if(!s) return ''; const k = s.kids(); return k.has === false ? 'No children' : k.has ? `${k.list.length} ${X.plural(k.list.length, 'child', 'children')}` : 'Not given'; } },
+    { id:'goals', step:0, name:'Goals', what:'A house, a long trip, retiring early…', setup:['goals'],
+      status:() => setupStatus(['goals']), value:() => short(S() ? S().val('goals') : '', 28) || 'Not given' },
     { id:'income', step:1, name:'Income', what:'Each person’s pay, each month, after tax', where:'Money plan › Income', go:() => goMoney('income'),
       status:() => sum(state.baseIncome) > 0 ? 'done' : 'needed', value:() => M(sum(state.baseIncome)) },
     { id:'costs', step:2, name:'Monthly costs', what:() => (state.baseExpenses || []).length ? `${(state.baseExpenses || []).length} lines: ${names(state.baseExpenses, 3)}` : 'Rent or mortgage, food, bills', where:'Money plan › Expenses', go:() => goMoney('expenses'),
@@ -50,7 +61,7 @@
       edit:{ kind:'pct', key:'growthRate', min:0, max:30, get:() => num(state.growthRate), apply:(s, v) => { s.growthRate = v; } } },
     { id:'pensions', step:3, name:'Pensions', what:'What each pays, and from what age', where:'Future › Accounts', go:() => goFuture('accounts'),
       status:() => pens().length ? 'done' : 'needed', value:() => pens().length ? `${pens().length} ${X.plural(pens().length, 'pension', 'pensions')}` : 'None' },
-    { id:'retire', step:4, name:'Retire at', what:'The age you stop work', where:'Setup', go:() => NLP.go('nl-setup'),
+    { id:'retire', step:4, name:'Retire at', what:'The age you stop work', where:'Future › Runway', go:() => goFuture('runway'),
       status:() => num(state.retirementAge) > 0 ? 'done' : 'needed', value:() => String(state.retirementAge || ''),
       edit:{ kind:'int', key:'retirementAge', record:true, min:() => num(state.currentAge) + 1, max:() => num(state.lifeExp || 90) - 1, get:() => num(state.retirementAge), apply:(s, v) => { s.retirementAge = v; } } },
     { id:'spend', step:4, name:'Spending in retirement', what:'Each month, after tax, in today’s money', where:'Future › Runway', go:() => goFuture('runway', 'spend'),
@@ -71,28 +82,31 @@
   const txt = (r, k) => typeof r[k] === 'function' ? r[k]() : r[k];
   const byId = id => ROWS.find(r => r.id === String(id)) || null;
   const stOf = r => { try { return r.status(); } catch(_){ return 'opt'; } };
-  const isOpen = r => ['needed', 'check'].includes(stOf(r));
+  const isOpen = r => ['needed', 'check', 'unsaved'].includes(stOf(r));
+  const isOpt = r => stOf(r) === 'opt';
+  const vis = () => ROWS.filter(r => !r.hidden || !r.hidden());
   const minOf = e => typeof e.min === 'function' ? e.min() : e.min;
   const maxOf = e => typeof e.max === 'function' ? e.max() : e.max;
 
   // ── The page ─────────────────────────────────────────────────────────────
   function render(host){
     const u = U(), tab = NLP.tabOf(P, 'all');
-    const nNeed = ROWS.filter(isOpen).length, nDone = ROWS.length - nNeed;
-    const shown = ROWS.filter(r => tab === 'needed' ? isOpen(r) : tab === 'done' ? !isOpen(r) : true);
+    const all = vis(), nNeed = all.filter(isOpen).length, nOpt = all.filter(isOpt).length, nDone = all.length - nNeed - nOpt;
+    const shown = all.filter(r => tab === 'needed' ? isOpen(r) : tab === 'optional' ? isOpt(r) : tab === 'done' ? !isOpen(r) && !isOpt(r) : true);
     let body = '', n = 0;
     STEPS.forEach((step, si) => {
       const rows = shown.filter(r => r.step === si); if(!rows.length) return;
       body += `<tr class="nly-grp"><td colspan="4">${si + 1} · ${H(step)}</td></tr>`;
       rows.forEach(r => { n++; const s = ST[stOf(r)];
-        body += `<tr data-nl-row="${r.id}"><td class="mk">${ROWS.indexOf(r) + 1}</td><td><span class="nm">${H(r.name)}</span><span class="sub">${H(txt(r, 'what'))} · on ${H(r.where)}</span></td><td class="st">${NLP.badge(s[0], s[1])}</td><td class="r">${H(txt(r, 'value'))}</td></tr>`; });
+        body += `<tr data-nl-row="${r.id}"><td class="mk">${all.indexOf(r) + 1}</td><td><span class="nm">${H(r.name)}</span><span class="sub">${H(txt(r, 'what'))}${r.where ? ' · on ' + H(r.where) : ''}</span></td><td class="st">${NLP.badge(s[0], s[1])}</td><td class="r">${H(txt(r, 'value'))}</td></tr>`; });
     });
     host.innerHTML = `<div class="nl-wrap nly">${NLP.head({ title:'Set up your plan', panel:P, tabs:[
-      { key:'all', label:'All', count:ROWS.length, on:tab === 'all' },
+      { key:'all', label:'All', count:all.length, on:tab === 'all' },
       { key:'needed', label:'Needed', count:nNeed, on:tab === 'needed' },
+      { key:'optional', label:'Optional', count:nOpt, on:tab === 'optional' },
       { key:'done', label:'Done', count:nDone, on:tab === 'done' } ] })}
       ${n ? `<div class="nl-tbl-wrap"><table class="nl-tbl nly-tbl"><thead><tr><th></th><th>Setting, what it does and where else it shows</th><th class="st">Status</th><th class="r">Now</th></tr></thead><tbody>${body}</tbody></table></div>`
-        : NLP.empty(tab === 'needed' ? 'Nothing is needed. Your plan is set up.' : 'Nothing here yet.')}</div>`;
+        : NLP.empty(tab === 'needed' ? 'Nothing is needed. Your plan is set up.' : tab === 'optional' ? 'Nothing optional is left empty.' : 'Nothing here yet.')}</div>`;
     NLP.rows(host.querySelector('.nly-tbl tbody'), P, () => setTimeout(() => { const i = document.getElementById('nly-in'); if(i){ i.focus(); if(i.select) i.select(); } }, 0));
     void u;
   }
@@ -140,10 +154,21 @@
     return `<div class="nly-field"><span class="lb">${H(e.kind === 'text' ? 'Name' : 'Change to')}</span><span><input type="text" id="nly-in" class="${e.kind === 'text' ? 'nly-text' : 'nl-num-in'}" ${e.kind === 'text' ? 'maxlength="40" placeholder="What should Horizon call you?"' : 'inputmode="decimal"'} value="${H(keepVal)}" aria-label="${H(r.name)}" oninput="NLY.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLY.save();}"> <span class="nly-unit">${unit}</span></span></div>`;
   }
   function overview(){
-    const u = U(), r = u.chosen != null ? byId(u.chosen) : null;
+    const u = U(), r0 = u.chosen != null ? byId(u.chosen) : null, r = r0 && (!r0.hidden || !r0.hidden()) ? r0 : null;
+    const s = S(), all = vis();
+    if(!r && s && s.firstRun()){
+      // The first visit: Horizon needs citizenship and home base before anything else.
+      const home = byId('home'), nd = s.draftCount(), block = s.saveBlock();
+      return { headline:'Welcome to Horizon. Start with About you: citizenship and home base set the tax and pension rules.',
+        graphic:stepBar(0),
+        groups:[{ title:'Start here', rows:all.filter(x => x.step === 0 && ['needed', 'unsaved'].includes(stOf(x))).map(x => X.door(H(x.name), { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] }, { label:'Show me', onclick:`NLY.pick_row('${x.id}')` }, H(txt(x, 'what')))) },
+          talkGroup()],
+        button:nd ? (block ? { label:'Save and start', disabledWhy:block } : { label:'Save and start', onclick:'nlSetupSave()' }) : { label:'Show citizenship and home', onclick:`NLY.pick_row('${home.id}')` },
+        links:s.onboardOK() ? [{ label:'Skip for now', short:'Skip', onclick:'nlSetupSkip()' }] : [] };
+    }
     if(!r){
-      const open = ROWS.filter(isOpen), done = ROWS.length - open.length, first = open[0];
-      return { headline:open.length ? `${done} of ${ROWS.length} settings are done. ${open.length} ${X.plural(open.length, 'needs', 'need')} a look.` : `All ${ROWS.length} settings are done.`,
+      const open = all.filter(isOpen), done = all.length - open.length - all.filter(isOpt).length, first = open[0];
+      return { headline:open.length ? `${done} of ${all.length} settings are done. ${open.length} ${X.plural(open.length, 'needs', 'need')} a look.` : `All the settings your plan needs are done.`,
         graphic:stepBar(first ? first.step : 5),
         groups:[{ title:'Needs a look', rows:open.slice(0, 4).map(x => X.door(H(x.name), { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] }, { label:'Show me', onclick:`NLY.pick_row('${x.id}')` }, H(txt(x, 'what')))) },
           { title:'How it works', rows:[X.door('Press a setting to change it here', null, null, H('Simple values change in this panel. The black button at the bottom saves, and shows first what the change would do.'))] }],
@@ -151,11 +176,22 @@
         links:[{ label:'What Horizon can do', short:'What it can do', onclick:"NLP.go('nl-cando')" }] };
     }
     if(u.editFor !== r.id){ u.editFor = r.id; u.pick = null; }
-    const next = ROWS[ROWS.indexOf(r) + 1];
+    const next = all[all.indexOf(r) + 1];
     const links = next ? [{ label:'Next: ' + next.name, short:'Next', onclick:`NLY.pick_row('${next.id}')` }] : [];
     const groups = [];
     let headline = `${r.name}: ${txt(r, 'what').charAt(0).toLowerCase() + txt(r, 'what').slice(1)}.`, graphic = stepBar(r.step), button;
-    if(r.edit){
+    if(r.setup && s){
+      // About you: Setup's own editors. Changes are drafts until the black button saves them all.
+      const keys = r.setup.reduce((a, k) => a.concat(k === 'household' ? ['household'] : k === 'partner' ? ['partner'] : [k]), []);
+      graphic += s.editor(keys);
+      const nd = s.draftCount(), block = s.saveBlock(), labels = s.draftLabels();
+      if(nd) groups.push({ title:'Not saved yet', rows:[X.door(H(labels.join(', ')), { text:'Not saved', kind:'steel' }, null, H('Saved together when you press the black button.'))] });
+      groups.push(talkGroup());
+      const label = s.firstRun() ? 'Save and start' : !nd ? 'Nothing to save yet' : labels.length === 1 ? 'Save ' + labels[0].toLowerCase() : `Save ${labels.length} changes`;
+      button = !nd && !s.firstRun() ? { label, disabledWhy:'Change something above to save it.' } : block ? { label, disabledWhy:block } : { label, onclick:'nlSetupSave()' };
+      if(nd && !s.firstRun()) links.push({ label:'Leave without saving', short:'Leave', onclick:'NLY.discard()' });
+    }
+    else if(r.edit){
       graphic += editorHtml(r);
       const v = typed(r), bad = problem(r, v), changed = !bad && String(v) !== String(r.edit.get());
       if(bad && v != null) groups.push({ title:'Check the number', rows:[X.door(H(bad))] });
@@ -176,8 +212,12 @@
     return { headline, graphic, groups, button, links };
   }
 
+  function talkGroup(){
+    return { title:'Talk instead', rows:[X.door('Tell Horizon in your own words', null, { label:'Start talking', onclick:"NLP.ask('Help me set up Horizon. Ask me one question at a time.')" }, H('It asks one question at a time and fills the lines for you to check.'))] };
+  }
   let tT = null;
   window.NLY = {
+    discard(){ NLP.ui('nl-setup').draft = {}; NLP.renderPage(P); NLP.toast('Changes not saved'); },
     pick_row(id){ const u = U(); u.chosen = String(id); u.pick = null; u.editFor = null; NLP.renderPage(P); const row = document.querySelector(`#panel-${P} [data-nl-row="${id}"]`); if(row) row.scrollIntoView({ block:'nearest' }); setTimeout(() => { const i = document.getElementById('nly-in'); if(i){ i.focus(); if(i.select) i.select(); } }, 30); },
     pick(v){ U().pick = v; NLP.refreshPanel(); },
     typing(){ const u = U(), r = byId(u.chosen); if(!r || !r.edit) return; const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b){ b.textContent = saveLabel(r); }
@@ -199,7 +239,7 @@
       if(ok !== false){ u.pick = null; const el = document.getElementById('nly-in'); if(el) el.removeAttribute('id'); u.editFor = null; NLP.renderPage(P); }
     },
   };
-  X.setupRows = () => ROWS.map(r => ({ id:r.id, name:r.name, status:stOf(r) }));
+  X.setupRows = () => vis().map(r => ({ id:r.id, name:r.name, status:stOf(r) }));
 
   NLP.register({ panel:P, label:'Set up your plan', render, overview });
   NLP.css('nly-css', `
