@@ -31,7 +31,7 @@
   X.rate = () => (typeof rate === 'function' ? rate() : 1) || 1;
   X.sym = () => (typeof sym === 'function' ? sym() : 'kr');
   X.shown = v => Math.round((Number(v) || 0) * X.rate());                       // plan amount → the number shown in a box
-  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s) return null; const n = (typeof parseNum === 'function' ? parseNum(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? Math.round(n / X.rate()) : null; };
+  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s || !/\d/.test(s)) return null; const n = (typeof parseMoney === 'function' ? parseMoney(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? Math.round(n / X.rate()) : null; };   // money: "27.500" is 27 500; letters only = nothing typed
   X.plural = (n, one, many) => n === 1 ? one : many;
   X.go = (panel, tab) => { const u = NLP.ui(panel); u.tab = tab; u.chosen = null; u.open = null; NLP.go(panel); };
 
