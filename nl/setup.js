@@ -235,7 +235,7 @@
     put('homeBase', v => { state.homeBase = v; });
     put('marital', v => { prof().maritalStatus = v || ''; });
     put('people', v => { state.raHouseholdSize = v == null ? null : Number(v); });
-    put('age', v => { const a = ageFrom(v); if(a == null) return; state.birthDate = v; state.birthYear = +String(v).slice(0, 4); state.currentAge = Math.max(18, Math.min(99, a)); });
+    put('age', v => { const a = ageFrom(v); if(a == null) return; state.birthDate = v; state.birthYear = +String(v).slice(0, 4); state.currentAge = Math.max(18, Math.min(99, new Date().getFullYear() - state.birthYear)); });   // the plan counts the age reached this year
     const partner = () => (state.partner && typeof state.partner === 'object') ? state.partner : (state.partner = {});
     put('partnerName', v => { partner().name = String(v || '').trim(); });
     put('partnerBirth', v => { if(!v) delete partner().birthDate; else if(ageFrom(v) != null) partner().birthDate = v; });

@@ -824,48 +824,15 @@
     if(!ch.length){ NLP.toast('Type a new amount in a line first.', 'warn'); return; }
     const label = ch.length === 1 ? `${ch[0].name}: ${money(ch[0].amount)} → ${money(ch[0].to)} a month · ${whenOf(ch[0], year)}`
       : `${year}: ${ch.length} lines changed (${ch.map(c => `${c.name} ${whenOf(c, year)}`).join(', ')})`;
-    // 1. What every year from this one to retirement should show afterwards.
-    //    "Only YEAR": that year changes, nothing else. "From YEAR on": that year
-    //    and each later year that still follows it, until a year where the line
-    //    was already changed on purpose (that year and the ones after keep theirs).
-    const last = CY + Math.max(0, (Number(state.retirementAge) || 65) - (Number(state.currentAge) || 30)) + 1;
-    const F = ['income', 'expenses', 'savings'];
-    const before = {}; for(let y = year; y <= last; y++) before[y] = resolveYearBase(y);
-    const target = {}; for(let y = year; y <= last; y++) target[y] = { income:clone(before[y].income || []), expenses:clone(before[y].expenses || []), savings:before[y].savings };
-    const lineIn = (list, name) => (list || []).find(x => norm(x.name) === norm(name));
-    ch.forEach(c => {
+    // The shared rule (hzYearPlanApply in index.html): "Only YEAR" changes that year;
+    // "From YEAR on" changes it and each later year that follows it, until another change.
+    const resolved = resolveYearBase(year);
+    const edits = ch.map(c => {
       const field = c.id === 'sav' ? 'savings' : c.id[0] === 'e' ? 'expenses' : 'income';
-      const was = y => field === 'savings' ? Number(before[y].savings) || 0 : (lineIn(before[y][field], c.name) || {}).amount;
-      const put = y => { if(field === 'savings'){ target[y].savings = c.to; return; } const it = lineIn(target[y][field], c.name); if(it) it.amount = c.to; };
-      if(field !== 'savings' && !lineIn(target[year][field], c.name)) throw new Error(`${c.name} is no longer in ${year}`);
-      put(year);
-      if(c.only) return;
-      for(let y = year + 1; y <= last; y++){
-        if(was(y) !== was(y - 1)) break;          // another change here: it and the years after keep theirs
-        put(y);
-      }
+      if(field !== 'savings' && !(resolved[field] || []).some(x => norm(x.name) === norm(c.name))) throw new Error(`${c.name} is no longer in ${year}`);
+      return { field, name:c.name, to:c.to, only:c.only };
     });
-    // 2. Make the saved year plans give exactly those numbers. This year gets the
-    //    lines it changes; then each later year that would now show something
-    //    else gets that field written in, so no other year moves by accident.
-    const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
-    const sig = (f, v) => f === 'savings' ? Math.round(Number(v) || 0) : (v || []).map(x => [norm(x.name), Math.round(Number(x.amount) || 0), x.type || '']);
-    const ok = NLP.record(label, s => {
-      if(!s.yearlyBases) s.yearlyBases = {};
-      const yb = s.yearlyBases, base = y => yb[String(y)] || (yb[String(y)] = {});
-      F.forEach(f => { if(!same(sig(f, before[year][f]), sig(f, target[year][f]))){ base(year)[f] = clone(target[year][f]); } });
-      if(!('cascade' in base(year))) base(year).cascade = true;
-      for(let y = year; y <= last; y++){
-        const got = resolveYearBase(y);
-        F.forEach(f => {
-          if(same(sig(f, got[f]), sig(f, target[y][f]))) return;
-          const b = base(y); b[f] = clone(target[y][f]);
-          if(!('cascade' in b)) b.cascade = true;
-        });
-      }
-      // 3. Check: every year now shows what was promised.
-      for(let y = year; y <= last; y++){ const got = resolveYearBase(y); F.forEach(f => { if(!same(sig(f, got[f]), sig(f, target[y][f]))) throw new Error(`${y} would not show what you chose`); }); }
-    });
+    const ok = NLP.record(label, () => hzYearPlanApply(year, edits));
     if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
   };
   NLM.yearsAll = function(){ const st = ui(); st.yearsAll = !st.yearsAll; NLP.renderPage(PANEL); };
