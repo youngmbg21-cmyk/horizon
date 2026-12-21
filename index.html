@@ -8575,7 +8575,12 @@ function resolveYearBase(year) {
 // follows it, until a year where the line was already changed on purpose
 // (that year and the ones after keep theirs). Used by Money plan › Years ahead
 // and by the assistant's changes, so the two always agree.
-function hzYearPlanApply(year, edits) {
+// opts.months: also months (from this month on) that keep their own list,
+// in each year the change reached, where the line still matches that
+// year's plan (a month changed on purpose keeps its own). opts.force: a
+// month key that always takes the change (the month the person is on).
+// An edit with setType also sets the type of a line that is already there.
+function hzYearPlanApply(year, edits, opts) {
   year = Number(year);
   const norm = x => String(x || '').trim().toLowerCase();
   const clone = x => JSON.parse(JSON.stringify(x == null ? null : x));
@@ -8584,14 +8589,17 @@ function hzYearPlanApply(year, edits) {
   for (let y = year; y <= Math.max(year, last); y++) { before[y] = resolveYearBase(y); target[y] = { income:clone(before[y].income || []), expenses:clone(before[y].expenses || []), savings:before[y].savings }; }
   const end = Math.max(year, last);
   const lineIn = (list, name) => (list || []).find(x => norm(x.name) === norm(name));
-  (edits || []).forEach(c => {
+  const reached = (edits || []).map(() => new Set());
+  (edits || []).forEach((c, ci) => {
     const f = c.field;
     const was = y => f === 'savings' ? Math.round(Number(before[y].savings) || 0) : (l => l ? Math.round(Number(l.amount) || 0) : null)(lineIn(before[y][f], c.name));
     const put = y => {
       if (f === 'savings') { target[y].savings = c.to; return; }
       const list = target[y][f], i = list.findIndex(x => norm(x.name) === norm(c.name));
       if (c.to == null) { if (i >= 0) list.splice(i, 1); return; }
-      if (i >= 0) list[i].amount = c.to; else list.push({ id:(typeof genId === 'function' ? genId() : 'l' + Date.now()), name:c.name, amount:c.to, type:c.type || 'variable' });
+      if (i >= 0) { list[i].amount = c.to; if (c.setType && c.type) list[i].type = c.type; }
+      else list.push({ id:(typeof genId === 'function' ? genId() : 'l' + Date.now()), name:c.name, amount:c.to, type:c.type || 'variable' });
+      reached[ci].add(y);
     };
     put(year);
     if (c.only) return;
@@ -8608,6 +8616,28 @@ function hzYearPlanApply(year, edits) {
     F.forEach(f => { if (same(f, got[f], target[y][f])) return; const b = base(y); b[f] = clone(target[y][f]); if (!('cascade' in b)) b.cascade = true; });
   }
   for (let y = year; y <= end; y++) { const got = resolveYearBase(y); F.forEach(f => { if (!same(f, got[f], target[y][f])) throw new Error(`${y} would not show what was chosen`); }); }
+  if (!(opts && opts.months)) return;
+  const nowKey = `${CY}-${String(CM + 1).padStart(2, '0')}`, force = opts.force || null;
+  const r = x => Math.round(Number(x) || 0);
+  Object.keys(state.monthlyOverrides || {}).forEach(k => {
+    const y = Number(String(k).slice(0, 4)), ov = state.monthlyOverrides[k];
+    if (!ov || !before[y] || (k < nowKey && k !== force)) return;
+    (edits || []).forEach((c, ci) => {
+      if (!reached[ci].has(y)) return;
+      const f = c.field, mine = k === force;
+      if (f === 'savings') {
+        if (ov.savings == null) return;
+        if (mine || r(ov.savings) === r(before[y].savings)) ov.savings = c.to;
+        return;
+      }
+      const list = ov[f]; if (!Array.isArray(list)) return;
+      const i = list.findIndex(x => norm(x.name) === norm(c.name)), p = lineIn(before[y][f], c.name);
+      if (!mine && (i >= 0 ? r(list[i].amount) : null) !== (p ? r(p.amount) : null)) return;
+      if (c.to == null) { if (i >= 0) list.splice(i, 1); return; }
+      if (i >= 0) { list[i].amount = c.to; if (c.setType && c.type) list[i].type = c.type; }
+      else list.push({ id:(typeof genId === 'function' ? genId() : 'l' + Date.now()), name:c.name, amount:c.to, type:c.type || 'variable' });
+    });
+  });
 }
 window.hzYearPlanApply = hzYearPlanApply;
 // Whether values flow on past `year` — what the Yearly "Cascade" switch
@@ -24524,7 +24554,7 @@ if(_origNav){
   }
   function writeSavings(c, amount){
     if(c.where === 'plan'){ state.baseSavings = amount; return; }
-    if(c.where === 'year'){ hzYearPlanApply(c.year, [{ field:'savings', to:amount }]); return; }
+    if(c.where === 'year'){ hzYearPlanApply(c.year, [{ field:'savings', to:amount }], { months:true }); return; }
     const pm = parseMonth(c.month);
     if(!state.monthlyOverrides) state.monthlyOverrides = {};
     (state.monthlyOverrides[pm.key] || (state.monthlyOverrides[pm.key] = {})).savings = amount;
@@ -24612,7 +24642,7 @@ if(_origNav){
     }
     if(c.where === 'year'){
       const f = LISTS[c.list][1];
-      hzYearPlanApply(c.year, [{ field:f, name:c.name, to:c.kind === 'remove_line' ? null : c.amount, type:c.type }]);
+      hzYearPlanApply(c.year, [{ field:f, name:c.name, to:c.kind === 'remove_line' ? null : c.amount, type:c.type }], { months:true });
       return;
     }
     const arr = writableList(c);

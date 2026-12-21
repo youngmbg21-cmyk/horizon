@@ -137,7 +137,15 @@
     const ovHas = field === 'savings' ? !!(ov && ov.savings != null) : !!(ov && Array.isArray(ov[field]));
     const src = resolveYearBase(y).source[field];
     if(c.where === 'month') return c.month === key;
-    if(c.where === 'year') return !ovHas && y >= c.year && (src == null || src <= c.year);
+    if(c.where === 'year'){
+      if(y < c.year || (src != null && src > c.year)) return false;
+      if(!ovHas) return true;
+      // A month with its own list follows a "from YEAR" change where the line still matches the year's plan.
+      const plan = resolveYearBase(y), r = x => Math.round(Number(x) || 0);
+      if(field === 'savings') return r(ov.savings) === r(plan.savings);
+      const amt = l => { const it = (l || []).find(x => norm(x.name) === norm(c.name)); return it ? r(it.amount) : null; };
+      return amt(ov[field]) === amt(plan[field]);
+    }
     if(c.where === 'plan') return !ovHas && src == null;
     return false;
   }
@@ -296,7 +304,7 @@
   function whereNote(w, v){
     if(w === 'plan') return 'Changes every month that follows your plan. Months and years with their own changes keep them.';
     if(w === 'month') return `Changes ${monLabel(v.key)} only. That month then keeps its own list, so later plan changes skip it.`;
-    return `Changes ${yearTarget(v)} and every later year that follows it, until another change.`;
+    return `Changes ${yearTarget(v)} and every later year that follows it, until another change. Months with their own list change too, unless you changed this line there on purpose.`;
   }
   // The list a change at this scope writes to (same rules as the assistant's changes).
   function writable(st, field, where, v){
@@ -314,20 +322,29 @@
     if(!Array.isArray(ov[field])) ov[field] = clone(getEffective(v.y, v.m)[LISTF[field].eff] || []);
     return ov[field];
   }
+  // "From YEAR on": the shared rule (hzYearPlanApply in index.html) changes that year
+  // and each later year that follows it, and the months that keep their own list.
+  // The month on screen always takes the change: that is the one the person sees.
+  function yearApply(v, edit){ hzYearPlanApply(yearTarget(v), [edit], { months:true, force:v.key }); }
   function writeSavings(st, where, v, amount){
     if(where === 'plan'){ st.baseSavings = amount; return; }
-    if(where === 'year'){
-      const Y = yearTarget(v);
-      if(!st.yearlyBases) st.yearlyBases = {};
-      const b = st.yearlyBases[String(Y)] || (st.yearlyBases[String(Y)] = {});
-      b.savings = amount; b.cascade = true; return;
-    }
+    if(where === 'year'){ yearApply(v, { field:'savings', to:amount }); return; }
     if(!st.monthlyOverrides) st.monthlyOverrides = {};
     (st.monthlyOverrides[v.key] || (st.monthlyOverrides[v.key] = {})).savings = amount;
   }
   const whereShort = (w, v) => w === 'plan' ? 'your plan' : w === 'month' ? `${monLabel(v.key)} only` : `from ${yearTarget(v)}`;
 
-  NLM.set = function(k, val){ const st = ui(); st.edit = st.edit || {}; st.edit[k] = val; NLP.renderPage(PANEL); };
+  // Redraw the page but keep what is typed in the boxes (a choice such as
+  // "Where" or "Only 2027" must never put back the old amount).
+  function redrawKeepTyped(){
+    const box = document.getElementById(PANEL), kept = {};
+    if(box) box.querySelectorAll('input[id^="nlm-"]').forEach(i => { kept[i.id] = i.value; });
+    NLP.renderPage(PANEL);
+    let changed = false;
+    Object.keys(kept).forEach(id => { const i = document.getElementById(id); if(i && i.value !== kept[id]){ i.value = kept[id]; changed = true; } });
+    if(changed){ const b = document.querySelector('#nl-side .nl-black'), lab = editLabel(); if(b && lab) b.textContent = lab; NLP.refreshPanel(); }
+  }
+  NLM.set = function(k, val){ const st = ui(); st.edit = st.edit || {}; st.edit[k] = val; redrawKeepTyped(); };
   NLM.close = function(){ const st = ui(); st.open = String(st.open || '').startsWith('m:') ? String(CY) : null; st.edit = null; NLP.renderPage(PANEL); };
   // While an amount is typed: the side panel's button and preview follow it.
   let typingT = null;
@@ -429,6 +446,7 @@
       const exists = (getEffective(v.y, v.m)[LISTF[field].eff] || []).some(x => norm(x.name) === norm(name));
       if(exists){ NLP.toast(`There is already a line called ${name}.`, 'warn'); return; }
       const ok = NLP.record(`${name}: new ${field === 'income' ? 'income' : 'line'}, ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => {
+        if(ed.where === 'year'){ yearApply(v, { field, name, to:amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' }); return; }
         writable(s, field, ed.where, v).push({ id:genId(), name, amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' });
       });
       if(ok !== false){ st.open = null; st.edit = null; st.filt = field; st.chosen = (field === 'expenses' ? 'e:' : 'i:') + norm(name); NLP.renderPage(PANEL); }
@@ -450,6 +468,7 @@
     const typeChanged = type !== (r.type === 'Fixed' ? 'fixed' : 'variable');
     const label = `${r.name}: ${money(r.amount)} → ${money(amount)} a month${typeChanged ? ', ' + type : ''} · ${whereShort(ed.where, v)}`;
     const ok = NLP.record(label, s => {
+      if(ed.where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:amount, type, setType:true }); return; }
       const arr = writable(s, r.list, ed.where, v);
       let it = arr.find(x => norm(x.name) === norm(r.name));
       if(!it){ it = { id:genId(), name:r.name, amount, type }; arr.push(it); }
@@ -462,6 +481,7 @@
     const r = (NLM._rows || {})[st.open]; if(!r || r.kind !== 'line') return;
     const where = ed.where || defaultWhere(r, v);
     const ok = NLP.record(`${r.name}: removed (was ${money(r.amount)} a month) · ${whereShort(where, v)}`, s => {
+      if(where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:null }); return; }
       const arr = writable(s, r.list, where, v);
       const i = arr.findIndex(x => norm(x.name) === norm(r.name));
       if(i < 0) throw new Error(`${r.name} is not in ${whereShort(where, v)}`);
@@ -819,7 +839,7 @@
       button:ch.length ? { label:yearSaveLabel(year), onclick:`NLM.saveYear(${year})` } : { label:'Nothing changed yet', disabledWhy:'Type a new amount in a line first.' },
       links:[{ label:'Cancel', short:'Cancel', onclick:'NLM.close()' }] };
   }
-  NLM.yScope = function(id, v){ const ed = ui().edit || (ui().edit = {}); if(!ed.yScopes) ed.yScopes = {}; ed.yScopes[id] = v; NLP.renderPage(PANEL); };
+  NLM.yScope = function(id, v){ const ed = ui().edit || (ui().edit = {}); if(!ed.yScopes) ed.yScopes = {}; ed.yScopes[id] = v; redrawKeepTyped(); };
   NLM.saveYear = function(year){
     const st = ui(), ch = yearTyped(year);
     if(!ch.length){ NLP.toast('Type a new amount in a line first.', 'warn'); return; }
@@ -877,7 +897,7 @@
       .concat((e.incomeItems || []).map((x, i) => ({ id:'i' + i, group:'Income', name:x.name, amount:Number(x.amount) || 0 })));
   }
   function mScopeOf(id){ const ed = ui().edit || {}; return (ed.mScopes && ed.mScopes[id]) || 'only'; }
-  NLM.mScope = function(id, v){ const ed = ui().edit || (ui().edit = {}); if(!ed.mScopes) ed.mScopes = {}; ed.mScopes[id] = v; NLP.renderPage(PANEL); };
+  NLM.mScope = function(id, v){ const ed = ui().edit || (ui().edit = {}); if(!ed.mScopes) ed.mScopes = {}; ed.mScopes[id] = v; redrawKeepTyped(); };
   const boxOk = raw => raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0;
   function monthTyped(key){
     const out = [];
