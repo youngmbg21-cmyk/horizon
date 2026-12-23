@@ -236,6 +236,10 @@ window.NL_HANDBOOK = [
   { id:'assistant', title:'Talk to Horizon', steps:[
     ['Type in the box under the side panel. It says **Ask, go or change…**.', '#nl-ask-input'],
     'Horizon prepares changes. Nothing is saved until you press **Apply**.'] },
+  { id:'panel', title:'Fold the side panel away', steps:[
+    'On a computer, folding the side panel gives the page more room. A slim strip stays at the right edge: press it to bring the panel back. It carries a number when a change waits to be saved.',
+    'The panel also opens by itself when you press something it shows, or ask a question. On a phone the panel stays at the bottom.',
+    ['Press the round arrow at the top right of the side panel, **Hide panel**.', '#nl-fold']] },
   { id:'how-assistant', title:'How the assistant works', steps:[
     ['Press **How this works** (or **Help**) under the side panel.', '[onclick="nlShowHow()"]']] },
   { id:'changes', title:'See what the assistant changed', steps:[

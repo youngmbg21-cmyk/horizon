@@ -121,6 +121,8 @@
   F.showing = () => { const p = F.picked(); return p ? `. Showing: ${p.label}` : ''; };
 
   // ── The panel: what is behind it, and the ways out ───────────────────────
+  // The 12-month chart is on Money, Next 12 months; the ways out also show on Today, which has no chart.
+  const onChart = () => { const a = NLP.activePage(); return !!a && a.panel === 'nl-money' && NLP.ui(a.panel).tab === 'forecast'; };
   F.panel = function(){
     const M = F.model(), p = F.picked(), n = M.shorts.length, c = M.cause;
     if(!n) return { headline:'No month ends short.', graphic:`<p class="nl-say">The Fun Fund stays above zero for the next 12 months. The lowest is ${H(long(M.keys[M.lo]))}, at ${H(money(M.bal[M.lo]))}.</p>`, button:{ label:'See the next 12 months', onclick:"NLP.view('nl-money','forecast')" } };
@@ -133,7 +135,7 @@
     const opt = (id, label, sub, s) => `<button type="button" class="nl-opt" aria-pressed="${(p ? p.id : '') === id}" onclick="NLFX.pick('${id}')"><span><b>${H(label)}</b><span class="sub">${H(sub)}</span></span>${res(s)}</button>`;
     const none = opt('', 'Leave it as it is', c ? `${money(c.total)} is paid in ${long(c.key)}` : 'The gap carries into the next month', n);
     const best = M.options.slice().sort((a, b) => a.shorts - b.shorts)[0];
-    return { headline, own:!!p && st().ready !== p.id, graphic:`<p class="nl-say">${why}${M.options.length ? ' Press a way out and watch the chart.' : ''}</p><div class="nl-grp" style="margin-top:14px"><h4>Ways to fix it</h4>${none}${M.options.map(o => opt(o.id, o.label, o.sub, o.shorts)).join('')}</div>${M.options.length ? '' : '<p class="nl-say">No single change this year is enough. Look at the lines that cost most.</p>'}`,
+    return { headline, own:!!p && st().ready !== p.id, graphic:`<p class="nl-say">${why}${M.options.length ? ' ' + (onChart() ? 'Press a way out and watch the chart.' : 'Press a way out to see what it does.') : ''}</p><div class="nl-grp" style="margin-top:14px"><h4>Ways to fix it</h4>${none}${M.options.map(o => opt(o.id, o.label, o.sub, o.shorts)).join('')}</div>${p && !onChart() ? `<p class="nl-say"><button class="nl-link" type="button" onclick="NLP.view('nl-money','forecast')">See it on the chart</button></p>` : ''}${M.options.length ? '' : '<p class="nl-say">No single change this year is enough. Look at the lines that cost most.</p>'}`,
       button:p ? { label:'Prepare this change', onclick:'NLFX.prepare()' } : best ? { label:best.shorts ? 'Show what helps most' : 'Show a fix that works', onclick:`NLFX.pick('${best.id}')` } : { label:'See what goes out', onclick:"NLP.view('nl-money','plan')" } };
   };
 

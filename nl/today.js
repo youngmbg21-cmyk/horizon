@@ -1,8 +1,8 @@
 /* ══ NEW LOOK (L+S) · Today ═════════════════════════════════════════════════
    One page: the number cards, one list of what needs you (most important
-   first: the plan's own checks, what is new this week, reminders) and the
-   Fun Fund for the next 12 months. Press a row and the side panel says why
-   and offers the way out. "Write a full review" opens nl/review.js.
+   first: the plan's own checks, what is new this week, reminders). Press a
+   row and the side panel says why and offers the way out. The Fun Fund chart
+   lives in Money, Next 12 months. "Write a full review" opens nl/review.js.
    Also here: the money-over-your-life chart (NLP.life), drawn on
    Future · Retirement, and the assistant's show_what_if.
    Every number comes from the app's own engine. New look only.             */
@@ -376,9 +376,7 @@
     const table = items.length ? `<div class="nl-tbl-wrap"><table class="nl-tbl tdy-needs"><thead><tr><th>What needs you, most important first</th><th class="r">Status</th></tr></thead><tbody>${items.map(it =>
       `<tr data-nl-row="${H(it.id)}"><td>${NLP.cell(NLP.sap(it.badge.kind === 'grey' ? 'steel' : it.badge.kind), it.text, it.detail)}</td><td class="r">${NLP.badge(it.badge.text, it.badge.kind)}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="nl-cell mid tdy-ok">${NLP.sap('green')}<div><span class="nm">Nothing needs you right now.</span></div></div>`;
-    const n = NLFX.shorts();
-    host.innerHTML = `<div class="nl-wrap tdy">${NLP.head({ title:'Today', panel:P, tabs:[{ key:'now', on:true }], actions:NLP.review ? NLP.pill('Write a full review', 'NLP.today.report()') : '' })}${table}
-      <section class="nl-block"><h2 class="nl-h2">${n ? `The Fun Fund is below zero for ${n} ${plural(n, 'month', 'months')}` : NLM.hasPlan() ? 'The Fun Fund stays above zero all year' : 'The Fun Fund shows here once you add what comes in'}</h2><span class="nl-sub2">At the end of each month, ${NLFX.unit()}${H(NLFX.showing())}</span>${NLFX.chart()}</section></div>`;
+    host.innerHTML = `<div class="nl-wrap tdy">${NLP.head({ title:'Today', panel:P, tabs:[{ key:'now', on:true }], actions:NLP.review ? NLP.pill('Write a full review', 'NLP.today.report()') : '' })}${table}</div>`;
     NLP.rows(host.querySelector('.tdy-needs tbody'), P, id => { const it = listOf(model()).find(x => x.id === String(id)); if(it) NLP.today.act(it.id); });
   }
   // The number cards: how the retirement, the saving and the life wall are doing.

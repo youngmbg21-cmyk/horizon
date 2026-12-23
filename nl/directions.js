@@ -168,6 +168,7 @@
     T('restore', 'Restore the backup from before the new look', { p:'nl-settings', tab:'app', row:'look' }, ['restore backup','restore my data','get my old data back','aterstall sakerhetskopia']),
     T('old-look', 'Go back to the old look', { p:'nl-settings', tab:'app', row:'look' }, ['old look','classic look','old version','old design','switch back','gamla utseendet','gamla versionen']),
     T('assistant', 'Talk to Horizon', { chat:true, label:'the conversation' }, ['assistant','chat','ask horizon','talk to the ai','ai','assistenten','chatt']),
+    T('panel', 'Fold the side panel away', { info:'panel', label:'Fold the side panel away' }, ['hide panel','hide the panel','show panel','show the panel','fold the panel','fold the side panel','fold away the side panel','close the side panel','hide the side panel','collapse the panel','more room for the page','make the page wider','dolj panelen','visa panelen','fall ihop panelen','dolj sidopanelen','stang sidopanelen']),
     T('how-assistant', 'How the assistant works', { info:'how', label:'How the assistant works' }, ['how does the assistant work','what can the assistant do','is it safe','help','hjalp']),
     T('changes', 'See what the assistant changed', { info:'history', label:'the assistant’s History' }, ['assistant history','what did the assistant change','undo assistant','applied changes','historik assistent']),
   ];
@@ -183,6 +184,7 @@
     if(pl.chat){ if(typeof window.nlFlip === 'function') nlFlip('chat'); setTimeout(() => document.getElementById('nl-ask-input')?.focus(), 60); return { ok:true }; }
     if(pl.info === 'how'){ nlShowHow(); return { ok:true }; }
     if(pl.info === 'history'){ nlShowHistory(); return { ok:true }; }
+    if(pl.info === 'panel'){ setTimeout(() => guide('panel'), 0); return { ok:true }; }   // it points at the button; the press stays the person's
     if(!['nl-setup','nl-yourplan','nl-settings','nl-cando'].includes(pl.p) && !onboardOK()) return { blocked:'setup' };
     if(pl.ev && window.NLC){ NLC.try('ev:' + pl.ev); return { ok:true }; }
     if(pl.p === 'nl-yourplan' && pl.row != null && window.NLY){ NLP.view(pl.p); NLY.pick_row(pl.row); }
@@ -512,6 +514,8 @@
     if(!G) return;
     advanceDone();
     if(G.i >= G.steps.length){ finishGuide(); return; }
+    // The guide stands in the side panel: a folded panel opens for it, once a step.
+    if(NLP.panelFolded && NLP.panelFolded() && G.panelAt !== G.i){ G.panelAt = G.i; NLP.showPanel(); }
     const st = G.steps[G.i]; let el = findTarget(st.target);
     if(isPhone()) el = phoneSheet(st, el);
     if(G.el !== el){ if(G.el) G.el.classList.remove('nld-ring'); G.el = el; G.looks = 0; if(el){ el.classList.add('nld-ring'); if(!isPhone() || G.touched !== G.i) el.scrollIntoView({ block:'nearest' }); } }
