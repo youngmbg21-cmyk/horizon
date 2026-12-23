@@ -165,7 +165,7 @@
     const sourceText = (field, item) => {
       if(ov && Array.isArray(ov[field])){
         const b = (base[field] || []).find(x => norm(x.name) === norm(item.name));
-        if(!b || Math.round(b.amount) !== Math.round(item.amount)) return { only:true, text:`Changed for ${monLabel(v.key)} only` };
+        if(!b || Math.round(b.amount) !== Math.round(item.planAmount ?? item.amount)) return { only:true, text:`Changed for ${monLabel(v.key)} only` };
         return { only:false, text:`${monLabel(v.key)} has its own list` };
       }
       const src = base.source[field];
@@ -184,7 +184,7 @@
           return;
         }
         const b = bankFor(it.name, list), s = sourceText(list, it);
-        rows.push({ id:(list === 'expenses' ? 'e:' : 'i:') + norm(it.name), kind:'line', list, name:it.name, amount:Number(it.amount) || 0, type:it.type === 'fixed' ? 'Fixed' : 'Variable',
+        rows.push({ id:(list === 'expenses' ? 'e:' : 'i:') + norm(it.name), kind:'line', list, name:it.name, amount:Number(it.amount) || 0, plan:Number(it.planAmount ?? it.amount) || 0, type:it.type === 'fixed' ? 'Fixed' : 'Variable',
           item:it, bank:b, src:s, status:bankStatus(Number(it.amount) || 0, b), sugs:sugFor(list, it.name, v.y, v.m) });
       });
     });
@@ -192,7 +192,7 @@
     const savSugs = pendingList().filter(x => x.c.kind === 'set_savings' && scopeHits(x.c, 'savings', v.y, v.m));
     const savSrc = ov && ov.savings != null ? { only:Math.round(ov.savings) !== Math.round(base.savings), text:`Set for ${monLabel(v.key)} only` }
       : (base.source.savings != null ? { only:false, text:`From your ${base.source.savings} plan` } : { only:false, text:'From your plan' });
-    rows.push({ id:'sav', kind:'savings', list:'savings', name:'Savings target', amount:e.savings, type:'Fixed', src:savSrc, sugs:savSugs });
+    rows.push({ id:'sav', kind:'savings', list:'savings', name:'Savings target', amount:e.savings, plan:getPlanned(v.y, v.m).savings, type:'Fixed', src:savSrc, sugs:savSugs });
     // Suggested new lines
     pendingList().filter(x => x.c.kind === 'add_line' && scopeHits(x.c, x.c.list, v.y, v.m)).forEach(x => {
       rows.push({ id:'new:' + x.idx, kind:'newsug', list:x.c.list, name:x.c.name, amount:x.c.amount, type:x.c.type === 'fixed' ? 'Fixed' : 'Variable', sugs:[x] });
@@ -240,7 +240,7 @@
     }
     if(!st.monthlyOverrides) st.monthlyOverrides = {};
     const ov = st.monthlyOverrides[v.key] || (st.monthlyOverrides[v.key] = {});
-    if(!Array.isArray(ov[field])) ov[field] = clone(getEffective(v.y, v.m)[LISTF[field].eff] || []);
+    if(!Array.isArray(ov[field])) ov[field] = clone(getPlanned(v.y, v.m)[LISTF[field].eff] || []);
     return ov[field];
   }
   // "From YEAR on": the shared rule (hzYearPlanApply in index.html) changes that year
@@ -294,6 +294,15 @@
     Object.keys(kept).forEach(id => { const i = document.getElementById(id); if(i && i.value !== kept[id]){ i.value = kept[id]; changed = true; } });
     if(changed){ const b = document.querySelector('#nl-side .nl-black'), lab = editLabel(); if(b && lab) b.textContent = lab; NLP.refreshPanel(); }
   }
+  // For nl/x-ends.js: amounts as typed and shown, and a try of the typed amount on a copy of the plan.
+  NLM.toShown = toShown; NLM.fromShown = fromShown; NLM.curSym = () => curSym(); NLM.parseNum = x => parseNum(x); NLM.editAmount = () => editAmount();
+  NLM.tryAmount = (s, r, list, name, amount, ed) => {
+    const v = viewMonth(), add = r === 'add';
+    if(!add && Math.round(amount) === Math.round(r.plan)) return;
+    if(ed.where === 'year') yearApply(v, { field:list, name, to:amount });
+    else if(ed.where === 'plan') planPut(s, v, list, name, amount, add ? { add:true, type:'variable' } : { seen:r.plan });
+    else { const l = writable(s, list, 'month', v), it = l.find(x => norm(x.name) === norm(name)); if(it) it.amount = amount; else l.push({ id:genId(), name, amount, type:'variable' }); }
+  };
   NLM.set = function(k, val){ const st = ui(); st.edit = st.edit || {}; st.edit[k] = val; redrawKeepTyped(); };
   NLM.close = function(){ const st = ui(); st.open = String(st.open || '').startsWith('m:') ? String(CY) : null; st.edit = null; NLP.renderPage(PANEL); };
   // While an amount is typed: the side panel's button and preview follow it.
@@ -301,14 +310,17 @@
   NLM.typing = function(){
     const b = document.querySelector('#nl-side .nl-black'), lab = editLabel();
     if(b && lab) b.textContent = lab;
+    if(window.NLE){ const st = ui(), r = st.open === 'add' ? 'add' : (NLM._rows || {})[st.open]; if(r) NLE.refresh(r, r === 'add' ? (st.edit && st.edit.list) || 'expenses' : r.list, st.edit); }
     clearTimeout(typingT); typingT = setTimeout(() => NLP.refreshPanel(), 500);
   };
   function editAmount(){ const el = document.getElementById('nlm-amt'); const raw = el ? el.value.trim() : ''; return raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0 ? fromShown(raw) : null; }
   function editLabel(){
     const st = ui(); if(!st.open) return null;
     const a = editAmount();
-    if(st.open === 'add') return a != null ? `Add ${money(a)} a month` : 'Add this line';
+    const ed = st.edit || {};
+    if(st.open === 'add') return window.NLE && NLE.shortWhy('add', ed.list || 'expenses', ed) || (a != null ? `Add ${money(a)} a month` : 'Add this line');
     const r = (NLM._rows || {})[st.open]; if(!r) return null;
+    if(window.NLE && r.kind === 'line' && ed.eMode != null){ const why = NLE.shortWhy(r, r.list, ed); if(why) return why; const d = NLE.draft(r, r.list, ed); if(NLE.changed(r, d) && a != null && toShown(r.plan) === parseMoney(document.getElementById('nlm-amt').value)) return 'Save when it ends'; }
     return a != null ? `Save ${money(a)} a month` : `Save ${r.name}`;
   }
   // The key "Back to …" knows a plan line by: the saving, or the line's id in your plan.
@@ -330,17 +342,20 @@
     const groups = [];
     let headline = isAdd ? 'A new line for your plan.' : `Change ${name}.`, graphic = '';
     // What it would do, worked out on a copy (only for a change to the plan itself).
-    if(a != null && ed.where === 'plan' && window.NLXE && NLXE.preview && (isAdd || (r && Math.round(a) !== Math.round(r.amount)))){
+    if(a != null && ed.where === 'plan' && window.NLXE && NLXE.preview && (isAdd || (r && Math.round(a) !== Math.round(r.plan)))){
       const field = isAdd ? (ed.list || 'expenses') : r.list;
       const nmEl = document.getElementById('nlm-name'), newName = isAdd ? (nmEl ? nmEl.value.trim() : '') || 'New line' : r.name;
       const mut = s => {
-        planPut(s, v, field, newName, a, isAdd ? { add:true, type:'variable' } : { seen:r.amount });
+        planPut(s, v, field, newName, a, isAdd ? { add:true, type:'variable' } : { seen:r.plan });
       };
       const pv = NLXE.preview(mut, [field === 'savings' ? 'baseSavings' : field === 'income' ? 'baseIncome' : 'baseExpenses']);
       if(pv){ headline = pv.headline; graphic = pv.graphic; pv.groups.forEach(g => groups.push({ title:g.title, rows:g.rows })); }
     } else if(a != null && ed.where !== 'plan'){
       groups.push({ title:'Where', rows:[door(H(whereNote(ed.where, v)))] });
     }
+    // When the line ends, and where its money goes then: first in the panel.
+    const endOn = window.NLE && (isAdd || (r && r.kind === 'line')), nmBox = document.getElementById('nlm-name'), el = endOn ? NLE.editing(isAdd ? 'add' : r, isAdd ? (ed.list || 'expenses') : r.list, isAdd ? (nmBox ? nmBox.value.trim() : '') : r.name, a, ed) : null;
+    if(el){ if(graphic) groups.unshift({ title:'The new amount', rows:[door(H(headline))] }); headline = H(el.headline); graphic = el.graphic; }
     const k = viewMonth().off < 0 ? null : backKey(r), b = k && window.NLX && NLX.beforeOf ? NLX.beforeOf(k) : null;
     if(b) groups.push({ title:'Before your change', rows:[door(H(`${b.label}: ${b.text}`), null, { label:b.linkText, onclick:`NLX.backTo('${k}')` })] });
     return { headline, graphic, groups, button:{ label:editLabel() || 'Save', onclick:'NLM.saveLine()' }, links:[{ label:'Cancel', short:'Cancel', onclick:'NLM.close()' }] };
@@ -363,17 +378,19 @@
     if(ed.where == null) ed.where = isAdd ? 'plan' : defaultWhere(r, v);
     if(ed.type == null) ed.type = isAdd ? 'variable' : (r.type === 'Fixed' ? 'fixed' : 'variable');
     const pills = (key, opts) => `<div class="nlm-pills">${opts.map(o => `<button type="button" class="nl-gp${ed[key] === o[0] ? ' on' : ''}" aria-pressed="${ed[key] === o[0]}" onclick="NLM.set('${key}','${o[0]}')">${H(o[1])}</button>`).join('')}</div>`;
-    const amt = isAdd ? '' : toShown(r.amount);
+    const amt = isAdd ? '' : toShown(r.plan);
     const nm = isAdd ? 'the new line' : r.name;
-    let h = `<tr class="nlm-ed"><td colspan="${txs().length ? 3 : 2}"><div class="nlm-edbox">`;
+    let h = `<tr class="nlm-ed"><td colspan="${txs().length ? 4 : 3}"><div class="nlm-edbox">`;
     if(isAdd){
       h += `<div class="nl-field"><span class="lb">Name</span><input type="text" id="nlm-name" placeholder="For example Gym" maxlength="60"><span></span></div>`;
       h += `<div class="nl-field"><span class="lb">Kind</span>${pills('list', [['expenses','Expense'],['income','Income']])}<span></span></div>`;
     }
     h += `<div class="nl-field"><span class="lb">Amount each month</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-amt" class="nl-num-in" value="${H(amt)}" aria-label="Amount each month" oninput="NLM.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveLine();}"> <span class="nlm-cur">${H(curSym())}</span></span><span></span></div>`;
+    if(window.NLE && (isAdd || r.kind === 'line')) h += NLE.field(r, field, ed);
     if(r === 'add' || r.kind !== 'savings') h += `<div class="nl-field"><span class="lb">Type</span>${pills('type', [['fixed','Fixed'],['variable','Variable']])}<span></span></div>`;
     h += `<div class="nl-field"><span class="lb">Where</span>${pills('where', [['plan', whereLabel('plan', v)], ['month', whereLabel('month', v)], ['year', whereLabel('year', v)]])}<span></span></div>`;
     h += `<p class="nl-note">${H(whereNote(ed.where, v))}</p>`;
+    if(!isAdd && r.kind === 'savings' && Math.round(r.amount - r.plan) > 0) h += `<p class="nl-note">On top of this, ${H(money(r.amount - r.plan))} a month comes from lines that have ended.</p>`;
     h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">${H(isAdd ? 'Add it' : 'Save it')} with the black button in the side panel, or press Enter.</span>`;
     if(!isAdd && r.kind === 'line') h += NLP.link('Remove this line', 'NLM.removeLine()');
     h += NLP.link('Cancel', 'NLM.close()') + `</div></div></td></tr>`;
@@ -390,9 +407,11 @@
       const nameEl = document.getElementById('nlm-name'), name = nameEl ? nameEl.value.trim() : '';
       if(!name){ NLP.toast('Give the new line a name.', 'warn'); nameEl && nameEl.focus(); return; }
       const field = ed.list || 'expenses';
-      const exists = (getEffective(v.y, v.m)[LISTF[field].eff] || []).some(x => norm(x.name) === norm(name));
-      if(exists){ NLP.toast(`There is already a line called ${name}.`, 'warn'); return; }
-      const ok = NLP.record(`${name}: new ${field === 'income' ? 'income' : 'line'}, ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => {
+      const exists = (getPlanned(v.y, v.m)[LISTF[field].eff] || []).some(x => norm(x.name) === norm(name)), over = exists && (hzEndOf(field, name) || {}).over;
+      if(exists){ NLP.toast(over ? `${name} has ended. Bring it back under Years ahead.` : `There is already a line called ${name}.`, 'warn'); return; }
+      const dr = window.NLE ? NLE.draft('add', field, ed) : { e:null }; if(dr.why){ NLP.toast(dr.why, 'warn'); return; }
+      const ok = NLP.record(`${name}: new ${field === 'income' ? 'income' : 'line'}, ${money(amount)} a month · ${whereShort(ed.where, v)}${dr.e ? ', with an end' : ''}`, s => {
+        if(dr.e) NLE.put(s, field, name, dr.e);
         if(ed.where === 'year'){ yearApply(v, { field, name, to:amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' }); return; }
         const type = ed.type === 'fixed' ? 'fixed' : 'variable';
         if(ed.where === 'plan'){ planPut(s, v, field, name, amount, { add:true, type }); return; }
@@ -404,21 +423,29 @@
     const r0 = (NLM._rows || {})[st.open]; if(!r0) return;
     // The box shows a rounded amount in the chosen currency. Left untouched, the
     // stored amount must stay exactly as it was (4 415 kr must not become 4 418).
-    const amountKept = parseMoney(raw) === toShown(r0.amount) ? (Number(r0.amount) || 0) : amount;
+    const amountKept = parseMoney(raw) === toShown(r0.plan) ? (Number(r0.plan) || 0) : amount;
     return saveLineAs(st, v, ed, r0, amountKept);
   };
   function saveLineAs(st, v, ed, r, amount){
     if(r.kind === 'savings'){
-      const ok = NLP.record(`Savings target: ${money(r.amount)} → ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => { if(ed.where === 'plan') planPut(s, v, 'savings', null, amount, { seen:r.amount }); else writeSavings(s, ed.where, v, amount); });
+      const ok = NLP.record(`Savings target: ${money(r.plan)} → ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => { if(ed.where === 'plan') planPut(s, v, 'savings', null, amount, { seen:r.plan }); else writeSavings(s, ed.where, v, amount); });
       if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
       return;
     }
     const type = ed.type === 'fixed' ? 'fixed' : 'variable';
     const typeChanged = type !== (r.type === 'Fixed' ? 'fixed' : 'variable');
-    const label = `${r.name}: ${money(r.amount)} → ${money(amount)} a month${typeChanged ? ', ' + type : ''} · ${whereShort(ed.where, v)}`;
+    // Its end: saved on its own when the amount and the type are left as they were.
+    const dr = window.NLE ? NLE.draft(r, r.list, ed) : { e:null }; if(dr.why){ NLP.toast(dr.why, 'warn'); return; }
+    const endCh = window.NLE && NLE.changed(r, dr), endPut = s => { if(endCh) NLE.put(s, r.list, r.name, dr.e); };
+    if(endCh && !typeChanged && Math.round(amount) === Math.round(r.plan)){
+      if(NLP.record(NLE.toWords(r.name, r.list, dr.e), endPut) !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
+      return;
+    }
+    const label = `${r.name}: ${money(r.plan)} → ${money(amount)} a month${typeChanged ? ', ' + type : ''} · ${whereShort(ed.where, v)}${endCh ? (dr.e ? ', with an end' : ', no end date') : ''}`;
     const ok = NLP.record(label, s => {
+      endPut(s);
       if(ed.where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:amount, type, setType:true }); return; }
-      if(ed.where === 'plan'){ planPut(s, v, r.list, r.name, amount, { type, seen:r.amount }); if(!(s[LISTF[r.list].base] || []).some(x => norm(x.name) === norm(r.name))) planPut(s, v, r.list, r.name, amount, { add:true, type }); return; }
+      if(ed.where === 'plan'){ planPut(s, v, r.list, r.name, amount, { type, seen:r.plan }); if(!(s[LISTF[r.list].base] || []).some(x => norm(x.name) === norm(r.name))) planPut(s, v, r.list, r.name, amount, { add:true, type }); return; }
       const arr = writable(s, r.list, ed.where, v);
       let it = arr.find(x => norm(x.name) === norm(r.name));
       if(!it){ it = { id:genId(), name:r.name, amount, type }; arr.push(it); }
@@ -430,9 +457,9 @@
     const st = ui(), v = viewMonth(), ed = st.edit || {};
     const r = (NLM._rows || {})[st.open]; if(!r || r.kind !== 'line') return;
     const where = ed.where || defaultWhere(r, v);
-    const ok = NLP.record(`${r.name}: removed (was ${money(r.amount)} a month) · ${whereShort(where, v)}`, s => {
+    const ok = NLP.record(`${r.name}: removed (was ${money(r.plan)} a month) · ${whereShort(where, v)}`, s => {
       if(where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:null }); return; }
-      if(where === 'plan'){ if(!planPut(s, v, r.list, r.name, null, { seen:r.amount })) throw new Error(`${r.name} is not in your plan`); return; }
+      if(where === 'plan'){ if(!planPut(s, v, r.list, r.name, null, { seen:r.plan })) throw new Error(`${r.name} is not in your plan`); return; }
       const arr = writable(s, r.list, where, v);
       const i = arr.findIndex(x => norm(x.name) === norm(r.name));
       if(i < 0) throw new Error(`${r.name} is not in ${whereShort(where, v)}`);
@@ -451,7 +478,7 @@
   function bankDiffs(){
     if(!txs().length) return [];
     const out = [];
-    (state.baseExpenses || []).forEach(it => {
+    hzStill('expenses').forEach(it => {
       const b = bankFor(it.name, 'expenses'), s = bankStatus(Number(it.amount) || 0, b);
       if(s.key === 'high' || s.key === 'low') out.push({ name:it.name, plan:Number(it.amount) || 0, bank:b, status:s });
     });
@@ -545,18 +572,19 @@
     const bar = t.inc > 0 ? `<div class="nl-over"><div class="nl-share" role="img" aria-label="Costs ${Math.round(pc(plain))}%${t.trips ? `, trips ${Math.round(pc(t.trips))}%` : ''}, saving ${Math.round(pc(t.sav))}% of what comes in"><i style="width:${w(plain)}%;background:${C.s}"></i>${t.trips ? `<i style="width:${w(t.trips)}%;background:${C.a}"></i>` : ''}<i style="width:${w(t.sav)}%;background:${C.g}"></i></div><u${100 / full > .7 ? ' class="lft"' : ''} style="left:${(10000 / full).toFixed(1)}%">What comes in</u></div>` +
       `<div class="nl-key"><span><i style="background:${C.s}"></i>Costs</span>${t.trips ? `<span><i style="background:${C.a}"></i>${P.trips.length > 1 ? 'Trips' : 'Trip'}</span>` : ''}<span><i style="background:${C.g}"></i>Saving</span></div>` : '';
     const mk = m => NLP.mk(m[0], m[1]);
-    const line = (r, kid) => { const note = lineNote(r), body = `${note ? `<span class="nlm-bd">${note}</span>` : ''}${sugHtml(r)}`;
-      return `<tr data-nl-row="${H(r.id)}" class="${kid ? 'kid' : ''}${isSug(r) ? ' sug' : ''}"><td>${kid ? `<span class="nm">${H(r.name)}</span>${body}` : NLP.cell(mk(kid === undefined ? r.mark : ['receipt','grey']), r.name, '', body)}</td>${bankCell(r)}<td class="r">${amountCell(r)}</td></tr>` + (st.open === r.id && (r.kind === 'line' || r.kind === 'savings') ? editorHtml(r, v) : ''); };
-    const group = (id, name, mark, list, total, sub) => { const on = st.grp === id; return `<tr data-nl-row="${H(id)}" aria-expanded="${on}"><td>${NLP.cell(mk(mark), name, sub || `${list.length} lines, press again to ${on ? 'close' : 'open'}`)}</td>${bankCell()}<td class="r">${H(money(total))}</td></tr>` + (on ? list.map(r => line(r, true)).join('') : ''); };
-    let h = `<section class="nlm-top"><h2 class="nl-h2">${H(title)}</h2>${bar}</section><div class="nl-tbl-wrap" id="nlm-plan"><table class="nl-tbl nlm-plan"><thead><tr><th>${H(new Date(v.y, v.m, 1).toLocaleString('en-GB', { month:'long', year:'numeric' }))}</th>${txs().length ? '<th class="r nlm-bk">At the bank</th>' : ''}<th class="r">This month</th></tr></thead><tbody>`;
+    const endOf = r => window.NLE && r.kind === 'line' ? NLE.pill(r) : '', endCell = x => `<td class="nlm-end">${x || ''}</td>`;
+    const line = (r, kid) => { const note = lineNote(r), pill = endOf(r), body = `${pill ? `<span class="nlm-endm">${pill}</span>` : ''}${note ? `<span class="nlm-bd">${note}</span>` : ''}${sugHtml(r)}`;
+      return `<tr data-nl-row="${H(r.id)}" class="${kid ? 'kid' : ''}${isSug(r) ? ' sug' : ''}"><td>${kid ? `<span class="nm">${H(r.name)}</span>${body}` : NLP.cell(mk(kid === undefined ? r.mark : ['receipt','grey']), r.name, '', body)}</td>${endCell(pill)}${bankCell(r)}<td class="r">${amountCell(r)}</td></tr>` + (st.open === r.id && (r.kind === 'line' || r.kind === 'savings') ? editorHtml(r, v) : ''); };
+    const group = (id, name, mark, list, total, sub) => { const on = st.grp === id; return `<tr data-nl-row="${H(id)}" aria-expanded="${on}"><td>${NLP.cell(mk(mark), name, sub || `${list.length} lines, press again to ${on ? 'close' : 'open'}`, window.NLE && NLE.group(list) ? `<span class="nlm-endm">${NLE.group(list)}</span>` : '')}</td>${endCell(window.NLE && NLE.group(list))}${bankCell()}<td class="r">${H(money(total))}</td></tr>` + (on ? list.map(r => line(r, true)).join('') : ''); };
+    let h = `<section class="nlm-top"><h2 class="nl-h2">${H(title)}</h2>${bar}</section><div class="nl-tbl-wrap" id="nlm-plan"><table class="nl-tbl nlm-plan"><thead><tr><th>${H(new Date(v.y, v.m, 1).toLocaleString('en-GB', { month:'long', year:'numeric' }))}</th><th class="nlm-end">Ends</th>${txs().length ? '<th class="r nlm-bk">At the bank</th>' : ''}<th class="r">This month</th></tr></thead><tbody>`;
     if(P.inc.length > 1) h += group('g:in', 'Comes in', ['inbox-tray','green'], P.inc, t.inc);
     else if(P.inc.length) h += line(Object.assign({}, P.inc[0], { mark:['inbox-tray','green'] }));
     P.groups.forEach(g => { h += g.one ? line(Object.assign({}, g.rows[0], { mark:g.mark })) : group(g.id, g.name, g.mark, g.rows, g.total); });
-    P.trips.forEach(x => { h += `<tr data-nl-row="${H(x.id)}"><td>${NLP.cell(mk(['beach-with-umbrella','amber']), 'Trip: ' + x.name, 'From Trips')}</td>${bankCell()}<td class="r">${H(money(x.total))}</td></tr>`; });
+    P.trips.forEach(x => { h += `<tr data-nl-row="${H(x.id)}"><td>${NLP.cell(mk(['beach-with-umbrella','amber']), 'Trip: ' + x.name, 'From Trips')}</td>${endCell()}${bankCell()}<td class="r">${H(money(x.total))}</td></tr>`; });
     h += line(Object.assign({}, P.sav, { name:'Saving', mark:['dollar-banknote','green'] }));
     if(st.open === 'add') h += editorHtml('add', v);
     const co = t.carry ? (t.carry > 0 ? `With ${money(t.carry)} left over from ${monLong(t.carryFrom)}` : `After ${monLong(t.carryFrom)}’s gap of ${money(-t.carry)}`) : '';
-    h += `<tr data-nl-row="end" class="tot"><td>${NLP.cell(mk(['chequered-flag', t.end < 0 ? 'ruby' : 'green']), `Fun Fund at the end of ${mon}`, co)}</td>${bankCell()}<td class="r${t.end < 0 ? ' neg' : ''}">${H(money(t.end))}</td></tr>`;
+    h += `<tr data-nl-row="end" class="tot"><td>${NLP.cell(mk(['chequered-flag', t.end < 0 ? 'ruby' : 'green']), `Fun Fund at the end of ${mon}`, co)}</td>${endCell()}${bankCell()}<td class="r${t.end < 0 ? ' neg' : ''}">${H(money(t.end))}</td></tr>`;
     void cols;
     h += `</tbody></table></div><p class="nlm-foot nl-inrow">${NLP.link(txs().length ? 'Bank files' : 'Bank files, none yet', "NLP.view('nl-money','bank')")}${NLP.link('Changes to the plan', "NLP.view('nl-money','history')")}${window.NLT ? NLP.link('Waiting for you two', "NLP.view('nl-money','waiting')") : ''}</p>`;
     return h;
@@ -605,7 +633,7 @@
     h += `<div class="nl-tbl-wrap nl-block" id="nlm-fc"><table class="nl-tbl"><thead><tr><th>Month</th><th>Status</th><th class="r nl-hide">Comes in</th><th class="r nl-hide">Goes out</th><th class="r">Fun Fund</th><th class="r">Savings</th></tr></thead><tbody>`;
     info.forEach((x, i) => {
       const low = bal[i] < -0.5, out = tried ? x.m.pureIncome - (bal[i] - (i ? bal[i - 1] : prev)) : x.m.pureExpenses + x.m.savings;
-      const was = x.m.pureExpenses + x.m.savings, sub = tried && out < was - 1 ? 'Less to pay with this fix' : tried && out > was + 1 ? 'More to pay with this fix' : x.trip ? `${tripNames(x.trips)} is paid` : x.m.hasOverride ? 'Has its own changes' : '';
+      const was = x.m.pureExpenses + x.m.savings, sub = tried && out < was - 1 ? 'Less to pay with this fix' : tried && out > was + 1 ? 'More to pay with this fix' : x.trip ? `${tripNames(x.trips)} is paid` : window.NLE && NLE.inMonth(x.key) ? NLE.inMonth(x.key) : x.m.hasOverride ? 'Has its own changes' : '';
       h += `<tr data-nl-row="${x.key}"><td>${NLP.cell(NLP.sap(low ? 'ruby' : 'green'), monLabel(x.key), sub)}</td><td>${low ? NLP.badge('Short', 'ruby') : ''}</td><td class="r nl-hide">${H(money(x.m.pureIncome))}</td><td class="r nl-hide">${H(money(out))}</td><td class="r${low ? ' neg' : ''}" data-l="Fun Fund">${H(money(bal[i]))}</td><td class="r nlm-sv" data-l="Savings">${H(money(put[i]))}</td></tr>`;
     });
     return h + `</tbody></table></div><p class="nlm-foot nl-note">Goes out is costs, trips and saving. ${savedSoFar() ? `Savings starts from the ${H(money(savedSoFar()))} you have saved, plus what you put aside each month, before growth; your other accounts are not in it.${NLF.savOld() ? ` You typed that in ${H(NLF.savOld())}. ${NLP.link('Update it', 'NLF.savOpen()')}.` : ''}` : `Savings is what you put aside, adding up from ${H(monLong(info[0].key))}. ${NLP.link('Add what you have saved so far', 'NLF.savOpen()')}`} Press a month twice to open its lines.</p>`;
@@ -635,10 +663,22 @@
   // spending list under Future), and one choice: only this year, or this year on.
   // The Save button is the side panel's black button, as on the Plan tab.
   function yearLines(year){
-    const base = resolveYearBase(year);
-    return [{ id:'sav', group:'Saving', name:'Savings target', amount:Number(base.savings) || 0 }]
-      .concat((base.expenses || []).map((x, i) => ({ id:'e' + i, group:'Costs', name:x.name, amount:Number(x.amount) || 0 })))
-      .concat((base.income || []).map((x, i) => ({ id:'i' + i, group:'Income', name:x.name, amount:Number(x.amount) || 0 })));
+    const base = resolveYearBase(year), on = yearEnds(year, base);
+    return [{ id:'sav', group:'Saving', name:'Savings target', amount:Number(base.savings) || 0, n:12 }]
+      .concat((base.expenses || []).map((x, i) => ({ id:'e' + i, group:'Costs', name:x.name, amount:Number(x.amount) || 0, n:on.n('expenses', x.name) })))
+      .concat((base.income || []).map((x, i) => ({ id:'i' + i, group:'Income', name:x.name, amount:Number(x.amount) || 0, n:on.n('income', x.name) }))).filter(l => l.n > 0);
+  }
+  // Lines that end: how many months of the year each still counts, what a debt's last month (or money
+  // from another line) changes in the costs, and what goes to the saving instead.
+  function yearEnds(year, base){
+    const cut = {}, out = { n:(list, name) => 12 - (cut[hzEndId(list, name)] || 0), costs:0, saving:0 };
+    if(!hzHasEnds()) return out;
+    for(let m = 0; m < 12; m++){
+      const fx = _hzEffect(year * 12 + m, base.income, base.expenses); if(!fx) continue;
+      new Set(fx.drop).forEach(id => { cut[id] = (cut[id] || 0) + 1; }); out.saving += fx.save;
+      Object.keys(fx.pay).forEach(id => { const x = (base.expenses || []).find(z => hzEndId('expenses', z.name) === id); out.costs += fx.pay[id] - (Number(x && x.amount) || 0); });
+    }
+    return out;
   }
   // What has been typed, as plan amounts; only lines that differ from the year as it is.
   function yearTyped(year){
@@ -663,8 +703,8 @@
     });
   }
   function yearSum(year, trips){
-    const ls = yearNow(year), sum = g => ls.filter(l => l.group === g).reduce((t, l) => t + (Number(l.now) || 0), 0);
-    const inc = sum('Income'), cost = sum('Costs'), sav = sum('Saving'), left = inc - cost - sav;
+    const ls = yearNow(year), sum = g => ls.filter(l => l.group === g).reduce((t, l) => t + (Number(l.now) || 0) * l.n / 12, 0), on = yearEnds(year, resolveYearBase(year));
+    const inc = sum('Income'), cost = sum('Costs') + on.costs / 12, sav = sum('Saving') + on.saving / 12, left = inc - cost - sav;
     return { inc, cost, sav, left, trips:Number(trips) || 0, yearLeft:left * 12 - (Number(trips) || 0) };
   }
   // The guard rail: is the money going out more than what comes in?
@@ -708,7 +748,7 @@
     yearLines(row.year).forEach(l => {
       if(l.group !== grp){ grp = l.group; h += `<div class="nlm-ygrp">${H(grp)}</div>`; }
       const only = scopeOf(l.id) === 'only';
-      h += `<div class="nlm-yline"><span class="nm">${H(l.name)}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${l.id}" class="nl-num-in" value="${H(toShown(l.amount))}" aria-label="${H(l.name)}, each month in ${row.year}" oninput="NLM.yTyping(${row.year})" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveYear(${row.year});}"> <span class="nlm-cur">${H(curSym())} a month</span></span><span class="nlm-yhint nlm-yrsum" id="nlm-yhint-${l.id}">= ${H(money(l.amount * 12))} a year</span>` +
+      h += `<div class="nlm-yline"><span class="nm">${H(l.name)}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${l.id}" class="nl-num-in" value="${H(toShown(l.amount))}" aria-label="${H(l.name)}, each month in ${row.year}" oninput="NLM.yTyping(${row.year})" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveYear(${row.year});}"> <span class="nlm-cur">${H(curSym())} a month</span></span><span class="nlm-yhint nlm-yrsum" id="nlm-yhint-${l.id}">${H(yearHint(l.amount, l.n))}</span>` +
         `<span class="nl-seg nlm-yscope" role="group" aria-label="${H(l.name)}: which years"><button type="button" aria-pressed="${only}" onclick="NLM.yScope('${l.id}','only')">Only ${row.year}</button><button type="button" aria-pressed="${!only}" onclick="NLM.yScope('${l.id}','from')">From ${row.year} on</button></span></div>`;
     });
     h += `<div class="nlm-ygrp">The year’s sum</div><div class="nlm-ytot" id="nlm-ytot" data-year="${row.year}" data-trips="${Math.round(Number(row.trips) || 0)}">${yearTotalsHtml(row.year, row.trips)}</div>`;
@@ -723,10 +763,11 @@
     const all = ch.every(c => c.only) ? `, ${year} only` : ch.every(c => !c.only) ? `, from ${year} on` : '';
     return `Save ${ch.length} changes${all}`;
   }
+  const yearHint = (a, n) => n === 12 ? `= ${money(a * 12)} a year` : `= ${money(a * n)}, it ends after ${n} ${n === 1 ? 'month' : 'months'}`;
   let yT = null;
   NLM.yTyping = function(year){
     const tb = document.getElementById('nlm-ytot'); if(tb) tb.innerHTML = yearTotalsHtml(year, Number(tb.dataset.trips) || 0);
-    yearNow(year).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = `= ${money(l.now * 12)} a year`; });
+    yearNow(year).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = yearHint(l.now, l.n); });
     const b = document.querySelector('#nl-side .nl-face > .nl-black'); const asleep = !!(b && b.disabled); if(b) b.textContent = yearSaveLabel(year);
     // The first change wakes the Save button at once, so a quick press is never lost.
     clearTimeout(yT); yT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, asleep ? 0 : 600);
@@ -792,10 +833,14 @@
     return h;
   }
   function monthLines(key){
-    const p = parseKey(key), e = getEffective(p.y, p.m);
+    const p = parseKey(key), e = getPlanned(p.y, p.m), fx = hzHasEnds() || e.then ? hzEffect(e) : null, on = (list, x) => !fx || !fx.drop.includes(hzEndId(list, x.name));
     return [{ id:'sav', group:'Saving', name:'Savings target', amount:Number(e.savings) || 0 }]
-      .concat((e.expenseItems || []).map((x, i) => ({ id:'e' + i, group:'Costs', name:x.name, amount:Number(x.amount) || 0 })))
-      .concat((e.incomeItems || []).map((x, i) => ({ id:'i' + i, group:'Income', name:x.name, amount:Number(x.amount) || 0 })));
+      .concat((e.expenseItems || []).map((x, i) => on('expenses', x) ? { id:'e' + i, group:'Costs', name:x.name, amount:Number(x.amount) || 0 } : null))
+      .concat((e.incomeItems || []).map((x, i) => on('income', x) ? { id:'i' + i, group:'Income', name:x.name, amount:Number(x.amount) || 0 } : null)).filter(Boolean);
+  }
+  // What the ends add to a month's own lines: a debt that takes more or less than its payment, and money to the saving.
+  function monthEnds(key){
+    const p = parseKey(key), e = getEffective(p.y, p.m); return { costs:(e.expenseItems || []).reduce((t, x) => t + (x.planAmount != null ? x.amount - x.planAmount : 0), 0), saving:e.freed || 0 };
   }
   function mScopeOf(id){ const ed = ui().edit || {}; return (ed.mScopes && ed.mScopes[id]) || 'only'; }
   NLM.mScope = function(id, v){ const ed = ui().edit || (ui().edit = {}); if(!ed.mScopes) ed.mScopes = {}; ed.mScopes[id] = v; redrawKeepTyped(); };
@@ -812,7 +857,7 @@
   function monthSumOf(key){
     const ls = monthLines(key).map(l => { const el = document.getElementById('nlm-mamt-' + l.id), raw = el ? el.value.trim() : ''; return Object.assign({}, l, { now:boxOk(raw) ? (parseMoney(raw) === toShown(l.amount) ? l.amount : fromShown(raw)) : l.amount }); });
     const sum = g => ls.filter(l => l.group === g).reduce((t, l) => t + (Number(l.now) || 0), 0);
-    const inc = sum('Income'), cost = sum('Costs'), sav = sum('Saving'), trips = tripsIn(key).amount;
+    const on = monthEnds(key), inc = sum('Income'), cost = sum('Costs') + on.costs, sav = sum('Saving') + on.saving, trips = tripsIn(key).amount;
     return { inc, cost, sav, trips, left:inc - cost - sav - trips };
   }
   function monthEdRail(t, key){
@@ -877,7 +922,7 @@
     if(!ch.length){ NLP.toast('Type a new amount in a line first.', 'warn'); return; }
     const label = ch.length === 1 ? `${ch[0].name}: ${money(ch[0].amount)} → ${money(ch[0].to)} · ${mWhen(ch[0], key)}`
       : `${monLabel(key)}: ${ch.length} lines changed (${ch.map(c => `${c.name} ${mWhen(c, key)}`).join(', ')})`;
-    const effs = Array.from({ length:12 }, (_, m) => getEffective(p.y, m));
+    const effs = Array.from({ length:12 }, (_, m) => getPlanned(p.y, m));
     const nextBase = resolveYearBase(p.y + 1);
     const ok = NLP.record(label, s => {
       if(!s.monthlyOverrides) s.monthlyOverrides = {};
@@ -927,11 +972,11 @@
     if(st.chosen == null) NLP.firstRow(PANEL, [runs[0].id]);
     let h = '';
     if(st.askYear) h += `<div class="nlm-ask"><label for="nlm-year">Which year?</label><select id="nlm-year" class="nlx-in">${rows.filter(r => r.year > CY).map(r => `<option>${r.year}</option>`).join('')}</select>${NLP.pill('Open it', "NLM.openYear(document.getElementById('nlm-year').value)")}${NLP.link('Cancel', 'NLM.askYear()')}<span class="nl-note">You then choose, line by line, if later years follow.</span></div>`;
-    h += `<div class="nl-tbl-wrap" id="nlm-yr"><table class="nl-tbl"><thead><tr><th>Year</th><th>Status</th><th class="r">Left for fun, each year</th></tr></thead><tbody>`;
+    h += `${window.NLE && hasPlan() ? NLE.years(rows) : ''}<div class="nl-tbl-wrap" id="nlm-yr"><table class="nl-tbl"><thead><tr><th>Year</th><th>Status</th><th class="r">Left for fun, each year</th></tr></thead><tbody>`;
     runs.forEach(x => {
-      const r = x.r, sugs = yearSugs(r.year), n = x.rows.length, own = Object.values(r.source || {}).some(v => v === r.year), tn = tripsOf(r.year);
-      const sub = r.year === retireYear ? `You retire this year, at ${r.age}` : r.net < 0 ? (tn && r.net + r.trips >= 0 ? `Short because of ${tripsWord(tn)}` : 'More goes out than comes in') : n > 1 ? `${n} years that are all the same, so they share one line`
-        : own ? 'Has its own changes' : r.year === CY ? 'This year, press again to see its months' : yearSource(r).text;
+      const r = x.r, sugs = yearSugs(r.year), n = x.rows.length, own = Object.values(r.source || {}).some(v => v === r.year), tn = tripsOf(r.year), stops = window.NLE && n === 1 ? NLE.inYear(r.year) : '';
+      const sub = r.year === retireYear ? `You retire this year, at ${r.age}` : r.net < 0 ? (tn && r.net + r.trips >= 0 ? `Short because of ${tripsWord(tn)}` : stops || 'More goes out than comes in') : n > 1 ? `${n} years that are all the same, so they share one line`
+        : stops ? stops : own ? 'Has its own changes' : r.year === CY ? 'This year, press again to see its months' : yearSource(r).text;
       const badge = sugs.length ? NLP.badge('Suggested', 'amber') : r.net < 0 ? NLP.badge('Short', 'ruby') : r.year === retireYear ? NLP.badge('Retire', 'steel') : own ? NLP.badge('Changed', 'steel') : '';
       const extra = sugs.length ? `<span class="sub">${sugs.map(z => H(z.c.label || z.c.name || '')).join('<br>')}</span>${sugLinks(sugs[0])}` : '';
       h += `<tr data-nl-row="${x.id}" class="${sugs.length ? 'sug' : ''}"><td>${NLP.cell(NLP.sap(r.net < 0 ? 'ruby' : r.year === retireYear ? 'steel' : 'green'), x.name, sub, extra)}</td><td>${badge}</td><td class="r${r.net < 0 ? ' neg' : ''}">${H(money(r.net))}</td></tr>`
@@ -947,11 +992,14 @@
     const { rows, retireYear } = yearsModel(), C = NLP.C; if(!rows.length) return [];
     if(!hasPlan()) return [NLP.kpi({ icon:'inbox-tray', tone:'amber', label:'Years that fit', value:'Not known', note:'add what comes in and your costs', noteTone:'amber', graphic:NLP.track([0, C.g]), go:'NLM.addLine()' }), NLP.kpi({ icon:'footprints', tone:'steel', label:'Until you retire', value:`${retireYear - CY} years`, note:String(retireYear), graphic:NLP.track([0, C.s]) })];
     const bad = rows.filter(r => r.net < 0), ok = rows.length - bad.length, left = retireYear - CY, age = Number(state.currentAge) || 0, ra = Number(state.retirementAge) || 0, go = y => `NLP.choose('${PANEL}','${y}')`, firstOk = rows.find(r => r.net >= 0);
-    return [
+    const own = [
       NLP.kpi({ id:'years', icon:'check-mark-button', tone:'green', label:'Years that fit', value:`${ok} of ${rows.length}`, note:'until you retire', noteTone:ok ? 'green' : 'ruby', graphic:NLP.cells(rows.map(r => r.net < 0 ? C.r : C.m)), go:firstOk && go(firstOk.year) }),
       NLP.kpi({ id:'yshort', icon:'warning', tone:bad.length ? 'ruby' : 'green', label:'Short years', value:bad.length ? String(bad.length) : 'None', note:bad.length ? (bad.length === 1 ? `${bad[0].year}, ${bad[0].net + bad[0].trips >= 0 ? 'because of trips' : 'more goes out'}` : `the first is ${bad[0].year}`) : 'every year has money left', noteTone:bad.length ? 'ruby' : 'green', graphic:NLP.track([bad.length / rows.length * 100, C.r]), go:bad[0] && go(bad[0].year) }),
       NLP.kpi({ icon:'footprints', tone:'steel', label:'Until you retire', value:left === 1 ? '1 year' : `${left} years`, note:`${retireYear}, at ${ra}`, graphic:NLP.track([ra > 0 ? age / ra * 100 : 0, C.s]), go:go(retireYear) }),
     ];
+    // With ends typed: when they come first, then the years (eight cards, two even rows).
+    if(!window.NLE) return own;
+    const ends = NLE.cards(rows); return ends.length > 1 ? ends.slice(0, 4).concat(own, ends.slice(4)) : own.concat(ends);
   });
 
   // ── Bank files tab ────────────────────────────────────────────────────
@@ -1115,7 +1163,7 @@
       const lit = st.chosen, light = () => { if(st.tab !== 'forecast' || st.chosen === lit) return; NLP.renderPage(PANEL); const r = document.querySelector(`#nlm-fc [data-nl-row="${st.chosen}"]`); if(r) r.focus({ preventScroll:true }); };
       ['click','keydown'].forEach(ev => wrap.addEventListener(ev, light));
     }
-    if(tab === 'years') NLP.rows(wrap, PANEL, id => openRow(id));
+    if(tab === 'years') NLP.rows(wrap, PANEL, id => /^end:/.test(id) ? NLE.open(id.slice(4)) : openRow(id));
     if(tab === 'bank' && wrap) NLP.rows(wrap, PANEL, id => openRow(id));
     if(tab === 'history' && wrap) NLP.rows(wrap, PANEL, null);
   }
@@ -1154,8 +1202,11 @@
     const more = [];
     if((s.key === 'high' || s.key === 'low') && r.list === 'expenses' && inPlan) more.push(NLP.link(`Change it to ${money(roundTo(b.avg))}`, `NLM.proposeBank('${NLX.js(r.name)}')`));
     if(window.NLT && NLT.addFor && inPlan && r.kind === 'line' && r.list === 'expenses') more.push(NLP.link(NLT.entry(), `NLT.addFor('${NLX.js('e:' + r.item.name)}')`));
+    const le = r.kind === 'line' && window.NLE ? NLE.line(r) : null;
+    if(!le && r.kind === 'line' && window.NLE) more.push(NLP.link(r.list === 'income' ? 'Say when it stops' : 'Say when it ends', `NLM.open('${NLX.js(r.id)}')`));
+    if(le && s.key !== 'high' && s.key !== 'low') headline = H(le.headline);
     const back = backHtml(r); if(back) more.push(back);
-    return { headline, graphic:NLP.receipt(list) + (more.length ? `<div class="nl-inrow" style="margin-top:12px">${more.join('')}</div>` : ''), groups, button:{ label:'Change this amount', onclick:`NLM.open('${NLX.js(r.id)}')` } };
+    return { headline, graphic:(le && r.list !== 'income' ? le.html + '<div style="height:12px"></div>' : '') + NLP.receipt(list) + (le && r.list === 'income' ? '<div style="height:12px"></div>' + le.html : '') + (more.length ? `<div class="nl-inrow" style="margin-top:12px">${more.join('')}</div>` : ''), groups, button:{ label:'Change this amount', onclick:`NLM.open('${NLX.js(r.id)}')` } };
   }
   function overviewPlan(){
     if(ui().open && document.getElementById('nlm-amt')) return editingOverview();
@@ -1203,11 +1254,14 @@
         return { headline:x.left < 0 ? `${mon} spends ${H(money(-x.left))} more than comes in.` : `${mon} leaves ${H(money(x.left))} for fun.`, graphic:NLP.receipt(list, true), groups:[],
           button:{ label:`Open ${mon}’s lines`, onclick:`NLM.open('m:${key}')` }, links:[{ label:`Back to ${CY}`, short:'Back', onclick:`NLP.choose('${PANEL}','${CY}')` }] }; }
     }
+    const eo = window.NLE && /^end:/.test(String(st.chosen || '')) ? NLE.overview(String(st.chosen)) : null; if(eo) return eo;
     const { runs } = yearRuns(), x = runs.find(z => z.id === String(st.chosen)) || runs[0], r = x.r, next = rows.find(z => z.year > CY);
     const list = [['Comes in', r.income], ['Costs', -r.expenses]]; if(r.trips) list.push(['Trips', -r.trips]); list.push(['Saving', -r.savings], ['Left for fun', r.net]);
     const after = runs.find(z => z.rows.length > 1 && z.r.net >= 0), a = v => H(money(roundTo(v)));
-    const headline = r.year === CY && r.net < 0 ? `${CY} spends ${a(-r.net)} more than comes in.` : x.rows.length > 1 ? `After ${r.year - 1}, every year leaves about ${a(r.net)} for fun.` : r.year === retireYear ? `You retire in ${retireYear}, at ${r.age}.` : `${x.name} leaves about ${a(r.net)} for fun.`;
-    const say = r.year === CY && after ? `From ${after.r.year}, every year leaves about ${a(after.r.net)} for fun.` : r.year === retireYear ? 'After it, your retirement budget takes over.' : x.rows.length > 1 ? 'A year gets a line of its own only when you change something in it.' : yearSource(r).text + '.';
+    // "Every year from then on" is only true when nothing changes later (the year you retire has its own line).
+    const lastRun = z => runs.slice(runs.indexOf(z) + 1).every(q => Math.round(q.r.net) === Math.round(z.r.net));
+    const headline = r.year === CY && r.net < 0 ? `${CY} spends ${a(-r.net)} more than comes in.` : x.rows.length > 1 ? lastRun(x) ? `After ${r.year - 1}, every year leaves about ${a(r.net)} for fun.` : `${x.name}: each year leaves about ${a(r.net)} for fun.` : r.year === retireYear ? `You retire in ${retireYear}, at ${r.age}.` : `${x.name} leaves about ${a(r.net)} for fun.`;
+    const say = r.year === CY && after ? lastRun(after) ? `From ${after.r.year}, every year leaves about ${a(after.r.net)} for fun.` : `Then ${after.name}: about ${a(after.r.net)} each year for fun.` : r.year === retireYear ? 'After it, your retirement budget takes over.' : x.rows.length > 1 ? 'A year gets a line of its own only when you change something in it.' : yearSource(r).text + '.';
     const yr = r.year === CY ? (cyOpen() || !next ? CY : CY) : r.year;
     return { headline, graphic:NLP.receipt(list, true) + `<p class="nl-say" style="margin-top:12px">${say}</p>`, groups:[],
       button:r.year === CY ? { label:cyOpen() ? `Close ${CY}’s months` : `See ${CY} month by month`, onclick:`NLM.open('${CY}')` } : { label:`Change ${yr}`, onclick:`NLM.open('${yr}')` } };
@@ -1313,6 +1367,10 @@ html.nl .nl-side .nlm-mbl span { flex:1; text-align:center; white-space:nowrap; 
 #panel-nl-money .nlm-when { color:var(--nl-detail); font-size:13px; }
 #panel-nl-money tr.nlm-ed > td { background:var(--nl-ground); border-bottom:1px solid var(--nl-line); padding-top:4px; padding-bottom:12px; }
 #panel-nl-money .nlm-edbox { max-width:720px; }
+#panel-nl-money .nlm-endm { display:none; margin-top:4px; } #panel-nl-money table.nl-tbl .nlm-end { width:1%; white-space:nowrap; }
+html.nl.nl-phone #panel-nl-money .nlm-endm { display:block; } html.nl.nl-phone #panel-nl-money .nlm-end { display:none; }
+html.nl.nl-phone #panel-nl-money .nlm-edbox .nl-field > .nlm-pills, html.nl.nl-phone #panel-nl-money .nlm-edbox .nl-field > .nle-when { grid-column:1 / -1; }
+html.nl .nl-side .nlm-pills { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 8px; }
 #panel-nl-money .nlm-edbox.nlm-yed { max-width:960px; }
 #panel-nl-money .nlm-edbox .nl-field { grid-template-columns:150px minmax(0,1fr) auto; }
 #panel-nl-money .nlm-edbox .nl-note { margin:8px 0 0; }

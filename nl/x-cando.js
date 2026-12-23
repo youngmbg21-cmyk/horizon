@@ -19,6 +19,8 @@
     ]],
     ['Try things before you decide', [
       { id:'trips', q:'Can we afford this trip?', type:'Can we afford Cape Town?', where:'Money, Trips', does:'Each trip against your Fun Fund, month by month, with ways to make it fit.' },
+      { id:'ends', q:'My credit card will be paid off one day', type:'Set an end date', where:'Money, This month', does:'Give a cost or an income a last month. A debt works out its own, from what is left and the interest.' },
+      { id:'what-ends', q:'What ends, and when?', type:'What ends and when?', where:'Money, Years ahead', does:'Every line that ends, on one timeline, and which year gets tight.' },
       { id:'compare', q:'What if I retire earlier?', type:'What if I retire at 66?', where:'Future, Try a change', does:'Your odds today and with the change, side by side. Nothing is saved until you say so.' },
       { id:'goal', q:'Plan a goal', type:'Retire in Lisbon at 62', where:'Future, Try a change', does:'Say a goal in your own words; Horizon prepares every change it needs.' },
       { id:'life-change', q:'Something changed in my life', type:'I got a new job', where:'Future, Try a change', does:'Every line of your plan that a new job, a move or a child touches.' },

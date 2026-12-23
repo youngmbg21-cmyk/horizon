@@ -116,7 +116,7 @@
   // ── How sure are we: the 1,000 futures (engine: getMonteCarlo) ──────
   // Cached by the plan's numbers, because what-ifs reset the engine's memo.
   const mcCache = new Map();
-  const mcKey = () => JSON.stringify([state.baseSavings, state.savingsNow, state.yearlyBases, state.monthlyOverrides, state.retirementAge, state.currentAge, state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
+  const mcKey = () => JSON.stringify([state.baseSavings, state.savingsNow, state.lineEnds, hzHasEnds() && [state.baseExpenses, state.baseIncome], state.yearlyBases, state.monthlyOverrides, state.retirementAge, state.currentAge, state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
   function mcNow(){ if(!FE.retirement.monteCarlo) return null; const k = mcKey(); if(!mcCache.has(k)){ if(mcCache.size > 30) mcCache.clear(); mcCache.set(k, FE.retirement.monteCarlo()); } return mcCache.get(k); }
   function mcSurer(){
     const base = mcNow(); if(!base) return [];

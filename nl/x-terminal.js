@@ -176,6 +176,7 @@
     $('.b1 .sc').innerHTML = o.map(x => `<button type="button" class="ln" data-k="${x[2]}"><span title="${H(x[0])}">${H(x[0])}</span><i style="width:${(x[1] / m * 100).toFixed(1)}%;background:${x[3]}"></i><span>${H(NLP.money(Math.round(x[1])))}</span></button>`).join('') || '<p class="qt">Nothing goes out yet.</p>';
     const E = C.trips.map(x => [x.i, x.name, -x.amount, 'TRP', 'rd']); C.fun.forEach((x, i) => { if(x < -.5 && (!i || C.fun[i - 1] >= -.5)) E.push([i + .1, 'Fun Fund goes below zero', x, 'FUN', 'rd']); if(i && x >= -.5 && C.fun[i - 1] < -.5) E.push([i, 'Fun Fund is back above zero', x, 'FUN', 'gr']); });
     const rt = X.rate(), mx = top(C.fun) * rt, round = mx > 10 ? Math.pow(10, Math.floor(Math.log10(mx))) : 0, y = round ? C.fun.findIndex(x => x * rt >= round) : -1; if(y > 0) E.push([y + .2, `Fun Fund passes ${NLP.money(round / rt)}`, C.fun[y], 'FUN', 'gr']);
+    if(window.NLE) NLE.coming().forEach(x => E.push([x[0] + .3, x[1], x[2], x[3] ? 'CST' : 'INC', x[3] ? 'gr' : 'rd']));
     if(C.put[11] > C.saved + 1) E.push([11.5, 'Your savings reach', C.put[11], 'SAV', 'gr']);
     $('.b2 .sc').innerHTML = E.sort((a, b) => a[0] - b[0]).map(e => { const q = C.keys[Math.floor(e[0])]; return `<button type="button" class="ev" data-k="${e[3]}"><span>${H(NLP.monthShort(q))} ${q.slice(2, 4)}</span><span title="${H(e[1])}">${H(e[1])}</span><span class="${e[4]}">${H(NLP.money(Math.round(e[2])))}</span></button>`; }).join('') || '<p class="qt">Nothing special in the next 12 months.</p>';
   }

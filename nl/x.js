@@ -44,10 +44,10 @@
     finally { EXTRA.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; }); if(typeof invalidateSelectors === 'function') invalidateSelectors(); }
   };
   // Every saved field the figures read (the "money" in the plan).
-  X.PLAN_FIELDS = ['baseIncome','baseExpenses','baseSavings','savingsNow','yearlyBases','monthlyOverrides','trips','retirementAge','currentAge','retirementExpenses','retirementScenario',
+  X.PLAN_FIELDS = ['baseIncome','baseExpenses','baseSavings','savingsNow','lineEnds','yearlyBases','monthlyOverrides','trips','retirementAge','currentAge','retirementExpenses','retirementScenario',
     'externalAssets','growthRate','inflationRate','retirementPostGrowth','lifeExp','pensionTaxRate','savingsAccountType','savingsTaxRate'];
   const figCache = new Map();
-  const figKey = () => JSON.stringify([CY, CM, state.displayMode, state.currency, state.baseIncome, state.baseExpenses, state.baseSavings, state.savingsNow, state.yearlyBases, state.monthlyOverrides, state.trips, state.retirementAge, state.currentAge,
+  const figKey = () => JSON.stringify([CY, CM, state.displayMode, state.currency, state.baseIncome, state.baseExpenses, state.baseSavings, state.savingsNow, state.lineEnds, state.yearlyBases, state.monthlyOverrides, state.trips, state.retirementAge, state.currentAge,
     state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
   function compute(){
     const k = figKey();
@@ -80,11 +80,11 @@
       // A full year ahead (next year), as Years ahead shows it: what comes in, is saved and is left for fun.
       yr: (() => { try { const r = (getYearlyPlan() || []).find(x => x.year === CY + 1); return r ? { year:r.year, inc:Number(r.income) || 0, cost:(Number(r.expenses) || 0) + (Number(r.trips) || 0), sav:Number(r.savings) || 0, fun:Number(r.net) || 0 } : null; } catch(_){ return null; } })(),
       spendM, penShare,
-      income: (state.baseIncome || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
+      income: hzStill('income').reduce((s, i) => s + (Number(i.amount) || 0), 0),
       // Pensions: a pension with no start age of its own starts when you retire.
       pensions: (typeof getPensionAssets === 'function' ? getPensionAssets() : []).map(a => ({
         name:a.name || 'Pension', start:Number(a.startAge ?? state.retirementAge) || 0, end:a.endAge ? Number(a.endAge) : null, monthly:Number(a.monthlyPayout) || 0, follows:a.startAge == null })),
-      costs: (state.baseExpenses || []).reduce((s, i) => s + (Number(i.amount) || 0), 0),
+      costs: hzStill('expenses').reduce((s, i) => s + (Number(i.amount) || 0), 0),
     };
     figCache.set(k, f);
     return f;

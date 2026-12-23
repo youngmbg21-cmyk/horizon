@@ -62,9 +62,9 @@
     'nl-today/brain':['How Brain works', 'Each bright dot is one of the numbers on your pages, in the colour of its part of the plan. Press one to see its details here.', 'A red or amber ring means it needs a look. Lines run to the numbers it is connected to.', 'It stays still until you press Turn, and it stops when you leave the page.'],
     'nl-today/terminal':['How Terminal works', 'Every key number on one screen. Press a line, or type its code or a word at the top. The arrow keys move in the list.', 'The trends show your plan ahead, not the past.', 'Try a change runs your whole plan again with it. Nothing is saved until you press the black button.'],
     'nl-today/review':['How the full review works', 'Horizon reads your whole plan and sorts it into what goes well, what needs care and what to do next. Every line says which number it rests on.'],
-    'nl-money/plan':['How This month works', 'Your plan’s lines are gathered in groups. Press a group to see its lines, and a line to change it.', 'What comes in, less costs, trips and saving, is what is left. It goes to the Fun Fund.'],
+    'nl-money/plan':['How This month works', 'Your plan’s lines are gathered in groups. Press a group to see its lines, and a line to change it.', 'Ends says how long a line stays. After its last month the plan drops it by itself. For a debt, type what is left to pay and the interest, and Horizon works out the month.', 'What comes in, less costs, trips and saving, is what is left. It goes to the Fun Fund.'],
     'nl-money/forecast':['How Next 12 months works', 'The green bars are what the Fun Fund holds at the end of each month. What is left one month carries over to the next.', 'The blue bars are your savings: what you have saved so far (Future, Accounts), plus what you put aside each month.', 'Below zero means the month is short.'],
-    'nl-money/years':['How Years ahead works', 'Whole years, in today’s money, from your plan. Years that are the same share one line.', 'A change can count for one year or for that year and on.'],
+    'nl-money/years':['How Years ahead works', 'Whole years, in today’s money, from your plan. Years that are the same share one line.', 'What ends, and when shows every line with an end. A bar that fades is an estimate you can move. Press a line to see what it frees, or what goes missing.', 'A change can count for one year or for that year and on.'],
     'nl-money/bank':['How bank files work', 'The file is read on this device. Horizon sorts each row and compares it with your plan. It never changes the plan by itself.'],
     'nl-money/waiting':['How Waiting for you two works', 'One of you proposes a change, the other says yes or no. Nothing changes before the yes.'],
     'nl-plans/trips':['How Trips works', 'A trip’s costs count in the month you pay them. A trip fits when the Fun Fund stays above zero.'],
@@ -159,7 +159,7 @@
 .nl-ph { display:flex; align-items:center; gap:11px; padding-bottom:11px; } .nl-ph .nl-title { padding-bottom:0; }
 .nl-crumb { display:flex; align-items:center; gap:14px; margin:0 0 14px; } .nl-crumb h2 { font:600 18px/1.3 var(--nl-serif); margin:0; }
 .nl-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:2px 0 20px; }
-.nl-kpis.n4 { grid-template-columns:repeat(4,minmax(0,1fr)); } .nl-kpis.n3 { grid-template-columns:repeat(3,minmax(0,1fr)); } .nl-kpis.n2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.nl-kpis.n4, .nl-kpis.n8 { grid-template-columns:repeat(4,minmax(0,1fr)); } .nl-kpis.n3 { grid-template-columns:repeat(3,minmax(0,1fr)); } .nl-kpis.n2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .nl-kpi { display:flex; flex-direction:column; text-align:left; border:1px solid var(--nl-line); border-radius:10px; background:var(--nl-surface); padding:14px 16px 12px; min-width:0; font:400 14px/1.4 var(--nl-sans); color:var(--nl-ink); }
 button.nl-kpi { cursor:pointer; transition:border-color .12s, background .12s; } button.nl-kpi:hover { border-color:#8DB2A2; background:#F7FBF9; }
 .nl-kpi .l { display:flex; align-items:center; gap:9px; font-size:13px; color:var(--nl-quiet); min-width:0; } .nl-kpi .nl-mk { width:28px; height:28px; } .nl-kpi .nl-mk svg { width:16px; height:16px; }
@@ -168,7 +168,7 @@ button.nl-kpi { cursor:pointer; transition:border-color .12s, background .12s; }
 .nl-kpi .g { display:flex; gap:2px; align-items:flex-end; height:26px; margin-top:auto; padding-top:8px; box-sizing:border-box; } .nl-kpi .g > i { flex:1; height:100%; border-radius:2px; min-width:1px; } .nl-kpi .g svg { width:100%; height:100%; display:block; overflow:visible; }
 .nl-tr { display:flex; width:100%; height:8px; border-radius:4px; overflow:hidden; background:#EDEDF1; } .nl-tr i { display:block; height:100%; }
 @container (max-width:960px){ .nl-kpis.n4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@container (max-width:560px){ .nl-kpis, .nl-kpis.n3, .nl-kpis.n4 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .nl-kpi { padding:11px 12px 10px; } .nl-kpi b { font-size:20px; } .nl-kpis.n3 .nl-kpi:last-child { grid-column:1 / -1; } }
+@container (max-width:560px){ .nl-kpis, .nl-kpis.n3, .nl-kpis.n4, .nl-kpis.n8 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .nl-kpi { padding:11px 12px 10px; } .nl-kpi b { font-size:20px; } .nl-kpis.n3 .nl-kpi:last-child { grid-column:1 / -1; } }
 /* the bar */
 html.nl .nl-bar .nl-txt { border:0; background:transparent; color:rgba(255,255,255,.72); font:500 13.5px var(--nl-sans); border-radius:999px; padding:7px 13px; cursor:pointer; white-space:nowrap; }
 html.nl .nl-bar .nl-txt:hover, html.nl .nl-bar .nl-txt[aria-expanded="true"], html.nl .nl-bar .nl-txt[aria-current="page"] { background:rgba(255,255,255,.14); color:#fff; }

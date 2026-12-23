@@ -48,9 +48,9 @@
     { id:'goals', step:0, name:'Goals', what:'A house, a long trip, retiring early…', setup:['goals'],
       status:() => setupStatus(['goals']), value:() => short(S() ? S().val('goals') : '', 28) || 'Not given' },
     { id:'income', step:1, name:'Income', what:'Each person’s pay, each month, after tax', where:'Money, This month', go:() => goMoney('income'),
-      status:() => sum(state.baseIncome) > 0 ? 'done' : 'needed', value:() => M(sum(state.baseIncome)) },
+      status:() => sum(hzStill('income')) > 0 ? 'done' : 'needed', value:() => M(sum(hzStill('income'))) },
     { id:'costs', step:2, name:'Monthly costs', what:() => (state.baseExpenses || []).length ? `${(state.baseExpenses || []).length} lines: ${names(state.baseExpenses, 3)}` : 'Rent or mortgage, food, bills', where:'Money, This month', go:() => goMoney('expenses'),
-      status:() => (state.baseExpenses || []).length ? 'done' : 'needed', value:() => M(sum(state.baseExpenses)) },
+      status:() => (state.baseExpenses || []).length ? 'done' : 'needed', value:() => M(sum(hzStill('expenses'))) },
     { id:'trips', step:2, name:'Trips', what:'Paid from the Fun Fund', where:'Money, Trips', go:() => NLP.view('nl-plans', 'trips'),
       status:() => (state.trips || []).length ? 'done' : 'opt', value:() => { const n = (state.trips || []).length; return n ? `${n} ${X.plural(n, 'trip', 'trips')}` : 'None yet'; } },
     { id:'saving', step:3, name:'Saving each month', what:'Put aside before the Fun Fund. It grows until you retire', where:'Money, This month', go:() => goMoney('savings'),
@@ -105,7 +105,7 @@
   }
   const val = id => { const r = byId(id); try { return String(txt(r, 'value')); } catch(_){ return ''; } };
   const partSub = i => i === 0 ? [val('name'), val('home').replace(' · ', ', '), Number(state.currentAge) ? 'age ' + state.currentAge : ''].filter(v => v && v !== 'Not given').join(' · ') || FALL[0]
-    : i === 1 ? (sum(state.baseIncome) ? `${val('income')} a month` : FALL[1]) : i === 2 ? `${val('costs')} a month, ${(state.baseExpenses || []).length} lines, ${(state.trips || []).length ? val('trips') : 'no trips'}`
+    : i === 1 ? (sum(hzStill('income')) ? `${val('income')} a month` : FALL[1]) : i === 2 ? `${val('costs')} a month, ${(state.baseExpenses || []).length} lines, ${(state.trips || []).length ? val('trips') : 'no trips'}`
     : i === 3 ? `${val('saving')} a month${savedSoFar() ? `, ${val('saved')} saved` : ''}, plus ${inv().length ? val('accounts') : 'no accounts yet'}` : i === 4 ? (pens().length ? val('pensions') : FALL[4]) : `Stop work at ${val('retire')}, ${val('lifestyle').toLowerCase()} lifestyle, until ${Number(state.lifeExp) || 90}`;
   function render(host){
     const u = U(), ids = STEPS.map((_, i) => part(i));

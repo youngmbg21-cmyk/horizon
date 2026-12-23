@@ -8640,16 +8640,127 @@ function yearlyMinYear() {
   return Object.keys(state.yearlyBases || {}).some(k => +k <= CY) ? CY : CY+1;
 }
 
+// ─── WHEN A LINE ENDS ────────────────────────────────────────────────────────
+// A cost or an income can have an end. Kept in state.lineEnds by 'e:' or 'i:' + the
+// line's name (the way lines are matched everywhere), so the line's own lists stay
+// as typed and nothing changes for anyone who has not chosen an end:
+//   { end:'YYYY-MM' the last month it counts, about:true for an estimate }
+//   { owe, rate, at } a debt: what was left to pay at the start of month `at`; its
+//     last month is worked out from the payment and the interest
+//   to: where a cost's money goes afterwards: 'fun' (the default), 'save', 'next' debt
+const hzEndId = (list, name) => (list === 'income' ? 'i:' : 'e:') + String(name || '').trim().toLowerCase();
+const _hzKey = i => `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`;
+const _hzIdx = k => { const m = /^(\d{4})-(\d{2})$/.exec(String(k || '')); return m ? +m[1] * 12 + (+m[2]) - 1 : null; };
+const hzHasEnds = () => { const e = state.lineEnds; if (!e) return false; for (const k in e) return true; return false; };
+// The plan as typed, before any line has ended. Anything that copies a month's list
+// in order to change it must copy this one.
+function getPlanned(year, month) {
+  const key = `${year}-${String(month+1).padStart(2,'0')}`;
+  const ov = (state.monthlyOverrides || {})[key];
+  // A month that has passed keeps the plan it had (see _keepPlanThen).
+  const then = state.planThen && key < `${CY}-${String(CM+1).padStart(2,'0')}` ? state.planThen[key] : null;
+  const base = then || resolveYearBase(year);
+  return { key, then, ov, incomeItems:(ov && ov.income) || base.income || [], expenseItems:(ov && ov.expenses) || base.expenses || [], savings:Number((ov && ov.savings != null) ? ov.savings : base.savings) || 0 };
+}
+// Every debt, month by month: what is left, what is paid, the interest. Money freed by
+// an ended line that goes to the "next debt" is paid to the smallest debt still open.
+function hzDebts() {
+  return memoSelect('hzDebts', () => {
+    const E = state.lineEnds || {}, D = {}, now = CY * 12 + CM;
+    Object.keys(E).forEach(id => { const e = E[id]; if (e && e.owe != null && id[0] === 'e') D[id] = { id, from:_hzIdx(e.at) == null ? now : _hzIdx(e.at), bal:Math.max(0, Number(e.owe) || 0), rate:Math.max(0, Number(e.rate) || 0), end:null, interest:0, pay:{}, left:{} }; });
+    const all = Object.values(D); if (!all.length) return D;
+    all.forEach(d => { if (d.bal <= 0) d.end = d.from - 1; });
+    const start = Math.min(...all.map(d => d.from));
+    for (let i = start; i < start + 720 && all.some(d => d.end == null); i++) {
+      const L = getPlanned(Math.floor(i / 12), i % 12).expenseItems, amt = {};
+      L.forEach(x => { const id = hzEndId('expenses', x.name); if (E[id]) amt[id] = (amt[id] || 0) + (Number(x.amount) || 0); });
+      let pool = 0;
+      Object.keys(amt).forEach(id => { if (E[id].to === 'next' && _hzOver(E[id], D[id], i)) pool += amt[id]; });
+      const open = all.filter(d => d.end == null && i >= d.from), first = open.slice().sort((a, b) => a.bal - b.bal)[0];
+      open.forEach(d => {
+        d.left[i] = d.bal;
+        const t = d.bal * d.rate / 1200, due = d.bal + t, want = (amt[d.id] || 0) + (d === first ? pool : 0), p = Math.min(want, due);
+        if (i >= now) d.interest += t;
+        d.pay[i] = p; d.bal = due - p;
+        if (d.bal < 0.5) { d.bal = 0; d.end = i; }
+      });
+    }
+    return D;
+  });
+}
+const _hzOver = (e, d, i) => !e ? false : e.owe != null ? !!d && d.end != null && i > d.end : e.end ? i > _hzIdx(e.end) : false;
+// What the ends do to one month's lists: lines that are over, what a debt takes, what goes to saving.
+function _hzEffect(i, income, expenses) {
+  const E = state.lineEnds || {}, D = hzDebts(), out = { drop:[], pay:{}, save:0 };
+  (income || []).forEach(x => { const id = hzEndId('income', x.name); if (E[id] && _hzOver(E[id], null, i)) out.drop.push(id); });
+  (expenses || []).forEach(x => {
+    const id = hzEndId('expenses', x.name), e = E[id]; if (!e) return;
+    if (_hzOver(e, D[id], i)) { out.drop.push(id); if (e.to === 'save') out.save += Number(x.amount) || 0; return; }
+    const p = D[id] && D[id].pay[i]; if (p != null && Math.abs(p - (Number(x.amount) || 0)) >= 0.5) out.pay[id] = p;
+  });
+  return out.drop.length || Object.keys(out.pay).length ? out : null;
+}
+function hzEffect(p) {
+  const i = _hzIdx(p.key);
+  if (p.then) return p.then.fx || null;   // a month that is over keeps what ended by then
+  if (!hzHasEnds()) return null;
+  const memo = memoSelect('hzEffect', () => ({}));
+  return i in memo ? memo[i] : (memo[i] = _hzEffect(i, p.incomeItems, p.expenseItems));
+}
+// Everything about one line's end, for the pages. Null when it has none.
+function hzEndOf(list, name) {
+  const id = hzEndId(list, name), e = (state.lineEnds || {})[id]; if (!e) return null;
+  const now = CY * 12 + CM, out = { id, about:!!e.about, to:e.to || 'fun', debt:e.owe != null, end:null, over:false };
+  if (!out.debt) { out.idx = _hzIdx(e.end); if (out.idx == null) return null; out.end = e.end; out.over = now > out.idx; return out; }
+  const d = hzDebts()[id]; if (!d) return null;
+  out.rate = d.rate; out.owe = d.end != null && now > d.end ? 0 : d.left[now] != null ? d.left[now] : Number(e.owe) || 0;
+  out.interest = d.interest; out.idx = d.end; out.end = d.end == null ? null : _hzKey(d.end); out.over = d.end != null && now > d.end;
+  // On its own payment alone, without money freed by another line.
+  const amt = i => getPlanned(Math.floor(i / 12), i % 12).expenseItems.reduce((t, x) => t + (hzEndId('expenses', x.name) === id ? Number(x.amount) || 0 : 0), 0);
+  let b = out.owe, i = now; out.alone = null;
+  for (; b > 0 && i < now + 720; i++) { b += b * d.rate / 1200; b -= Math.min(b, amt(i)); if (b < 0.5) { out.alone = i; break; } }
+  out.pays = amt(now); out.month = out.owe * d.rate / 1200;
+  return out;
+}
+// Set or clear a line's end (e null). Every debt starts again from what is left today, so
+// a new choice never rewrites the months already paid.
+function hzSetEnd(st, list, name, e) {
+  const D = hzDebts(), now = CY * 12 + CM, all = st.lineEnds && typeof st.lineEnds === 'object' ? st.lineEnds : (st.lineEnds = {});
+  Object.keys(all).forEach(id => { const d = D[id]; if (all[id].owe == null || !d) return; if (d.end != null && now > d.end) return; if (d.left[now] != null) { all[id].owe = Math.round(d.left[now] * 100) / 100; all[id].at = _hzKey(now); } });
+  const id = hzEndId(list, name); if (e) all[id] = e; else delete all[id];
+}
+// A line that was taken out of the plan, or got a new name, does not leave its end behind.
+function hzEndsTidy(renamed) {
+  const E = state.lineEnds; if (!hzHasEnds()) { delete state.lineEnds; return; }
+  Object.keys(renamed || {}).forEach(a => { const b = renamed[a]; if (a !== b && E[a] && !E[b]) { E[b] = E[a]; delete E[a]; } });
+  const have = new Set(), add = (l, list) => (Array.isArray(l) ? l : []).forEach(x => have.add(hzEndId(list, x.name)));
+  const now = _hzKey(CY * 12 + CM); add(state.baseIncome, 'income'); add(state.baseExpenses, 'expenses');
+  Object.keys(state.yearlyBases || {}).forEach(y => { const b = state.yearlyBases[y] || {}; add(b.income, 'income'); add(b.expenses, 'expenses'); });
+  Object.keys(state.monthlyOverrides || {}).forEach(k => { if (k < now) return; const b = state.monthlyOverrides[k] || {}; add(b.income, 'income'); add(b.expenses, 'expenses'); });
+  Object.keys(E).forEach(id => { if (!have.has(id)) delete E[id]; });
+  if (!hzHasEnds()) delete state.lineEnds;
+}
+// The plan's lines that still count this month (all of them when none has ended).
+function hzStill(list) {
+  const l = (list === 'income' ? state.baseIncome : state.baseExpenses) || [];
+  return hzHasEnds() ? l.filter(x => { const e = hzEndOf(list, x.name); return !(e && e.over); }) : l;
+}
+
 function getEffective(year, month) {
   const key = `${year}-${String(month+1).padStart(2,'0')}`;
   const ov = state.monthlyOverrides[key];
   // A month that has passed keeps the plan it had (see _keepPlanThen).
   const then = state.planThen && key < `${CY}-${String(CM+1).padStart(2,'0')}` ? state.planThen[key] : null;
   const base = then || resolveYearBase(year);
+  // Lines that have ended drop out, a debt takes what is left of it, and freed money may go to the saving.
+  const fx = hzHasEnds() || (then && then.fx) ? hzEffect(getPlanned(year, month)) : null;
+  const on = (l, list) => !fx || !l ? l : l.filter(x => !fx.drop.includes(hzEndId(list, x.name)))
+    .map(x => { const p = list === 'expenses' ? fx.pay[hzEndId(list, x.name)] : null; return p == null ? x : { ...x, amount:p, planAmount:Number(x.amount) || 0 }; });
   return {
-    incomeItems: ov?.income || base.income,
-    expenseItems: ov?.expenses || base.expenses,
-    savings: ov?.savings ?? base.savings,
+    incomeItems: on(ov?.income || base.income, 'income'),
+    expenseItems: on(ov?.expenses || base.expenses, 'expenses'),
+    savings: fx && fx.save ? (Number(ov?.savings ?? base.savings) || 0) + fx.save : ov?.savings ?? base.savings,
+    freed: fx ? fx.save : 0,
     get income() { return sumArr(this.incomeItems,'amount'); },
     get expenses() { return sumArr(this.expenseItems,'amount'); },
     hasOverride: !!ov,
@@ -8755,7 +8866,7 @@ function _get13MonthChain() {
         key,
         label: `${_mn[month]} ${year}`,
         short: `${_mn[month]} '${String(year).slice(2)}`,
-        savings: v.savings,
+        savings: v.savings, freed: v.freed || 0,
         incomeItems, expenseItems,
         // Income / expenses / surplus / funFund are filled in pass 2
         // after the carry-forward is applied. They are not getters this
@@ -8866,6 +8977,7 @@ function _keepPlanThen(){
   }
   const put = (key, year) => {
     const b = resolveYearBase(year), v = JSON.parse(JSON.stringify({ income:b.income || [], expenses:b.expenses || [], savings:Number(b.savings) || 0 }));
+    if (hzHasEnds()) { const p = getPlanned(year, Number(key.slice(5)) - 1), fx = _hzEffect(_hzIdx(key), p.incomeItems, p.expenseItems); if (fx) v.fx = fx; }
     if (JSON.stringify(all[key]) === JSON.stringify(v)) return;
     all[key] = v; changed = true;
   };
@@ -9604,8 +9716,10 @@ function getLifeWallData(gran) {
       // count once, not twelve times). This year: the same next 12 months Today uses.
       let rateInc = 0, rateSav = 0;
       for (let k = 0; k < 12; k++) { const d = y === 0 ? new Date(CY, CM + k, 1) : new Date(p.year, k, 1); const e = getEffective(d.getFullYear(), d.getMonth()); rateInc += Number(e.income) || 0; rateSav += Number(e.savings) || 0; }
-      const annualIncome   = getEffective(p.year, 0).income   * 12;
-      const annualExpenses = getEffective(p.year, 0).expenses * 12;
+      // With lines that end, a year is its own twelve months, not January twelve times.
+      const whole = f => hzHasEnds() ? Array.from({ length:12 }, (_, m) => getEffective(p.year, m)[f]).reduce((a, b) => a + b, 0) : getEffective(p.year, 0)[f] * 12;
+      const annualIncome   = whole('income');
+      const annualExpenses = whole('expenses');
       yearMap[p.year] = { year: p.year, age: p.age,
         netWorth: p.total, realNetWorth: p.realTotal,
         inRetirement: false, depleted: false, shortfall: 0,
@@ -12475,7 +12589,7 @@ function resolveKey(key) {
     if(!state.monthlyOverrides[k]) state.monthlyOverrides[k] = {};
     if(!state.monthlyOverrides[k][field]){
       const [yy, mm] = k.split('-').map(Number);
-      const eff = getEffective(yy, mm - 1);
+      const eff = getPlanned(yy, mm - 1);
       const src = field === 'income' ? eff.incomeItems : eff.expenseItems;
       state.monthlyOverrides[k][field] = JSON.parse(JSON.stringify(src || []));
     }
@@ -14894,7 +15008,7 @@ function renderMonthly() {
 window.addMonthlyItem=function(key,field){
   if(!state.monthlyOverrides[key]) state.monthlyOverrides[key]={};
   if(!state.monthlyOverrides[key][field]) {
-    const eff=getEffective(+key.split('-')[0],+key.split('-')[1]-1);
+    const eff=getPlanned(+key.split('-')[0],+key.split('-')[1]-1);
     state.monthlyOverrides[key][field]=JSON.parse(JSON.stringify(field==='income'?eff.incomeItems:eff.expenseItems));
   }
   state.monthlyOverrides[key][field].push({id:genId(),name:'',amount:0,type:field==='income'?'fixed':'variable'});
@@ -19911,7 +20025,7 @@ ${'<'}script>window.addEventListener('load', () => setTimeout(() => window.print
 // Settings can offer one button per section (A17). The `all` slice is
 // the traditional full-state roundtrip.
 const EXPORT_SLICES = [
-  { key:'baseline',   icon:'💰', label:'Baseline',        sub:'Income, expenses, savings target', fields:['baseIncome','baseExpenses','baseSavings'] },
+  { key:'baseline',   icon:'💰', label:'Baseline',        sub:'Income, expenses, savings target', fields:['baseIncome','baseExpenses','baseSavings','lineEnds'] },
   { key:'retirement', icon:'🎯', label:'Retirement',      sub:'Portfolio assets, scenarios, ages, tax', fields:['externalAssets','savingsNow','savingsSeen','retirementExpenses','retirementScenario','currentAge','retirementAge','lifeExp','growthRate','inflationRate','retirementPostGrowth'] },
   { key:'places',     icon:'🌍', label:'Places',          sub:'Retire Anywhere destinations', fields:['places'] },
   { key:'trips',      icon:'✈️', label:'Trips & Fun Fund', sub:'Planned travel and lifestyle budget', fields:['trips'] },
@@ -22293,6 +22407,8 @@ const AI_CHAT_TOOLS = [
     input_schema:{ type:'object', properties:{}, additionalProperties:false } },
 ];
 const _aiR = v => Math.round(Number(v) || 0);
+// When lines end, for the assistant: the last month each counts, and where a cost's money goes after it.
+const _aiEnds = () => Object.keys(state.lineEnds || {}).map(id => { const list = id[0] === 'i' ? 'income' : 'expenses', e = hzEndOf(list, id.slice(2)); return !e ? null : { line:id.slice(2), kind:list === 'income' ? 'income' : 'cost', lastMonth:e.end || 'never paid off at this payment', estimate:e.about || undefined, debt:e.debt ? { leftToPay:_aiR(e.owe), interestPercentAYear:e.rate, interestStillToPay:e.end ? _aiR(e.interest) : undefined } : undefined, moneyAfterwards:list === 'income' ? undefined : { fun:'Fun Fund', save:'added to the saving', next:'next debt' }[e.to] }; }).filter(Boolean);
 const _aiLines = items => (items || []).map(i => ({ name: i.name || '(unnamed)', monthly: _aiR(i.amount), annual: _aiR((Number(i.amount)||0) * 12), type: i.type || '' }));
 const _aiSrc = (src, year) => Object.fromEntries(YEAR_FIELDS.map(f => [f, src[f] == null ? 'baseline' : src[f] === year ? 'own plan for this year' : `cascaded from ${src[f]}`]));
 function _aiTripLinesIn(prefix){
@@ -22325,7 +22441,7 @@ function _aiRunTool(name, input){
         planExpenseLines: _aiLines(res.expenses),
         planSavingsTargetMonthly: _aiR(res.savings),
         annualTotalsIncludingOverrides: { income: sum('income'), expenses: sum('expenses'), savings: sum('savings'), trips: tripTotal, leftOver: sum('income') - sum('expenses') - sum('savings') - tripTotal },
-        months, trips,
+        months, trips, ...(hzHasEnds() ? { linesThatEnd:_aiEnds() } : {}),
         note: 'plan*Lines are the year plan before monthly overrides; months[] and annualTotals include overrides. Nest-egg growth uses the savings target only.',
       };
     }
@@ -22337,7 +22453,7 @@ function _aiRunTool(name, input){
       const trips = _aiTripLinesIn(input.month);
       const tripTotal = trips.reduce((s, t) => s + t.amount, 0);
       return { month: input.month, monthlyOverride: e.hasOverride, sources: _aiSrc(resolveYearBase(year).source, year),
-        incomeLines: _aiLines(e.incomeItems), expenseLines: _aiLines(e.expenseItems), trips, savingsTarget: _aiR(e.savings),
+        ...(hzHasEnds() ? { linesThatEnd:_aiEnds() } : {}), incomeLines: _aiLines(e.incomeItems), expenseLines: _aiLines(e.expenseItems), trips, savingsTarget: _aiR(e.savings),
         totals: { income:_aiR(e.income), expenses:_aiR(e.expenses), trips:tripTotal, savings:_aiR(e.savings), funFundLeftOver:_aiR(e.income - e.expenses - tripTotal - e.savings) } };
     }
     case 'get_budget_lines': {
@@ -24179,6 +24295,7 @@ if(_origNav){
 <script src="nl/x-decisions.js"></script>
 <script src="nl/x-together.js"></script>
 <script src="nl/x-explain.js"></script>
+<script src="nl/x-ends.js"></script>
 <script src="nl/x-yourplan.js"></script>
 <script src="nl/x-minpension.js"></script>
 <script src="nl/x-cando.js"></script>
@@ -24473,11 +24590,11 @@ if(_origNav){
   const isOn = () => document.documentElement.classList.contains('nl');
   const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = v => fmt(Number(v) || 0);
-  const FIELDS = ['baseIncome','baseExpenses','baseSavings','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','lifeExp','places','savingsNow'];
+  const FIELDS = ['baseIncome','baseExpenses','baseSavings','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','lifeExp','places','savingsNow','lineEnds'];
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   // "Saved so far" came later: kept as 0 when not set, and out of the signature then, so changes saved before it existed can still be undone.
-  const snapshot = () => Object.fromEntries(FIELDS.map(f => [f, f === 'savingsNow' ? Number(state[f]) || 0 : clone(state[f])]));
-  const signature = () => JSON.stringify(FIELDS.filter(f => f !== 'savingsNow' || Number(state[f]) > 0).map(f => state[f]));
+  const snapshot = () => Object.fromEntries(FIELDS.map(f => [f, f === 'savingsNow' ? Number(state[f]) || 0 : f === 'lineEnds' ? clone(state[f] || {}) : clone(state[f])]));
+  const signature = () => JSON.stringify(FIELDS.filter(f => f === 'savingsNow' ? Number(state[f]) > 0 : f !== 'lineEnds' || hzHasEnds()).map(f => state[f]));
   const monthLabel = ym => { const m = /^(\d{4})-(\d{2})$/.exec(ym || ''); if(!m) return ym || ''; return new Date(+m[1], +m[2]-1, 1).toLocaleString('en-GB', { month:'short', year:'numeric' }); };
   const timeLabel = at => { const d = new Date(at); const today = new Date().toDateString() === d.toDateString();
     return today ? 'today ' + d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) : d.toLocaleDateString('en-GB', { day:'numeric', month:'short' }); };
@@ -24501,12 +24618,12 @@ if(_origNav){
     const L = LISTS[c.list];
     if(c.where === 'plan') return state[L[0]] || [];
     if(c.where === 'year') return resolveYearBase(c.year)[L[1]] || [];
-    const pm = parseMonth(c.month); return getEffective(pm.y, pm.m)[L[2]] || [];
+    const pm = parseMonth(c.month); return getPlanned(pm.y, pm.m)[L[2]] || [];
   }
   function readSavings(c){
     if(c.where === 'plan') return state.baseSavings;
     if(c.where === 'year') return resolveYearBase(c.year).savings;
-    const pm = parseMonth(c.month); return getEffective(pm.y, pm.m).savings;
+    const pm = parseMonth(c.month); return getPlanned(pm.y, pm.m).savings;
   }
   function writableList(c){
     const L = LISTS[c.list];
@@ -24520,7 +24637,7 @@ if(_origNav){
       return b[L[1]];
     }
     const pm = parseMonth(c.month);
-    const copy = clone(getEffective(pm.y, pm.m)[L[2]] || []);
+    const copy = clone(getPlanned(pm.y, pm.m)[L[2]] || []);
     if(!state.monthlyOverrides) state.monthlyOverrides = {};
     const ov = state.monthlyOverrides[pm.key] || (state.monthlyOverrides[pm.key] = {});
     if(!Array.isArray(ov[L[1]])) ov[L[1]] = copy;
@@ -24672,9 +24789,9 @@ if(_origNav){
       live.forEach(c => { const r = checkChange(c); if(r.error) throw new Error(r.error);
         // Say what really changes now: the plan or the currency may have moved since the card was prepared.
         if(r.change && r.change.label){ c.label = r.change.label; if(r.change.short) c.short = r.change.short; } });
-      live.forEach(applyChange);
+      live.forEach(applyChange); hzEndsTidy();
     } catch(err){
-      FIELDS.forEach(f => { state[f] = before[f]; });
+      FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy();
       toast('Nothing was saved: ' + err.message, 'warn');
       render(); return;
     }
@@ -24717,7 +24834,7 @@ if(_origNav){
   window.nlUndo = function(){
     const u = undoState();
     if(!u.ok){ toast(u.why, 'warn'); return; }
-    FIELDS.forEach(f => { if(f === 'savingsNow' && !(f in u.entry.undo)) return; if(u.entry.undo[f] === undefined) delete state[f]; else state[f] = u.entry.undo[f]; });
+    FIELDS.forEach(f => { if((f === 'savingsNow' || f === 'lineEnds') && !(f in u.entry.undo)) return; if(u.entry.undo[f] === undefined) delete state[f]; else state[f] = u.entry.undo[f]; }); hzEndsTidy();
     const p = NL().proposals[u.entry.proposal]; if(p) p.status = 'undone';
     u.entry.undone = Date.now(); delete u.entry.undo; delete u.entry.sig;
     afterDataChange();
@@ -24882,7 +24999,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
   // A change the person makes directly on a page: saved now, in History, undoable.
   window.nlRecordChange = function(label, mutate){
     const n = NL(), before = snapshot();
-    try { mutate(state); } catch(err){ FIELDS.forEach(f => { state[f] = before[f]; }); toast('Nothing was saved: ' + err.message, 'warn'); return false; }
+    try { mutate(state); hzEndsTidy(); } catch(err){ FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy(); toast('Nothing was saved: ' + err.message, 'warn'); return false; }
     n.history.forEach(e => { delete e.undo; delete e.sig; });
     n.history.unshift({ id:'h' + Date.now().toString(36), at:Date.now(), by:'You', items:[String(label)], undo:before });
     n.history = n.history.slice(0, 50);

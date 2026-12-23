@@ -24,12 +24,14 @@
     cost:['mon', 'nl-money/plan', ['left','save']], trip:['mon', 'nl-money/plan', ['short','low','nofit','left']], left:['mon', 'nl-money/plan', ['trip','cost','low']],
     short:['nxt', 'nl-money/forecast', ['trip','low','back','yshort']], low:['nxt', 'nl-money/forecast', ['short','trip']], back:['nxt', 'nl-money/forecast', ['short','kept']],
     save:['sav', 'nl-money/plan', ['kept','big','odds']], kept:['sav', 'nl-money/forecast', ['save','back']],
-    years:['yrs', 'nl-money/years', ['yshort','work']], yshort:['yrs', 'nl-money/years', ['short','trip','years']],
+    years:['yrs', 'nl-money/years', ['yshort','work']],
     big:['acc', 'nl-future/accounts', ['save','odds','add']], add:['acc', 'nl-future/accounts', ['big','save']], pens:['acc', 'nl-future/accounts', ['odds','lasts']],
     done:['trp', 'nl-plans/trips', ['nofit']], nofit:['trp', 'nl-plans/trips', ['trip','short']],
     wall:['wal', 'nl-future/wall', ['odds','years']], fit:['plc', 'nl-plans/places', ['cheap','odds']], cheap:['plc', 'nl-plans/places', ['fit']],
     // No card of their own: the amounts a page shows in its table (own() below).
-    fund:['nxt', 'nl-money/forecast', ['left','low','cover']], saved:['sav', 'nl-money/forecast', ['save','net','cover']], cover:['mon', 'nl-money/forecast', ['fund','saved','cost']], net:['acc', 'nl-future/networth', ['saved','big']] };
+    fund:['nxt', 'nl-money/forecast', ['left','low','cover']], saved:['sav', 'nl-money/forecast', ['save','net','cover']], cover:['mon', 'nl-money/forecast', ['fund','saved','cost']], net:['acc', 'nl-future/networth', ['saved','big']],
+    // Only when a line has an end (nl/x-ends.js). Last in the list, so no other dot in Brain ever moves.
+    endnext:['yrs', 'nl-money/years', ['endfree','cost']], endfree:['yrs', 'nl-money/years', ['endnext','fund']], enddebt:['yrs', 'nl-money/years', ['endnext','net']], endinc:['yrs', 'nl-money/years', ['endlow','odds']], endlow:['yrs', 'nl-money/years', ['yshort','endinc']], yshort:['yrs', 'nl-money/years', ['short','trip','years']] };
   // The four big amounts, with the same rules as their lines in Today › Terminal.
   function own(m, x){
     const t = m.t, h = NLP.homeOf ? NLP.homeOf() : { value:0, mortgage:0 }, acc = getInvestmentAssets().reduce((s, a) => s + num(a.balance), 0), sav = savedSoFar() + num(x.months[0].sav), fund = num(x.bal[0]), cost = t.cost - t.trips, cov = cost > 0 ? Math.max(0, fund + sav) / cost : null, net = savedSoFar() + acc + h.value - h.mortgage, n = x.shorts.length;
@@ -61,6 +63,11 @@
       return { head:`${mon(x.keys[i + 1])} is back above zero.`, bar:[11 - i, 12], rows:[[mon(x.keys[i + 1]), M(x.bal[i + 1])], [mon(x.keys[11]), M(x.bal[11])]] }; },
     save(c, d){ const t = d.m.t; return { head:`You save ${c.value} of what comes in.`, bar:[pct(t.sav, t.inc), 100], rows:[['Each month', M(t.sav)], ['The next 12 months', M(d.put)]] }; },
     kept(c, d){ const b = Math.max(...d.x.months.map(m => m.sav)), n = d.x.months.filter(m => m.sav >= b - 1).length; return { head:n === 12 ? 'Saving holds all year.' : `Saving is lower in ${12 - n} ${many(12 - n, 'month', 'months')}.`, bar:[n, 12], rows:[['Months kept', n === 12 ? 'All 12' : `${n} of 12`], ['Put aside in 12 months', M(d.put)]] }; },
+    endnext(c){ const l = NLE.live().filter(x => x.list === 'expenses' && x.e.idx != null); return { head:l.length ? `${l[0].name} ends first.` : 'No cost has an end yet.', rows:l.slice(0, 4).map(x => [x.name, NLE.words(x)]) }; },
+    endfree(c){ const l = NLE.live().filter(x => x.list === 'expenses' && x.e.idx != null); return { head:`${c.value} of today’s costs end.`, bar:[parseInt(c.value) || 0, 100], rows:l.slice(0, 4).map(x => [x.name, M(x.amount)]) }; },
+    enddebt(c){ const l = NLE.live().filter(x => x.e.debt); return { head:l.some(x => x.e.idx == null) ? 'One payment is too small to clear its debt.' : `Every debt is paid by ${c.value}.`, rows:l.slice(0, 4).map(x => [x.name, NLE.words(x)]) }; },
+    endinc(c){ const l = NLE.live().filter(x => x.list === 'income'); return { head:l.length ? `${l[0].name} stops after ${c.value}.` : 'No income has an end.', rows:l.slice(0, 4).map(x => [x.name, NLE.words(x)]) }; },
+    endlow(c){ return { head:/short/.test(c.note) ? `${c.value} runs short.` : `${c.value} is the tightest year.`, rows:[['That year', c.note]] }; },
     years(c, d){ const r = d.y, ok = r.filter(x => x.net >= 0), bad = r.filter(x => x.net < 0); return { head:`${ok.length} of ${r.length} years fit.`, bar:[ok.length, r.length], rows:(ok.length ? [['From', String(ok[0].year)], ['Until', String(ok[ok.length - 1].year)]] : []).concat(bad.length ? [['Short', bad.slice(0, 3).map(x => x.year).join(', ') + (bad.length > 3 ? ' and more' : '')]] : []) }; },
     yshort(c, d){ const r = d.y, bad = r.filter(x => x.net < 0), a = bad[0]; return a ? { head:bad.length === 1 ? `Only ${a.year} runs short.` : `${bad.length} years run short.`, bar:[bad.length, r.length], rows:[[bad.length === 1 ? 'Year' : 'First', String(a.year)], ['Short by', M(-a.net)], ['Cause', a.net + num(a.trips) >= 0 ? 'Trips' : 'More goes out than comes in']] } : { head:'No year runs short.', bar:[0, r.length], rows:[['Years until you retire', String(r.length)]] }; },
     big(c, d){ const p = d.p, b = p[0]; return b && b.then > 0 ? { head:`${b.name} becomes the biggest part.`, bar:[b.share, 100], rows:[[`At ${d.f.retAge}`, MS(b.then)], ['Gets each month', b.add > 0 ? M(b.add) : 'Nothing'], ['Accounts in all', String(p.length)]] } : { head:'No account has money in it yet.', rows:[['Next step', 'Add an account']] }; },

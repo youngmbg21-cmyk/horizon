@@ -20,9 +20,9 @@
 
   let cache = { sig:null, val:null };
   F.model = function(){
-    const sig = JSON.stringify([CY, CM, state.currency, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.planThen || null, state.funFundStarts || null, state.currentAge, state.retirementAge]);
+    const sig = JSON.stringify([CY, CM, state.currency, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.lineEnds, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.planThen || null, state.funFundStarts || null, state.currentAge, state.retirementAge]);
     if(cache.sig === sig) return cache.val;
-    const months = get12Months().map(m => ({ key:m.key, inc:num(m.pureIncome), out:num(m.pureExpenses), sav:num(m.savings), bal:num(m.funFund) }));
+    const months = get12Months().map(m => ({ key:m.key, inc:num(m.pureIncome), out:num(m.pureExpenses), sav:num(m.savings), freed:num(m.freed), bal:num(m.funFund) }));
     const keys = months.map(m => m.key), bal = months.map(m => m.bal), shorts = months.filter(m => m.bal < -0.5);
     const lo = bal.indexOf(Math.min(...bal));
     const val = { months, keys, bal, shorts, lo, cause:shorts.length ? causeOf(keys, bal) : null, options:[] };
@@ -81,7 +81,7 @@
       const upto = M.months.slice(0, M.lo + 1), need = -M.bal[M.lo], per = Math.ceil(need / upto.length / 100) * 100;
       if(upto.every(m => m.sav >= per)) add({ id:'less', label:`Save ${money(per)} less a month until ${long(M.keys[M.lo])}`, sub:'Then your saving is back to normal',
         changes:upto.map(m => ({ kind:'set_savings', where:'month', month:m.key, amount:Math.round(m.sav - per), why:`Keeps the Fun Fund above zero until ${long(M.keys[M.lo])}.` })) },
-        s => { s.monthlyOverrides = s.monthlyOverrides || {}; upto.forEach(m => { (s.monthlyOverrides[m.key] || (s.monthlyOverrides[m.key] = {})).savings = Math.round(m.sav - per); }); });
+        s => { s.monthlyOverrides = s.monthlyOverrides || {}; upto.forEach(m => { (s.monthlyOverrides[m.key] || (s.monthlyOverrides[m.key] = {})).savings = Math.max(0, Math.round(m.sav - per - m.freed)); }); });
     }
     return out;
   }

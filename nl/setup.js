@@ -223,7 +223,7 @@
   // ── Save and start ──
   function saveSetup(){
     const why = saveBlock(); if(why){ NLP.toast(why, 'warn'); return; }
-    const d = D(), keepKeys = ['userName','citizenship','homeBase','profile','raHouseholdSize','currentAge','birthDate','birthYear','partner','hasChildren','children','retirementAge','baseIncome','welcomeComplete','nlSetupWords'];
+    const d = D(), keepKeys = ['userName','citizenship','homeBase','profile','raHouseholdSize','currentAge','birthDate','birthYear','partner','hasChildren','children','retirementAge','baseIncome','lineEnds','welcomeComplete','nlSetupWords'];
     const before = {}; keepKeys.forEach(k => { before[k] = state[k] === undefined ? undefined : JSON.parse(JSON.stringify(state[k])); });
     const w = Object.assign({}, words());
     const wk = f => (f === 'marital' || f === 'people') ? 'household' : f;
@@ -247,7 +247,9 @@
     // "Retire at" is saved on its own line of Set up your plan, never from a hidden draft.
     put('goals', v => { prof().goals = String(v || ''); });
     put('incomeLines', v => {
+      const was = Object.fromEntries((state.baseIncome || []).map(l => [l.id, l.name])), moved = {};
       state.baseIncome = v.filter(l => String(l.name || '').trim() || Number(l.amount)).map(l => ({ id:/^new/.test(String(l.id)) || !l.id ? (typeof genId === 'function' ? genId() : 'i' + Date.now()) : l.id, name:String(l.name || '').trim() || 'Income', amount:Math.round(Number(l.amount) || 0), type:l.type || 'fixed' }));
+      state.baseIncome.forEach(l => { if(was[l.id] != null && was[l.id] !== l.name) moved[hzEndId('income', was[l.id])] = hzEndId('income', l.name); }); hzEndsTidy(moved);   // a renamed line keeps its end
     });
     if(!d.incomeLines) put('income', v => {
       const amt = Math.round(Number(v) || 0); if(!amt) return;

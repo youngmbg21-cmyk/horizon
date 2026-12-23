@@ -55,7 +55,7 @@
   // of the plan (NLP.whatIf), so the engine does all the maths.
   let waysCache = { sig:null, val:null };
   function waysFor(tr){
-    const sig = JSON.stringify([tr.id, CY, CM, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.planThen || null, state.funFundStarts || null]);
+    const sig = JSON.stringify([tr.id, CY, CM, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.lineEnds, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.planThen || null, state.funFundStarts || null]);
     if(waysCache.sig === sig) return waysCache.val;
     const val = computeWays(tr);
     waysCache = { sig, val };
@@ -86,7 +86,7 @@
     if(need > 0){
       const months = keys.slice(0, origIdx + 1);
       const per = Math.ceil(need / months.length / 100) * 100;
-      const savingsOf = key => { const m = /^(\d{4})-(\d{2})/.exec(key); return getEffective(+m[1], +m[2] - 1).savings || 0; };
+      const savingsOf = key => { const m = /^(\d{4})-(\d{2})/.exec(key); return getPlanned(+m[1], +m[2] - 1).savings || 0; };
       if(months.every(k => savingsOf(k) >= per)){
         const plan = months.map(k => ({ month:k, amount:Math.max(0, Math.round(savingsOf(k) - per)) }));
         const mut = st => { st.monthlyOverrides = st.monthlyOverrides || {}; plan.forEach(p => { st.monthlyOverrides[p.month] = Object.assign({}, st.monthlyOverrides[p.month] || {}, { savings:p.amount }); }); };
