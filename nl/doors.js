@@ -68,7 +68,7 @@
     'nl-money/bank':['How bank files work', 'The file is read on this device. Horizon sorts each row and compares it with your plan. It never changes the plan by itself.'],
     'nl-money/waiting':['How Waiting for you two works', 'One of you proposes a change, the other says yes or no. Nothing changes before the yes.'],
     'nl-plans/trips':['How Trips works', 'A trip’s costs count in the month you pay them. A trip fits when the Fun Fund stays above zero.'],
-    'nl-future/runway':['How Retirement works', 'Your accounts and saving grow each year until you retire, then pay for your life. The chart is one likely path.', 'The odds test your plan against 100 different futures on the market.'],
+    'nl-future/runway':['How Retirement works', 'Your accounts and saving grow each year until you retire, then pay for your life. The chart is one likely path.', 'The odds test your plan against 1 000 different futures on the market, shown as a number out of 100.'],
     'nl-future/wall':['How the life wall works', 'Each brick is a part of your life. Green holds, amber wobbles, red runs short.'],
     'nl-future/accounts':['How Accounts works', 'Each account is what it holds now, plus what you add, with its own growth until you retire. It is an estimate.'],
     'nl-future/networth':['How net worth works', 'Everything you own, less the mortgage. Your home counts here but not in the money for retirement.'],

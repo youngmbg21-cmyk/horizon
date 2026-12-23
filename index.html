@@ -9041,6 +9041,8 @@ function futureValue(P, PMT, r, years) {
 // (e.g. growthRate 0, or an ISK whose tax drag ≥ its gross rate).
 function _annuityFactor(r, n){ return r === 0 ? n : (Math.pow(1 + r, n) - 1) / r; }
 // What is already set aside besides the named accounts ("Saved so far"). The start of the savings line.
+// The month it was typed in, kept beside it (state.savingsSeen = {v, m}), so a later month can say it is old.
+function savedSince(){ const x = state.savingsSeen, v = savedSoFar(); return v > 0 && x && Math.round(x.v) === Math.round(v) && /^\d{4}-\d{2}$/.test(x.m) ? x.m : ''; }
 function savedSoFar(){ return Math.max(0, Number(state.savingsNow) || 0); }
 function getProjection() {
   return memoSelect('proj', () => {
@@ -19910,7 +19912,7 @@ ${'<'}script>window.addEventListener('load', () => setTimeout(() => window.print
 // the traditional full-state roundtrip.
 const EXPORT_SLICES = [
   { key:'baseline',   icon:'💰', label:'Baseline',        sub:'Income, expenses, savings target', fields:['baseIncome','baseExpenses','baseSavings'] },
-  { key:'retirement', icon:'🎯', label:'Retirement',      sub:'Portfolio assets, scenarios, ages, tax', fields:['externalAssets','savingsNow','retirementExpenses','retirementScenario','currentAge','retirementAge','lifeExp','growthRate','inflationRate','retirementPostGrowth'] },
+  { key:'retirement', icon:'🎯', label:'Retirement',      sub:'Portfolio assets, scenarios, ages, tax', fields:['externalAssets','savingsNow','savingsSeen','retirementExpenses','retirementScenario','currentAge','retirementAge','lifeExp','growthRate','inflationRate','retirementPostGrowth'] },
   { key:'places',     icon:'🌍', label:'Places',          sub:'Retire Anywhere destinations', fields:['places'] },
   { key:'trips',      icon:'✈️', label:'Trips & Fun Fund', sub:'Planned travel and lifestyle budget', fields:['trips'] },
   { key:'overrides',  icon:'📆', label:'Overrides',       sub:'Monthly overrides + yearly bases', fields:['monthlyOverrides','yearlyBases','cascadeEnabled'] },

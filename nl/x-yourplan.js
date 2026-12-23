@@ -58,7 +58,7 @@
       edit:{ kind:'money', key:'baseSavings', record:true, get:() => num(state.baseSavings), apply:(s, v) => { s.baseSavings = v; } } },
     { id:'saved', step:3, name:'Saved so far', what:'Money you already have that is not in an account below', where:'Future, Accounts', go:() => goFuture('accounts', 'sav'),
       status:() => savedSoFar() > 0 ? 'done' : 'opt', value:() => savedSoFar() > 0 ? M(savedSoFar()) : 'Not given',
-      edit:{ kind:'money', once:true, key:'savingsNow', record:true, get:() => savedSoFar(), apply:(s, v) => { s.savingsNow = v; } } },
+      edit:{ kind:'money', once:true, key:'savingsNow', record:true, get:() => savedSoFar(), apply:(s, v) => { s.savingsNow = v; NLF.savSeen(s, v); } } },
     { id:'accounts', step:3, name:'Accounts', what:() => inv().length ? names(inv(), 3) : 'Savings and investment accounts you already have', where:'Future, Accounts', go:() => goFuture('accounts'),
       status:() => inv().length ? 'done' : 'opt', value:() => inv().length ? `${inv().length} ${X.plural(inv().length, 'account', 'accounts')}` : 'None yet' },
     { id:'growth', step:3, name:'How fast your savings grow', what:'Each year, until you retire', where:'Future, Accounts', go:() => goFuture('accounts', 'sav'),

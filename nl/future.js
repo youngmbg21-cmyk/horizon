@@ -693,7 +693,7 @@
   function pots(){
     const proj = getProjection(), y = proj.length - 1, last = proj[y] || null, at = v => last ? fromNom(v, y) : 0;
     const add = (FE.months && FE.months.current && FE.months.current() && FE.months.current().savings) || state.baseSavings || 0;
-    const list = [{ id:'sav', name:'Savings from Money', sub:`Saving each month, ${pct(state.growthRate || 0)} growth`, now:savedSoFar(), add, then:last ? at(last.appSavings) : 0 }]
+    const list = [{ id:'sav', name:'Savings from Money', sub:`Saving each month, ${pct(state.growthRate || 0)} growth${savedSince() ? `, typed in ${monthLong(savedSince())}` : ''}`, now:savedSoFar(), add, then:last ? at(last.appSavings) : 0 }]
       .concat(investments().map(a => ({ id:a.id, a, name:a.name, sub:`${a.accountType === 'isk' ? 'ISK' : /\bitp|occupational|tjänstepension|work pension/i.test(a.name || '') ? 'Work pension pot' : 'Investment'}, ${pct(a.growthRate ?? state.growthRate ?? 0)} growth${a.owner === 'spouse' ? ', your partner’s' : a.owner === 'joint' ? ', both of yours' : ''}`, now:Number(a.balance) || 0, add:Number(a.monthlyContribution) || 0, then:last ? at((last.perAccount || {})[a.id] || 0) : Number(a.balance) || 0 })));
     list.sort((a, b) => b.then - a.then).forEach((x, i) => { x.col = AC[i % AC.length]; });
     const sum = list.reduce((t, x) => t + Math.max(0, x.then), 0); list.forEach(x => { x.share = sum > 0 ? Math.round(x.then / sum * 100) : 0; });
@@ -716,7 +716,7 @@
     const edSav = () => `<div class="nlf-ed nlf-acc">
         <label>Saved so far<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-sv-n" value="${toDisp(savedSoFar())}" onchange="NLF.savNow(this.value)"><span class="nlf-u">${H(sym())}</span></label>
         <label>Growth<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-sv-g" value="${state.growthRate ?? 0}" onchange="NLF.savGrowth(this.value)"><span class="nlf-u">% a year</span></label>
-        <p class="nlf-sv-note">Saved so far is money you already have that is not in another account below. What you add each month comes from Money, This month.</p>
+        <p class="nlf-sv-note">Saved so far is money you already have that is not in another account below. What you add each month comes from Money, This month. The amount stays as you typed it, so update it now and then.</p>
         <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div>`;
     const edAcc = a => `<div class="nlf-ed nlf-acc">
         <label class="nlf-wide">Name<input type="text" id="nlf-ac-n-${H(a.id)}" value="${H(a.name)}" onchange="NLF.accSet('${H(a.id)}','name',this.value)"></label>
@@ -804,8 +804,12 @@
     if(noNum(v)) return;
     const was = savedSoFar(), nv = Math.max(0, Math.round(fromDisp(v)));
     if(nv === Math.round(was) || parseMoney(v) === toDisp(was)) return;
-    NLP.record(`Saved so far ${M(was)} → ${M(nv)}`, s => { s.savingsNow = nv; }); try { nwSnapshot(); } catch(_){}
+    NLP.record(`Saved so far ${M(was)} → ${M(nv)}`, s => { s.savingsNow = nv; NLF.savSeen(s, nv); }); try { nwSnapshot(); } catch(_){}
   };
+  NLF.savSeen = (s, v) => { s.savingsSeen = { v, m:ymOf(new Date()) }; };
+  // Typed in an earlier month: it does not grow by itself, so say so. '' while it is this month's.
+  const monthLong = k => `${NLFX.monthLong(k)} ${k.slice(0, 4)}`;
+  NLF.savOld = () => { const m = savedSince(); return m && m < ymOf(new Date()) ? monthLong(m) : ''; };
   // From Next 12 months: straight to the box.
   NLF.savOpen = () => { NLP.view(P, 'accounts'); const st = U(); st.chosen = 'sav'; st.open = 'sav'; NLP.renderPage(P); setTimeout(() => { const e = document.getElementById('nlf-sv-n'); if(e){ e.scrollIntoView({ block:'center' }); e.focus(); e.select(); } }, 120); };
   NLP.homeOf = () => homeOf();

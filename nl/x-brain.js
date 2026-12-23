@@ -34,7 +34,7 @@
     const seen = new Set();
     dots.forEach((p, i) => { const b = []; dots.forEach((q, j) => { if(i === j) return; const d = dist(p, q); if(d < 30){ b.push([d, j]); b.sort((a, c) => a[0] - c[0]); if(b.length > 2) b.pop(); } }); b.forEach(([, j]) => { const k = Math.min(i, j) + '_' + Math.max(i, j); if(!seen.has(k)){ seen.add(k); lines.push([i, j]); } }); });
     // Every number has its own place, whether or not the plan has that number today, so none of them ever moves.
-    const Q = rng(5), got = [], areaOf = { odds:'ret', lasts:'ret', work:'ret', cost:'mon', trip:'mon', left:'mon', short:'nxt', low:'nxt', back:'nxt', save:'sav', kept:'sav', years:'yrs', yshort:'yrs', big:'acc', add:'acc', pens:'acc', done:'trp', nofit:'trp', wall:'wal', fit:'plc', cheap:'plc' };
+    const Q = rng(5), got = [], areaOf = { odds:'ret', lasts:'ret', work:'ret', cost:'mon', trip:'mon', left:'mon', short:'nxt', low:'nxt', back:'nxt', save:'sav', kept:'sav', years:'yrs', yshort:'yrs', big:'acc', add:'acc', pens:'acc', done:'trp', nofit:'trp', wall:'wal', fit:'plc', cheap:'plc', fund:'nxt', saved:'sav', cover:'mon', net:'acc' };
     K.IDS.forEach(id => { const pool = dots.filter(p => p.area === areaOf[id]); let best = pool[0], bd = -1; for(let t = 0; t < 60; t++){ const p = pool[Math.floor(Q() * pool.length)], m = got.reduce((m, q) => Math.min(m, dist(p, q)), 1e9); if(m > bd){ bd = m; best = p; } } got.push(best); const o = { x:best.x * 1.04, y:best.y * 1.04, z:best.z * 1.04 }; o.near = dots.map(p => [p, 1 - dist(p, o) / 48]).filter(a => a[1] > 0); spot[id] = o; });
   }
 
@@ -73,13 +73,13 @@
     pulses.forEach(p => { for(let k = 10; k >= 0; k--){ const q = proj(curve(p.a, p.b, Math.max(0, p.u - k * .022))); spark(col(p.b.area), q[0], q[1], (p.hot ? 22 : 12) * (1 - k / 12) * q[2] * S, (p.hot ? 1 : .45) * (1 - k / 11)); } });
     labels(S);
   }
-  // Names and values. The chosen one first, then those nearest; one that would cover another is left out.
+  // Names and values. The chosen one first, then those that need you, then those nearest; one that would cover another is left out.
   function labels(S){
     c.globalCompositeOperation = 'source-over'; const used = [], linked = k => !!(sel && sel.to.includes(k.id));
-    const list = nums.filter(lit).sort((a, b) => (b === sel) - (a === sel) || (b === hov) - (a === hov) || linked(b) - linked(a) || b.q[3] - a.q[3]);
+    const list = nums.filter(lit).sort((a, b) => (b === sel) - (a === sel) || (b === hov) - (a === hov) || linked(b) - linked(a) || (b.tone === 'ruby') - (a.tone === 'ruby') || b.q[3] - a.q[3]);
     const top = 54, z = Math.max(1, Math.min(1.25, SC / zoom / 2.1)), px = v => Math.round(v * z * 2) / 2, f1 = `500 ${px(12)}px ${FONT}`, f2 = `600 ${px(13)}px ${FONT}`, bot = Hh - (keys.offsetHeight + 18);
     list.forEach(k => {
-      const q = k.q, hot = k === sel || k === hov, d = near01(q[3], 200, 400); if(!hot && !sel && !area && !need && d < .3) return;
+      const q = k.q, hot = k === sel || k === hov, d = near01(q[3], 200, 400); if(!hot && !sel && !area && !need && k.tone !== 'ruby' && d < .3) return;
       c.font = f1; const nw = c.measureText(k.name).width; c.font = f2; const w = nw + c.measureText(k.val).width + 26, h = px(26);
       let x = q[0] + 12 * q[2] * S, y = q[1] - h / 2; if(x + w > W - 8) x = q[0] - w - 12 * q[2] * S; x = Math.max(8, Math.min(W - w - 8, x)); y = Math.max(top, Math.min(bot - h, y));
       if(!hot && used.some(u => x < u[0] + u[2] + 4 && x + w + 4 > u[0] && y < u[1] + h + 4 && y + h + 4 > u[1])) return;

@@ -27,14 +27,27 @@
     years:['yrs', 'nl-money/years', ['yshort','work']], yshort:['yrs', 'nl-money/years', ['short','trip','years']],
     big:['acc', 'nl-future/accounts', ['save','odds','add']], add:['acc', 'nl-future/accounts', ['big','save']], pens:['acc', 'nl-future/accounts', ['odds','lasts']],
     done:['trp', 'nl-plans/trips', ['nofit']], nofit:['trp', 'nl-plans/trips', ['trip','short']],
-    wall:['wal', 'nl-future/wall', ['odds','years']], fit:['plc', 'nl-plans/places', ['cheap','odds']], cheap:['plc', 'nl-plans/places', ['fit']] };
+    wall:['wal', 'nl-future/wall', ['odds','years']], fit:['plc', 'nl-plans/places', ['cheap','odds']], cheap:['plc', 'nl-plans/places', ['fit']],
+    // No card of their own: the amounts a page shows in its table (own() below).
+    fund:['nxt', 'nl-money/forecast', ['left','low','cover']], saved:['sav', 'nl-money/forecast', ['save','net','cover']], cover:['mon', 'nl-money/forecast', ['fund','saved','cost']], net:['acc', 'nl-future/networth', ['saved','big']] };
+  // The four big amounts, with the same rules as their lines in Today › Terminal.
+  function own(m, x){
+    const t = m.t, h = NLP.homeOf ? NLP.homeOf() : { value:0, mortgage:0 }, acc = getInvestmentAssets().reduce((s, a) => s + num(a.balance), 0), sav = savedSoFar() + num(x.months[0].sav), fund = num(x.bal[0]), cost = t.cost - t.trips, cov = cost > 0 ? Math.max(0, fund + sav) / cost : null, net = savedSoFar() + acc + h.value - h.mortgage, n = x.shorts.length;
+    return { h, acc, sav, fund, cost, cov, net,
+      cards:{ fund:{ label:'Fun Fund', value:M(fund), note:`at the end of ${mon(m.v.key)}`, noteTone:fund < -.5 ? 'ruby' : n ? 'amber' : '' }, saved:{ label:'Savings', value:M(sav), note:`at the end of ${mon(m.v.key)}` },
+        cover:cov == null ? null : { label:'Costs covered', value:`${cov.toFixed(1)} months`, note:'by the Fun Fund and savings', noteTone:cov < 1 ? 'amber' : '' }, net:{ label:'Net worth', value:MS(net), note:h.value || h.mortgage ? 'what you own minus what you owe' : 'without a home', noteTone:net < 0 ? 'ruby' : '' } } };
+  }
   K.IDS = Object.keys(MAP);
   const NAME = { done:'Trips done', add:'Accounts added to', years:'Years that fit' };
 
   // What is said about each number: { head, bar:[filled, of], rows:[[name, value]] }.
   const TELL = {
+    fund(c, d){ const x = d.x, n = x.shorts.length; return { head:n ? `${n} ${many(n, 'month ends', 'months end')} below zero.` : 'The Fun Fund stays above zero.', bar:[12 - n, 12], rows:[['Lowest month', `${mon(x.keys[x.lo])}, ${M(x.bal[x.lo])}`], [`In ${mon(x.keys[11])}`, M(x.bal[11])]] }; },
+    saved(c, d){ return { head:`Savings grow to ${M(savedSoFar() + d.put)} by ${mon(d.x.keys[11])}.`, rows:[['Saved so far', savedSoFar() ? M(savedSoFar()) : 'Not given'], ['Added this month', M(d.x.months[0].sav)]] }; },
+    cover(c, d){ return { head:d.o.cov < 1 ? 'Less than one month of costs is covered.' : `${d.o.cov.toFixed(1)} months of costs are covered.`, bar:[Math.min(12, Math.round(d.o.cov)), 12], rows:[['Counts', 'Your savings and the Fun Fund, minus any gap in it'], ['Not counted', 'Your other accounts']] }; },
+    net(c, d){ const o = d.o; return { head:o.net < 0 ? 'You owe more than you own.' : `You own ${MS(o.net)}${o.h.value || o.h.mortgage ? ' after what you owe' : ', without a home'}.`, rows:[['Savings and accounts', MS(savedSoFar() + o.acc)], ['Home', o.h.value ? MS(o.h.value) : 'Not set'], ['Still owed', o.h.mortgage ? MS(o.h.mortgage) : 'Not set']] }; },
     odds(c, d){ const p = d.f.pct, L = d.f.lifeExp; if(p == null) return { head:'Your odds are not known yet.', rows:[['Missing', 'What you will spend when retired']] };
-      return { head:`${p} of 100 futures last to ${L}.`, bar:[p, 100], rows:[['Tried', '100 different futures'], ['Money runs out in', `${100 - p} of them`]].concat(d.pens ? [['Pensions counted', String(d.pens)]] : [['Not counted yet', 'Your pensions']]) }; },
+      return { head:`${p} of 100 futures last to ${L}.`, bar:[p, 100], rows:[['Tried', '1 000 different futures'], ['Money runs out in', `${100 - p} of 100`]].concat(d.pens ? [['Pensions counted', String(d.pens)]] : [['Not counted yet', 'Your pensions']]) }; },
     lasts(c, d){ const out = d.f.runout && d.f.runout < d.f.lifeExp; return { head:out ? `Your money runs out at ${d.f.runout}.` : 'Your money outlives the plan.', bar:[out ? Math.max(0, d.f.runout - d.f.retAge) : 1, out ? Math.max(1, d.f.lifeExp - d.f.retAge) : 1], rows:[['The plan runs until', `Age ${d.f.lifeExp}`], out ? ['Years too few', String(d.f.lifeExp - d.f.runout)] : [`Left at ${d.f.lifeExp}`, MS(d.f.atEnd)], ['When you stop work', MS(d.f.atRet)]] }; },
     work(c, d){ const y = Math.max(0, d.f.retAge - d.f.cur); return { head:y ? `${y} ${many(y, 'year', 'years')} until you stop.` : 'You have stopped working.', bar:[d.f.cur, d.f.retAge], rows:[['You are', String(d.f.cur)], ['You stop at', `${d.f.retAge}, in ${CY + y}`]] }; },
     cost(c, d){ const t = d.m.t, big = d.m.rows.filter(r => r.kind === 'line' && r.list === 'expenses').sort((a, b) => b.amount - a.amount)[0]; return { head:`Costs take ${c.value} of what comes in.`, bar:[pct(t.cost - t.trips, t.inc), 100], rows:[['Comes in', M(t.inc)], ['Costs', M(t.cost - t.trips)]].concat(big ? [['Biggest line', big.name]] : []) }; },
@@ -70,7 +83,7 @@
   K.of = v => { const m = /^(\d+) of (\d+)$/.exec(v || ''); return m ? [+m[1], +m[2]] : null; };
 
   // ── The list ─────────────────────────────────────────────────────────────
-  const sig = () => JSON.stringify(X.PLAN_FIELDS.map(f => state[f]).concat([state.currency, state.displayMode, state.places || null, state.retireLocations || null, CY, CM]));
+  const sig = () => JSON.stringify(X.PLAN_FIELDS.map(f => state[f]).concat([state.currency, state.displayMode, state.places || null, state.retireLocations || null, state.home || null, CY, CM]));
   // The cards as they stand in the plan: this month, and no way out being tried.
   K.plain = function(fn){
     const m = NLP.ui('nl-money'), f = NLP.ui('fix'), ym = m.ym, pick = f.pick; m.ym = 0; f.pick = null;
@@ -83,6 +96,7 @@
       const cards = {}; [...new Set(K.IDS.map(id => MAP[id][1]))].forEach(p => NLP.cardsOf(p).forEach(c => { if(c.id && !cards[c.id]) cards[c.id] = c; }));
       const get = (fn, dflt) => { try { return fn() || dflt; } catch(_){ return dflt; } };
       const f = X.figNow(), x = NLFX.model(), d = { f, x, m:NLM.monthNow(), y:get(() => NLM.yearsNow().rows, []), t:get(() => NLP.tripList(), []), p:get(() => NLP.potList(), []), l:get(() => NLP.placeList(), []), pens:(f.pensions || []).filter(p => p.monthly > 0).length, put:x.months.reduce((t, m) => t + m.sav, 0) };
+      try { d.o = own(d.m, x); Object.entries(d.o.cards).forEach(([id, c]) => { if(c) cards[id] = c; }); } catch(err){ console.warn('[nl] number', err); }
       return K.IDS.filter(id => cards[id]).map(id => { const c = cards[id], a = MAP[id]; let t = {}; try { t = TELL[id](c, d); } catch(err){ console.warn('[nl] number', id, err); }
         return { id, area:a[0], page:a[1], to:a[2], name:NAME[id] || c.label, val:c.value, words:c.note || '', say:SAY[id] ? (typeof SAY[id] === 'function' ? (c.note && t.bar ? SAY[id](c) : `${c.label}: ${c.note}`) : SAY[id]) : `${c.label}${c.note ? ': ' + c.note : ''}`,
           tone:K.toneOf[id] && t.bar && d.m.t.inc > 0 ? K.toneOf[id](id === 'cost' ? (d.m.t.cost - d.m.t.trips) / d.m.t.inc * 100 : d.m.t.sav / d.m.t.inc * 100) : c.noteTone === 'ruby' ? 'ruby' : c.noteTone === 'amber' ? 'amber' : '', head:t.head || `${c.label}: ${c.value}`, bar:t.bar || null, rows:t.rows || [], go:c.go || '' }; });
