@@ -8751,7 +8751,7 @@ function hzHomeLoan(st) {
 // The mortgage's line loses its loan: what is left stays with the home, so net worth does not jump.
 function hzHomeKeep(st, id) {
   const e = (st.lineEnds || {})[id], h = st.home; if (!h || !(Number(h.value) > 0) || !e || e.owe == null || h.line == null || hzEndId('expenses', h.line) !== id) return;
-  h.mortgage = Number(e.owe) || 0; h.rate = Number(e.rate) || 0; h.mAt = e.at || _hzKey(CY * 12 + CM);
+  h.mortgage = Number(e.owe) || 0; h.rate = Number(e.rate) || 0; if (!h.rate) h.free = true; h.mAt = e.at || _hzKey(CY * 12 + CM);
 }
 // Set or clear a line's end (e null). Every debt starts again from what is left today, so
 // a new choice never rewrites the months already paid.

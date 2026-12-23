@@ -33,6 +33,9 @@ const T = {
     same('mortgage: no interest typed, no end made up', [await p.evaluate(y => getEffective(y, 5).expenses, y + 8), /Not known\s*type the interest/.test(await p.innerText('.panel.active'))], [1700, true]);
     await p.fill('#nlq-rate', '3'); await p.w(); await p.evaluate(() => NLQ.save()); await p.w();
     same('mortgage: interest typed later, the cost ends', await p.evaluate(y => getEffective(y, 5).expenses, y + 8), 700);
+    // No interest at all, typed as 0: the cost is taken away and comes back, and still ends.
+    await p.fill('#nlq-rate', '0'); await p.w(); await p.evaluate(() => NLQ.save()); await p.w();
+    same('mortgage: a typed 0% is remembered', await p.evaluate(y => { NLP.record('off', s => { s.baseExpenses = s.baseExpenses.filter(x => x.name !== 'Mortgage'); }); NLP.record('on', s => { s.baseExpenses.push({ id:'m2', name:'Mortgage', amount:1000, type:'fixed' }); }); return getEffective(y, 5).expenses; }, y + 8), 700);
     // Taken off on purpose: a new value of the home does not put it back.
     await p.evaluate(() => { NLP.record('no end', s => hzSetEnd(s, 'expenses', 'Mortgage', null)); NLP.view('nl-future', 'networth'); }); await p.w();
     await p.fill('#nlq-value', '310000'); await p.w(); await p.evaluate(() => NLQ.save()); await p.w();
@@ -56,13 +59,21 @@ const T = {
     await p.evaluate(() => NLM.month(-1)); await p.w(); await line(p, 'Food'); await p.w(); same('unsaved line: the line opens as typed', await p.inputValue('#nlm-amt'), '700');
     await p.click('#nl-side .nl-black'); await p.w(600); same('unsaved line: saved, only the other one waits', [(await waiting(p)).length, await p.evaluate(() => Object.values(state.monthlyOverrides).length)], [1, 1]);
     await p.click('.nlm-wait .nl-link, .nlm-wait button:last-child, .nlm-wait a'); await p.w(); same('unsaved line: thrown away', [(await waiting(p)).length, await p.evaluate(() => localStorage.getItem('horizon-finance-os-v1:waiting'))], [0, null]);
+    // Typed in one currency, saved in another: worth what was typed.
+    await p.evaluate(() => { state.exchangeRates = Object.assign({}, state.exchangeRates, { GBP:1, USD:1.27 }); NLM.addLine(); }); await p.w(); await p.fill('#nlm-name', 'Club'); await p.fill('#nlm-amt', '45'); await p.w();
+    await p.evaluate(() => { NLP.view('nl-today', 'now'); applyCurrency('USD'); }); await p.w(); await p.evaluate(() => { NLP.view('nl-money', 'plan'); NLM.addLine(); }); await p.w(); await p.click('#nl-side .nl-black'); await p.w(600);
+    same('unsaved line: another currency does not change its worth', await p.evaluate(() => (state.baseExpenses.find(x => x.name === 'Club') || {}).amount), 45);
+    // Two months that have both passed: neither pushes the other out.
+    await p.evaluate(() => { const at = CY * 12 + CM, w = NLP.ui('nl-money').wip, one = (i, a) => { w[`e:food|${i}`] = { id:'e:food', at:i, edit:{ where:'month' }, vals:{ 'nlm-amt':String(a) }, cur:'USD', base:a, name:'Food' }; }; one(at - 4, 801); one(at - 3, 802); NLP.renderPage('nl-money'); }); await p.w();
+    await p.click('.nlm-wait .nl-gp'); await p.w(); await p.evaluate(() => NLP.view('nl-today', 'now')); await p.w(); await p.evaluate(() => NLP.view('nl-money', 'plan')); await p.w(); await p.click('.nlm-wait .nl-gp'); await p.w(); await p.evaluate(() => NLP.view('nl-today', 'now')); await p.w();
+    same('unsaved line: two passed months both wait', await p.evaluate(() => Object.keys(NLP.ui('nl-money').wip).length), 2);
     await p.context().close();
   },
   async small(b){
     const p = await open(b, PLAN);
     same('undo of a balance: this month’s net worth goes back', await p.evaluate(() => { NLP.view('nl-future', 'accounts'); const n = () => state.nwHistory.slice(-1)[0].total; NLF.accSet('x1', 'balance', '10001'); const a = n(); NLF.accSet('x1', 'balance', '50000'); const c = n(); document.querySelector('#nl-toast button').click(); return [c - a, n() - a]; }), [39999, 0]);
     same('a minus amount is refused, however it is typed', await p.evaluate(() => ['-5', 'kr -5', '–5', '(5)', '5-'].map(v => { NLF.accSet('x1', 'balance', v); return state.externalAssets[0].balance; })), [10001, 10001, 10001, 10001, 10001]);
-    same('“Savings 900” prepares a change and saves nothing; a year is no amount', await p.evaluate(async y => { const t = NLP.typedChange; const r = ['Savings 900', 'save 900 a month', 'Spara 900', 'Savings ' + y, 'Food ' + y].map(x => !!t(x)); nlAsk('Savings 900'); await new Promise(r => setTimeout(r, 300)); return r.concat(state.baseSavings, Object.values(state.nl.proposals).length); }, new Date().getFullYear() + 3), [true, true, true, false, false, 300, 1]);
+    same('“Savings 900” prepares a change and saves nothing; a year is no amount', await p.evaluate(async y => { const t = NLP.typedChange; const l0 = NLP.suggest('Food ' + y)[0]; if(l0 && l0.kind === 'Change') return 'a year became an amount'; const r = ['Savings 900', 'save 900 a month', 'Spara 900', 'Savings ' + y, 'Food ' + y].map(x => !!t(x)); nlAsk('Savings 900'); await new Promise(r => setTimeout(r, 300)); return r.concat(state.baseSavings, Object.values(state.nl.proposals).length); }, new Date().getFullYear() + 3), [true, true, true, false, false, 300, 1]);
     const gap = await p.evaluate(() => { const k = i => { const d = new Date(CY, CM - i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }; state.planThen = {}; state.funFundStarts = { [k(4)]:1000 }; invalidateSelectors(); return Math.round(get12Months()[0].carryIn); });
     same('months not opened: every month’s leftover is carried', gap, 1000 + 4 * 4000);
     const end = async id => { await p.evaluate(i => { nlFlip('overview'); NLP.view('nl-today', 'now'); NLD.guide(i); }, id); for(let i = 0; i < 12 && await p.evaluate(() => !!NLD.guideState()); i++) await p.evaluate(() => NLD.next()); return p.evaluate(() => document.querySelector('#nld-guide .nld-gt').textContent); };

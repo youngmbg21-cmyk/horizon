@@ -68,7 +68,7 @@
       if(age > num(state.currentAge)) ex.push({ text:`What if we retire at ${age}?`, kind:'Try', go:() => { const t = tryAge(age); if(t) t.go(); } });
       return ex;
     }
-    const c = change(q, text); if(c) out.push(c);
+    let c = change(q, text); if(c && c.year) c = null; if(c) out.push(c);   // "Food 2030" asks about a year
     const s = short(), mon = s && fold(s.mon), why = /^(why|varfor)\b/.test(q);
     if(s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))) || q === mon)) out.push({ text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) });
     const af = afford(q); if(af) out.push(af);

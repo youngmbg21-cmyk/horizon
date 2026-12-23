@@ -332,10 +332,14 @@
     Object.keys(wip()).forEach(k => { const w = wip()[k]; if(w.told) return; w.told = true; wipKept(); NLP.toast(`${wipSay(k, w)}: not saved yet. It waits in This month.`, '', { label:'Go back', fn:() => NLM.wipOpen(k) }); }); }
   NLM.wipOpen = function(k){
     const w = wip()[k]; if(!w) return; const id = w.id, st = ui(); st.open = null; st.edit = null; NLP.view(PANEL, 'plan'); st.ym = Math.max(MIN_OFF, Math.min(MAX_OFF, w.at - CY * 12 - CM)); NLP.renderPage(PANEL);
-    if(wipKey(id) !== k){ delete wip()[k]; w.at = CY * 12 + CM + st.ym; wip()[wipKey(id)] = w; }   // its month has passed: this month
+    if(wipKey(id) !== k){
+      if(wip()[wipKey(id)]){ NLP.toast('Another change to this line waits. Finish that one first.', 'warn'); return NLM.wipOpen(wipKey(id)); }
+      const was = w.at; setTimeout(() => NLP.toast(`${new Date(Math.floor(was / 12), was % 12, 1).toLocaleString('en-GB', { month:'long' })} has passed, so this is now for ${monLong(viewMonth().key)}.`), 0);
+      delete wip()[k]; w.at = CY * 12 + CM + st.ym; wip()[wipKey(id)] = w; }   // its month has passed: this month
     if(id !== 'add' && !(NLM._rows || {})[id]){ delete wip()[wipKey(id)]; wipKept(); NLP.toast(`${w.name} is no longer in your plan.`, 'warn'); NLP.renderPage(PANEL); return; }
     w.told = false; st.open = id; st.edit = JSON.parse(JSON.stringify(w.edit)); NLP.renderPage(PANEL);
     BOXES.forEach(id => { const i = document.getElementById(id); if(i && w.vals[id] != null) i.value = w.cur !== state.currency && id === 'nlm-amt' && w.base != null ? toShown(w.base) : w.cur !== state.currency && id === 'nlm-owe' && w.owe != null ? toShown(w.owe) : w.vals[id]; });
+    if(w.cur !== state.currency && w.base != null){ const i = document.getElementById('nlm-amt'); if(i) st.edit.kept = { raw:i.value.trim(), cur:state.currency, v:w.base }; }
     NLM.typing(); NLP.refreshPanel(); setTimeout(() => { const i = document.getElementById(id === 'add' && !(w.vals['nlm-name'] || '').trim() ? 'nlm-name' : 'nlm-amt'); if(i){ i.scrollIntoView({ block:'center' }); i.focus({ preventScroll:true }); } }, 60);
   };
   NLM.wipDrop = k => { delete wip()[k]; wipKept(); NLP.renderPage(PANEL); };
@@ -351,7 +355,7 @@
     keepWip();
     clearTimeout(typingT); typingT = setTimeout(() => NLP.refreshPanel(), 500);
   };
-  function editAmount(){ const el = document.getElementById('nlm-amt'); const raw = el ? el.value.trim() : ''; return raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0 ? fromShown(raw) : null; }
+  function editAmount(){ const el = document.getElementById('nlm-amt'); const raw = el ? el.value.trim() : ''; return raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0 ? (kept => kept && kept.raw === raw && kept.cur === state.currency ? kept.v : fromShown(raw))((ui().edit || {}).kept) : null; }   // kept: a waiting amount shown in another currency is worth what was typed
   const perWords = how => how === 'once' ? ', one time' : how === 'year' ? ' a year' : ' a month';
   function editLabel(){
     const st = ui(); if(!st.open) return null;
@@ -446,7 +450,7 @@
     const amtEl = document.getElementById('nlm-amt');
     const raw = amtEl ? amtEl.value.trim() : '';
     if(raw === '' || !(/\d/.test(raw) && parseNum(raw) >= 0)){ NLP.toast('Type an amount of 0 or more.', 'warn'); amtEl && amtEl.focus(); return; }
-    const amount = fromShown(raw);
+    const amount = editAmount();
     if(st.open === 'add'){
       const nameEl = document.getElementById('nlm-name'), name = nameEl ? nameEl.value.trim() : '';
       if(!name){ NLP.toast('Give the new line a name.', 'warn'); nameEl && nameEl.focus(); return; }
