@@ -24,8 +24,15 @@
     if(age === now) return { text:`Retire at ${age}: that is your plan today`, kind:'Try', go:() => NLP.view('nl-future', 'runway') };
     const a = NLX.figNow().pct, b = NLX.figIf(s => { s.retirementAge = age; }).pct;
     return { text:a == null || b == null ? `Retire at ${age}: see what it does` : `Retire at ${age}: ${b} in 100, not ${a}`, kind:'Try', go:() => NLC.open({ age, more:0, sc:NLX.figNow().scenario }) }; };
+  // "Can we afford Cape Town?": does the trip fit the next 12 months?
+  function afford(q){
+    if(!/\b(afford|rad med|fit)\b/.test(q)) return null;
+    const t = (state.trips || []).find(x => fold(x.name).split(/[^a-z0-9]+/).some(w => w.length > 3 && q.includes(w))); if(!t) return null;
+    const m = NLFX.model(), no = m.cause && m.cause.id === t.id && m.shorts.length;
+    return { text:no ? `${t.name}: not yet. ${NLFX.names(m.shorts.slice(0, 3).map(x => NLFX.monthLong(x.key)))} would end short` : `${t.name}: yes, no month ends short because of it`, kind:'Answer', go:() => NLP.to('nl-plans', 'trips', t.id) };
+  }
   function change(q){
-    const m = /^(?:change |set |make |andra |satt )?(.+?) (?:to |are |is |till )?(\d[\d ]*)(?: ?(?:kr|sek|eur|usd|kes))?(?: (?:a|per|i) (?:month|manaden|manad))?$/.exec(q); if(!m || m[1].length < 3) return null;
+    const m = /^(?:change |set |make |andra |satt )?(?:our |my |the )?(.+?) (?:to |are |is |till |ar )?(\d[\d ]*)(?: ?(?:kr|sek|eur|usd|kes))?(?: (?:a|per|i) (?:month|manaden|manad))?$/.exec(q); if(!m || m[1].length < 3) return null;
     const v0 = Number(m[2].replace(/ /g, '')), l = lines().find(x => fold(x.x.name) === m[1]) || lines().find(x => fold(x.x.name).startsWith(m[1])); if(!l) return null;
     const v = NLX.typed(String(v0)), was = num(l.x.amount); if(v == null) return null;
     if(Math.round(v) === Math.round(was)) return { text:`${l.x.name} is ${M(was)} already`, kind:'Line', go:() => openLine(l) };
@@ -34,13 +41,13 @@
   }
   function places(q){
     const out = [], seen = new Set();
-    NLD.PLACES.forEach(p => { const label = NLD.placeName(p); if(seen.has(label)) return;
+    NLD.PLACES.forEach(p => { const label = NLD.placeName(p); if(p.info || p.chat || seen.has(label)) return;
       if(p.words.some(w => w.startsWith(q) || (q.length > 3 && w.includes(' ' + q))) || fold(label).split(/[^a-z0-9]+/).some(w => w.startsWith(q))){ seen.add(label); out.push({ text:'Open ' + label, kind:'Go', go:() => NLD.go(p.id), label }); } });
     return out;
   }
   // The list for what is typed. Also used by the tests.
   function list(text){
-    const q = fold(text), out = [], ask = { text:`Ask the assistant: “${text.trim()}”`, kind:'Ask', ask:true };
+    const q = fold(text).replace(/\b(about|around|roughly|ungefar|cirka|now|nu|only)\b/g, ' ').replace(/\s+/g, ' ').trim(), out = [], ask = { text:`Ask the assistant: “${text.trim()}”`, kind:'Ask', ask:true };
     if(!q){
       const s = short(), food = lines().find(l => l.list === 'expenses' && /grocer|food|mat|livs/i.test(l.x.name)) || lines().find(l => l.list === 'expenses'), age = num(state.retirementAge) - 3, ex = [];
       if(s) ex.push({ text:`Why is ${s.mon} short?`, kind:'Answer', go:() => NLM.goMonth(s.key) });
@@ -50,10 +57,13 @@
     }
     const c = change(q); if(c) out.push(c);
     const s = short(), mon = s && fold(s.mon), why = /^(why|varfor)\b/.test(q);
-    if(s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))))) out.push({ text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) });
-    const a = /(?:retire\w*|pension\w*|earlier|sluta).*?\b(\d{2})\b/.exec(q), t = a && window.NLC && tryAge(+a[1]); if(t) out.push(t);
+    if(s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))) || q === mon)) out.push({ text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) });
+    const af = afford(q); if(af) out.push(af);
+    const g = window.NLX && NLX.readGoal && NLX.readGoal(text); if(g && g.type === 'retire' && g.place) out.push({ text:`Goal: retire at ${g.age} in ${g.place}. Horizon prepares the changes`, kind:'Try', go:() => { if(NLG.keep(text.trim())) NLP.toast('Kept as a goal. Nothing in your plan has changed.'); NLP.ui('nl-future').chosen = null; NLP.view('nl-future', 'goals'); } });
+    if(/^why (did|do) (i|we) (choose|pick|decide|retire|save)/.test(q)) out.push({ text:'Your decisions, with your reasons', kind:'Answer', go:() => NLD.go('decisions') });
+    const a = !(g && g.place) && /(?:retire\w*|pension\w*|earlier|sluta).*?\b(\d{2})\b/.exec(q), t = a && window.NLC && tryAge(+a[1]); if(t) out.push(t);
     let d = null; try { d = NLD.read(text); } catch(_){}
-    if(d && d.kind === 'go' && !c) out.push({ text:'Open ' + (d.what ? d.what + ', in ' : '') + NLD.placeName(d.pl), kind:'Go', say:true, label:NLD.placeName(d.pl) + (d.what || '') });
+    if(d && d.kind === 'go' && !c && !t && !af && !(g && g.place) && !(d.pl && d.pl.row && /^[ei]:/.test(d.pl.row))) out.push({ text:'Open ' + (d.what ? d.what + ', in ' : '') + NLD.placeName(d.pl), kind:'Go', say:true, label:NLD.placeName(d.pl) + (d.what || '') });
     if(d && (d.kind === 'chapter' || d.kind === 'guide')) out.push({ text:'How to: ' + d.title, kind:'Go', say:true });
     // Whole sentences go to the assistant; a word or two also shows places and lines.
     if(q.length > 1 && q.split(' ').length < 4 && !c){

@@ -71,7 +71,7 @@
     { id:'forecast', p:'nl-money', tab:'forecast', words:['forecast','cash flow','cashflow','12 months','next 12 months','twelve months','prognos','kassaflode'] },
     { id:'years', p:'nl-money', tab:'years', words:['years ahead','future budgets','future years','yearly budget','years','arsbudget','kommande ar'] },
     { id:'bank', p:'nl-money', tab:'bank', words:['bank files','bank file','bank','transactions','statements','bank statement','imports','bankfiler','transaktioner','kontoutdrag'] },
-    { id:'waiting', p:'nl-money', tab:'waiting', words:['waiting','proposals','partner proposals','plan together','waiting for an answer','forslag','vantar pa svar'] },
+    { id:'waiting', p:'nl-money', tab:'waiting', words:['waiting','waiting for you two','waiting for us','proposals','partner proposals','plan together','waiting for an answer','forslag','vantar pa svar'] },
     { id:'history', p:'nl-money', tab:'history', words:['history','change history','changes','log','audit','historik','andringar'] },
         { id:'trips', p:'nl-plans', tab:'trips', words:['trips','plans','planer','travel','holidays','vacations','fun fund','resor','semester','resa'] },
     { id:'places', p:'nl-plans', tab:'places', words:['places to retire','places','retire abroad','cities','where to retire','where can we retire','where can i retire','retire cheaply','cheap places','compare cities','platser','pensionsort','var kan vi bo'] },
@@ -177,6 +177,7 @@
     if(pl.info === 'how'){ nlShowHow(); return { ok:true }; }
     if(pl.info === 'history'){ nlShowHistory(); return { ok:true }; }
     if(!['nl-setup','nl-yourplan','nl-settings','nl-cando'].includes(pl.p) && !onboardOK()) return { blocked:'setup' };
+    if(pl.ev && window.NLC){ NLC.try('ev:' + pl.ev); return { ok:true }; }
     if(pl.p === 'nl-yourplan' && pl.row != null && window.NLY){ NLP.view(pl.p); NLY.pick_row(pl.row); }
     else if(pl.p === 'nl-settings' && pl.row != null) nlSettingsOpen(pl.set || pl.row);
     else {
@@ -311,7 +312,14 @@
     return sc;
   }
   // Decide (no side effects). Exposed for the tests as NLD.read(text).
+  // Which event a life change is about, so the page opens on that one.
+  const EV = [['less', /\b(lost (my|his|her|the|a) job|one income|parental leave|laid off|forlorat jobbet|arbetslos)\b/], ['job', /\b(job|jobs|salary|raise|jobb|jobbet|lon)\b/], ['child', /\b(baby|child|children|kid|pregnant|barn|bebis)\b/], ['move', /\b(mov(e|ing)|new (home|house|flat|apartment)|flytta\w*)\b/], ['gift', /\b(inherit\w*|arv\w*)\b/]];
   function read(text){
+    const d = readWords(text);
+    if(d && d.kind === 'go' && d.task === 'life-change'){ const e = EV.find(x => x[1].test(fold(text))); if(e) d.pl = Object.assign({}, d.pl, { ev:e[0] }); }
+    return d;
+  }
+  function readWords(text){
     let s = fold(String(text || '').trim()).replace(/[?!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
     if(!s || s.length > 160) return null;
     s = strip(s, RX.polite);

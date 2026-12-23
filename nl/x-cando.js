@@ -23,7 +23,7 @@
     ]],
     ['Let Horizon read and prepare', [
       { id:'bank', q:'Read my bank file', type:'Upload my bank statement', where:'Money, This month', does:'Reads a bank file and shows each line next to what you planned.' },
-      { id:'files', q:'Read my letters', type:'What does my pension letter say?', where:'Papers', does:'Reads letters and statements, and finds the figures that belong in your plan.' },
+      { id:'files', q:'Read my letters', type:'What does my pension letter say?', where:'Papers', does:'Needs your Claude key. Reads letters and statements, and finds the figures that belong in your plan.' },
       { id:'assistant', q:'Prepare changes for me', type:'Groceries are about 8 500 now', where:'The Ask box', does:'Tell Horizon in your own words; it prepares the change and you press Apply.' },
       { id:'explain', q:'Explain what a change means', type:'What does my change mean?', where:'The side panel, after you save', does:'After each change: the next 12 months, your savings, your pension and your retirement.' },
     ]],
@@ -45,7 +45,7 @@
       body += `<tr class="nlc2-grp"><td colspan="3">${H(g[0])}</td></tr>`;
       items.forEach(i => { n++; body += `<tr data-nl-row="${i.id}"><td class="mk">${n}</td><td><span class="nm">${H(i.q)}</span><span class="sub">Type ${NLP.quote(i.type)}</span></td><td class="r nlc2-where">${H(i.where)}</td></tr>`; });
     });
-    host.innerHTML = `<div class="nl-wrap nlc2">${NLP.head({ title:'What Horizon can do', tabs:[] })}<div class="nl-tbl-wrap"><table class="nl-tbl nlc2-tbl"><thead><tr><th></th><th>What you want, and what to type in the Ask box</th><th class="r">Where it lives</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+    host.innerHTML = `<div class="nl-wrap nlc2">${NLP.head({ title:'What Horizon can do', tabs:[], actions:NLP.pill('‹ Settings', "NLP.openDoor('settings')") })}<div class="nl-tbl-wrap"><table class="nl-tbl nlc2-tbl"><thead><tr><th></th><th>What you want, and what to type in the Ask box</th><th class="r">Where it lives</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
     NLP.rows(host.querySelector('.nlc2-tbl tbody'), P, id => NLC2.go(id));
   }
   function overview(){

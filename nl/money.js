@@ -507,7 +507,7 @@
     P.trips.forEach(x => { NLM._groups[x.id] = x; });
     // A chosen or open line shows its group open.
     Object.values(NLM._groups).forEach(g => { if(g.rows.some(r => r.id === st.open || r.id === st.chosen)) st.grp = g.id; });
-    NLP.firstRow(PANEL, ['end', 'sav', 'g:in'].concat(Object.keys(NLM._groups), Object.keys(NLM._rows)));
+    NLP.firstRow(PANEL, ['end', 'costs', 'sav', 'g:in'].concat(Object.keys(NLM._groups), Object.keys(NLM._rows)));
     const pc = x => t.inc > 0 ? x / t.inc * 100 : 0, all = pc(t.cost + t.sav), mon = monLong(v.key);
     const title = !(t.inc > 0) ? `Nothing comes in in ${mon}` : `${mon} plans to spend ${Math.round(all)}% of what comes in`;
     const full = Math.max(100, all), w = x => (pc(x) / full * 100).toFixed(1);
@@ -538,7 +538,7 @@
     const P = planModel(), { t } = P, C = NLP.C, pc = x => t.inc > 0 ? Math.round(x / t.inc * 100) : 0, plain = t.cost - t.trips, go = id => `NLP.choose('${PANEL}','${NLX.js(id)}')`, over = pc(t.cost + t.sav) - 100;
     if(!(t.inc > 0)) return [NLP.kpi({ icon:'inbox-tray', tone:'amber', label:'Comes in', value:'Nothing yet', note:'add your income first', noteTone:'amber', graphic:NLP.track([0, C.s]), go:'NLM.addLine()' })];
     return [
-      NLP.kpi({ icon:'receipt', tone:'steel', label:'Costs', value:pc(plain) + '%', note:'of what comes in', graphic:NLP.track([pc(plain), C.s]), go:P.groups[0] && go(P.groups[0].id) }),
+      NLP.kpi({ icon:'receipt', tone:'steel', label:'Costs', value:pc(plain) + '%', note:'of what comes in', graphic:NLP.track([pc(plain), C.s]), go:go('costs') }),
       t.trips ? NLP.kpi({ icon:'beach-with-umbrella', tone:'amber', label:P.trips.length > 1 ? 'Trips' : 'Trip', value:pc(t.trips) + '%', note:'of what comes in, just once', noteTone:'amber', graphic:NLP.track([pc(t.trips), C.a]), go:go(P.trips[0].id) }) : null,
       NLP.kpi({ icon:'dollar-banknote', tone:'green', label:'Saving', value:pc(t.sav) + '%', note:'of what comes in', noteTone:'green', graphic:NLP.track([pc(t.sav), C.g]), go:go('sav') }),
       NLP.kpi({ icon:'chequered-flag', tone:t.end < 0 ? 'ruby' : 'green', label:'Left at the end', value:t.end < 0 ? 'Short' : t.left < 0 ? 'Covered' : pc(t.left) + '%', note:over > 0 ? `${over}% over what comes in` : t.end < 0 ? `${monLong(t.carryFrom) || 'last month'}’s gap carries in` : 'of what comes in', noteTone:t.end < 0 ? 'ruby' : t.left < 0 ? 'amber' : 'green', graphic:NLP.track([t.left < 0 ? 100 : pc(t.left), t.end < 0 ? C.r : t.left < 0 ? C.a : C.g]), go:go('end') }),
@@ -570,7 +570,7 @@
     h += `<div class="nl-tbl-wrap nl-block" id="nlm-fc"><table class="nl-tbl"><thead><tr><th>Month</th><th>Status</th><th class="r nl-hide">Comes in</th><th class="r nl-hide">Goes out</th><th class="r">Fun Fund</th></tr></thead><tbody>`;
     info.forEach((x, i) => {
       const low = bal[i] < -0.5, out = tried ? x.m.pureIncome - (bal[i] - (i ? bal[i - 1] : prev)) : x.m.pureExpenses + x.m.savings;
-      const sub = x.trip ? `${tripNames(x.trips)} is paid` : x.m.hasOverride ? 'Has its own changes' : '';
+      const was = x.m.pureExpenses + x.m.savings, sub = tried && out < was - 1 ? 'Less to pay with this fix' : tried && out > was + 1 ? 'More to pay with this fix' : x.trip ? `${tripNames(x.trips)} is paid` : x.m.hasOverride ? 'Has its own changes' : '';
       h += `<tr data-nl-row="${x.key}"><td>${NLP.cell(NLP.sap(low ? 'ruby' : 'green'), monLabel(x.key), sub)}</td><td>${low ? NLP.badge('Short', 'ruby') : ''}</td><td class="r nl-hide">${H(money(x.m.pureIncome))}</td><td class="r nl-hide">${H(money(out))}</td><td class="r${low ? ' neg' : ''}">${H(money(bal[i]))}</td></tr>`;
     });
     return h + `</tbody></table></div><p class="nlm-foot nl-note">Goes out is costs, trips and saving. Press a month twice to open its lines.</p>`;
@@ -1119,6 +1119,10 @@
   function overviewPlan(){
     if(ui().open && document.getElementById('nlm-amt')) return editingOverview();
     const st = ui(), P = planModel(), { v, t } = P, id = st.chosen, mon = monLong(v.key), short = NLFX.model().shorts.length;
+    if(id === 'costs'){
+      const gs = P.groups.filter(x => x.id !== 'g:in' && !/^t:/.test(x.id)), sum = t.cost - t.trips, top = gs.slice().sort((a, b) => b.total - a.total)[0];
+      return { headline:`Your costs are ${H(money(sum))} a month.`, graphic:NLP.receipt(gs.map(x => [x.name, x.total]).concat([['Together', sum]]), true) + (top ? `<p class="nl-say" style="margin-top:12px">${H(top.name)} is the biggest part.</p>` : ''), groups:[], button:{ label:'+ Add a line', onclick:'NLM.addLine()' } };
+    }
     const g = (NLM._groups || {})[id], r = (NLM._rows || {})[id];
     if(g && !/^t:/.test(id)){
       const isIn = id === 'g:in', rows = g.rows.map(x => [x.name, x.amount]).concat([['Together', g.total]]);

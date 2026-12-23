@@ -78,6 +78,8 @@
   }
   const focus = id => setTimeout(() => { const i = document.getElementById(id); if(i){ i.focus(); i.scrollIntoView({ block:'nearest' }); } }, 0);
 
+  // An empty new-decision form does not wait on the page when the person leaves.
+  if(typeof bus !== 'undefined') bus.on('panel:changed', ({ panel }) => { if(panel !== P && U().decNew){ const v = id => (document.getElementById(id) || {}).value || ''; if(!v('nld-what') && !v('nld-nwhy')) U().decNew = false; } });
   window.NLDC = {
     papers, editor, form, overview, adding:() => !!U().decNew,
     add(force){ const u = U(); u.decNew = force ? true : !u.decNew; u.decOpen = null; if(state.activePanel !== P || NBK.isOpen()) NLP.view(P, 'papers', true); else NLP.renderPage(P); focus('nld-what'); },

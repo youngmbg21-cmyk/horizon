@@ -157,7 +157,7 @@ window.NL_HANDBOOK = [
     'After a change, **Back to** puts the earlier value back, even if you changed other things since.'] },
   { id:'cando', title:'See what Horizon can do', steps:['@go',
     'Each row is something Horizon can do, with the words to type in the Ask box.',
-    'Press a row, then **Take me there**, or **Walk me through it** for the steps.'] },
+    'Press a row, then **Take me there**, or **Walk me through it** for the steps. **‹ Settings** takes you back.'] },
   { id:'profile', title:'Change your details', steps:['@go',
     'Change it in the side panel, then press the black button in the side panel to save.',
     'Your home, date of birth, household, children and goals are in the same part, **About you**.'] },

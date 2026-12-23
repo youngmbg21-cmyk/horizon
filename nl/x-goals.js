@@ -26,6 +26,7 @@
     if(pl) g.place = String(pl.name).split(',')[0].trim();
     const retire = /(retire|retirement|stop work|quit work|stop working|pension|sluta jobba|sluta arbeta)/.test(t);
     const yearM = /\b(20[2-9]\d)\b/.exec(t), inY = /\b(?:in|om)\s+(\d{1,2})\s*(?:years?|ar)\b/.exec(t);
+    const pc = /\b(\d{1,2})\s*(?:%|percent|procent)?\s*(?:less|mindre)\b/.exec(t); if(pc && /\b(spend|spending|gora av med|lev[ae])\b/.test(t)){ const f = X.figNow(); g.type = 'less'; g.pct = +pc[1]; g.spend = Math.round(f.spendM * (1 - g.pct / 100)); return g; }
     if(retire){
       const ageM = /\b(?:at|by|vid|age|aged|before)\s+(\d{2})\b/.exec(t) || /\b([4-8]\d)\b(?!\s*(?:\d|k\b|kr|sek|000|%))/.exec(t.replace(/\b20[2-9]\d\b/g, ' '));
       const age = ageM ? +ageM[1] : null;
@@ -47,6 +48,8 @@
     // "kr" / "SEK" / "mkr" written by the person means kronor, whatever currency is shown.
     const inKr = /\d\s*(kr|sek|kronor|mkr|tkr)\b|\b(kr|sek)\s*\d/.test(t);
     if(best && year && year >= CY){ g.type = 'sum'; g.amount = Math.round(inKr ? best : best / X.rate()); g.year = year; return g; }
+    // "Save 3 000 kr more a month": the saving to reach is fixed on the day it is said.
+    const moreM = /\b(?:save|spara)\b.*?(\d[\d\s.,]*).*\b(?:more|mer)\b/.exec(t); if(moreM){ const n = Number(moreM[1].replace(/[^\d]/g, '')); if(n > 0){ g.type = 'save'; g.amount = Math.round(X.figNow().save + (inKr ? n : n / X.rate())); g.said = words; return g; } }
     if(g.place) g.type = 'place';
     return g;
   }
@@ -56,13 +59,14 @@
   const planCache = new Map();
   function planFor(g){
     const f = X.figNow();
-    const sig = JSON.stringify([g.type, g.age, g.amount, g.year, f.pct, f.retAge, f.save, f.scenario, f.cur, f.income, f.costs, f.lifeExp, CY, CM]);
+    const sig = JSON.stringify([g.type, g.age, g.amount, g.year, g.spend, f.spendM, f.pct, f.retAge, f.save, f.scenario, f.cur, f.income, f.costs, f.lifeExp, CY, CM]);
     if(planCache.has(sig)) return planCache.get(sig);
     if(planCache.size > 40) planCache.clear();
     const out = work(g, f);
     planCache.set(sig, out);
     return out;
   }
+  const spendTo = (s, to, from) => { s.retirementExpenses = (s.retirementExpenses || []).map(x => Object.assign({}, x, { amount:Math.round((Number(x.amount) || 0) * to / from) })); };
   function work(g, f){
     if(g.type === 'retire'){
       if(!(g.age > f.cur)) return { kind:'retire', bad:`You are ${f.cur} already. Choose an age after that.`, changes:[] };
@@ -101,6 +105,16 @@
       const r = X.figIf(s => X.addSaving(s, then - f.save));
       return { kind:'sum', months, need, have, reach:then >= need, pct:r.pct, extra:then - f.save, costFun:then - f.save,
         changes:then > f.save ? [{ k:'save', name:'Saving each month', why:`${M(g.amount)} by December ${g.year} is ${months} months away: ${M(need)} a month.`, now:M(f.save), then:M(then) }] : [] };
+    }
+    if(g.type === 'save'){
+      if(f.save >= g.amount) return { kind:'save', done:true, pct:f.pct, changes:[] };
+      const extra = g.amount - f.save, p = X.figIf(s => X.addSaving(s, extra));
+      return { kind:'save', pct:p.pct, extra, costFun:extra, changes:[{ k:'save', name:'Saving each month', why:'You said so in your goal.', now:M(f.save), then:M(g.amount) }] };
+    }
+    if(g.type === 'less'){
+      if(!(f.spendM > 0) || f.spendM <= g.spend + 1) return { kind:'less', done:true, pct:f.pct, changes:[] };
+      const p = X.figIf(s => spendTo(s, g.spend, f.spendM));
+      return { kind:'less', pct:p.pct, spend:g.spend, was:f.spendM, changes:[{ k:'spend', name:'Spending when retired, a month', why:`${g.pct}% less than when you said it.`, now:M(f.spendM), then:M(g.spend) }] };
     }
     return { kind:g.type, changes:[] };
   }
@@ -161,7 +175,7 @@
     } else if(p.bad){
       headline = p.bad; button = { label:'Write a new goal', onclick:'NLG.add(true)' };
     } else if(inPlan){
-      headline = g.type === 'sum' ? `You are on track: your plan saves enough for ${M(g.amount)} by ${g.year}.` : `Your plan already retires at ${g.age}.${f.pct == null ? '' : ` ${X.of100(f.pct)} futures last to ${L}.`}`;
+      headline = g.type === 'sum' ? `You are on track: your plan saves enough for ${M(g.amount)} by ${g.year}.` : g.type !== 'retire' ? 'Your plan already does this.' : `Your plan already retires at ${g.age}.${f.pct == null ? '' : ` ${X.of100(f.pct)} futures last to ${L}.`}`;
       if(g.type === 'sum') groups.push({ title:'What Horizon could not do', rows:[X.door('The sum stays in your savings', null, null, H('Horizon counts the saving, but does not yet take the sum out of your retirement money.'))] });
       button = { label:'See it in Retirement', onclick:"NLP.view('nl-future','runway')" };
     } else {
@@ -186,7 +200,7 @@
       button = n ? { label:`Apply ${n} ${X.plural(n, 'change', 'changes')}`, onclick:`NLG.apply('${X.js(g.id)}')` } : { label:'Write a new goal', onclick:'NLG.add(true)' };
     }
     if(list.length > 1 && NLP.ui(P).chosen == null) groups.unshift({ title:'Your goals', rows:list.slice(0, 4).map(x => { const sx = status(x, planFor(x)); return X.door(H(title(x)), sx, { label:'Show this one', onclick:`NLG.pick('${X.js(x.id)}')` }); }) });
-    return { headline, graphic, groups, button, links };
+    return { own:true, headline, graphic, groups, button, links };
   }
 
   window.NLG = {
@@ -210,7 +224,8 @@
       const g = byId(id); if(!g) return; const p = planFor(g); if(!p.changes.length) return;
       const ok = NLP.record(`Goal “${title(g)}”: ${p.changes.map(c => `${c.name.toLowerCase()} ${c.now} → ${c.then}`).join(', ')}`, s => {
         if(p.kind === 'retire'){ s.retirementAge = p.age; if(p.extra) X.addSaving(s, p.extra); if(p.sc) s.retirementScenario = p.sc; }
-        else if(p.kind === 'sum' && p.extra) X.addSaving(s, p.extra);
+        else if((p.kind === 'sum' || p.kind === 'save') && p.extra) X.addSaving(s, p.extra);
+        else if(p.kind === 'less') spendTo(s, p.spend, p.was);
       });
       if(ok){ g.appliedAt = Date.now(); save(); }
     },

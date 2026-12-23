@@ -188,12 +188,13 @@
     if(!state.citizenship) miss.push('citizenship');
     if(!state.homeBase) miss.push('home base');
     if(!(state.retirementExpenses || []).some(e => num(e.amount) > 0)) miss.push('retirement costs');
-    if(miss.length) out.push({
+    const profile = miss.length ? {
       id:'profile', text:miss.length === 1 ? `Your profile is missing ${miss[0]}` : `Your profile is missing ${miss.length} things`,
       detail:`Not filled in yet: ${listWords(miss)}`,
       why:'Horizon uses these to size taxes, places and your retirement.',
       badge:{ text:'Missing', kind:'amber' }, act:'Fill in your profile', go:"NLP.today.go('profile')",
-    });
+    } : null, onlyName = miss.length === 1 && miss[0] === 'your name';
+    if(profile && !onlyName) out.push(profile);
     if(state.pendingRates) out.push({
       id:'rates', text:'New exchange rates are ready',
       detail:'Your other currencies still use the rates from ' + (state.ratesUpdatedAt ? new Date(state.ratesUpdatedAt).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) : 'when you set them up'),
@@ -206,6 +207,7 @@
       why:'Your odds rest on savings alone. State and work pensions usually lift them.', head:'No pension is counted yet.',
       badge:{ text:'Missing', kind:'amber' }, act:window.NLMP ? 'Bring in from minPension' : 'Add a pension', go:"NLP.today.go('pension')", also:[{ label:'Type it in yourself', onclick:'NLP.today.penForm()' }],
     });
+    if(profile && onlyName) out.push(profile);   // a missing name changes no number, so it comes last
     return out;
   }
 
@@ -428,7 +430,7 @@
       else { NLP.toast('Prepared. Nothing is saved until you press Apply.'); NLP.refreshPanel(); }
     },
     report(){
-      NLP.view(P, 'review');
+      NLP.view(P, 'review'); if(NLP.review.keep) NLP.review.keep();
     },
     model:() => model(),
   };

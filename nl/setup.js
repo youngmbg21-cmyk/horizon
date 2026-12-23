@@ -591,7 +591,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
           + row('key', 'Claude key', `<input type="password" id="nlst-key" data-nl-keep="no" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value="${H(tui().key ?? (state.aiKeys && state.aiKeys.claude) ?? '')}" oninput="NLP.ui('nl-settings').key=this.value" onkeydown="if(event.key==='Enter')nlKeySave()">` + det('Your own key. It stays on this device and is never put in backups or synced.'), '', ok ? '' : 'need')
           + (window.NLXE ? row('explain', 'Explain my changes', `<span class="nl-seg" role="group" aria-label="Explain my changes"><button type="button" aria-pressed="${NLXE.on()}" onclick="NLXE.set(true)">On</button><button type="button" aria-pressed="${!NLXE.on()}" onclick="NLXE.set(false)">Off</button></span>` + det('After a change, this panel says what it means for your plan.')) : '')
           + (window.NLD ? row('misses', 'Words Horizon didn’t understand', NLD.missesHtml(), NLD.missesActs()) : ''),
-        button:{ label:ok ? 'Save the Claude key' : 'Add your Claude key', onclick:'nlKeySave()' }, links:[{ label:'How the assistant works', short:'How it works', onclick:'nlShowHow()' }] }; },
+        button:{ label:ok ? 'Save the Claude key' : 'Add your Claude key', onclick:'nlKeySave()' }, }; },
     sync(){ const si = syncInfo(); return { headline:si.on ? (si.err ? 'Sync didn’t work last time.' : 'Your devices share the same plan.') : 'Your plan stays on this device only.', fields:syncRows(si), button:si.on ? { label:'Sync now', onclick:'nlSyncNow()' } : { label:'Connect and sign in', onclick:'nlSyncConnect()' } }; },
     backups(){ return syncOverview(); },
     look(){ const RN = (NLP.today && NLP.today.remNames) || {}, off = offReminders();

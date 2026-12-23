@@ -58,7 +58,8 @@
     const out = [], add = o => out.push(Object.assign({ id:'f' + out.length }, o));
     // Going well (nothing about retirement can be "well" before its costs are in)
     if(!(f.retSpend > 0)) add({ g:'care', title:'Add what you’ll spend in retirement', quote:'Without it Horizon cannot tell whether your savings and pensions are enough', page:'runway', fig:'', badge:['Missing','amber'] });
-    if(f.retSpend > 0 && f.coverage >= 100) add({ g:'well', title:'Retirement is fully covered', quote:`${pct(f.coverage)} of your retirement years are covered, to age ${f.L}`, page:'runway', fig:pct(f.coverage), badge:['Going well','green'] });
+    const sure = f.retSpend > 0 ? NLX.figNow().pct : null;
+    if(sure != null) add({ g:sure >= 80 ? 'well' : 'care', title:sure >= 80 ? 'Your plan is likely to hold' : 'Your plan is not sure to hold', quote:`In ${sure} of 100 futures your money lasts to ${f.L}`, page:'runway', fig:`${sure} in 100`, badge:sure >= 80 ? ['Going well','green'] : ['Look','amber'] });
     if(f.retSpend > 0 && (!f.runout || f.runout >= f.L)) add({ g:'well', title:`Your money lasts past ${f.L}`, quote:`About ${M(f.atRet)} at ${f.ret}, still ${M(f.atEnd)} at ${f.L}`, page:'runway', fig:NLP.moneyShort(f.atEnd), badge:['Going well','green'] });
     if(f.savePct >= 15) add({ g:'well', title:`You save ${pct(f.savePct)} of your income`, quote:`Over the next 12 months, ${pct(f.savePct)} of what comes in is saved`, page:'forecast', fig:pct(f.savePct), badge:['Going well','green'] });
     if(f.pensions && f.penShare >= 40) add({ g:'well', title:'Pensions carry a big part of retirement', quote:`${M(f.penMonthly)} a month from pensions before tax, after tax about ${pct(f.penShare)} of your planned retirement spending`, page:'accounts', fig:pct(f.penShare), badge:['Going well','green'] });
@@ -131,15 +132,22 @@
     busy = false;
     return base;
   }
-  function saveToNotebook(){
+  // A full review is kept in Papers when it is written; the same day's review is replaced, not added again.
+  function keep(){
+    review(NLP.today.model()); const r = current(); if(!r) return; const day = new Date().toDateString();
+    const old = (state.vault || []).find(v => v && v.category === 'full-review' && new Date(v.generatedAt).toDateString() === day && !v.byHand);
+    saveToNotebook(old);
+  }
+  function saveToNotebook(old){
     const r = current(); if(!r) return;
     const groups = [['well','Going well'],['care','Needs care'],['do','Do next']];
     const md = `# Full review\n\n${r.headline}\n\n` + groups.map(([g, t]) => `## ${t}\n\n` + r.findings.filter(x => x.g === g).map(x => `- **${x.title}** — ${x.quote}${x.page && PAGES[x.page] ? ` (${PAGES[x.page][2]})` : ''}`).join('\n')).join('\n\n');
     if(!Array.isArray(state.vault)) state.vault = [];
-    const id = 'rv' + Date.now().toString(36);
+    const id = old ? old.id : 'rv' + Date.now().toString(36);
+    if(old) state.vault = state.vault.filter(v => v !== old);
     state.vault.unshift({ id, type:'analysis', category:'full-review', title:'Full review · ' + new Date(r.at).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }), generatedAt:Date.parse(r.at) || Date.now(), markdown:md });
     if(typeof saveVault === 'function') saveVault(); save();
-    NLP.toast('Saved to Papers', '', { label:'Undo', fn:() => { state.vault = state.vault.filter(v => v.id !== id); if(typeof saveVault === 'function') saveVault(); save(); } });
+    NLP.toast(old ? 'The review in Papers is up to date' : 'Kept in Papers', '', { label:'Undo', fn:() => { state.vault = state.vault.filter(v => v.id !== id); if(typeof saveVault === 'function') saveVault(); save(); } });
   }
 
   // ── Acting on a finding ────────────────────────────────────────────────
@@ -188,12 +196,17 @@
   }
   function ring(p){
     const c = p >= 100 ? 'var(--nl-accent)' : p >= 90 ? '#8A5A0A' : '#8F2A22';
-    return `<svg width="58" height="58" viewBox="0 0 64 64" aria-label="${Math.round(p)}% covered"><circle cx="32" cy="32" r="26" fill="none" stroke="var(--nl-pill)" stroke-width="7"/><circle cx="32" cy="32" r="26" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(Math.min(100, p) / 100 * 163.4).toFixed(1)} 163.4" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle" style="font:600 13px var(--nl-sans);fill:var(--nl-ink)">${Math.round(p)}%</text></svg>`;
+    return `<svg width="58" height="58" viewBox="0 0 64 64" aria-label="${Math.round(p)}% of futures last"><circle cx="32" cy="32" r="26" fill="none" stroke="var(--nl-pill)" stroke-width="7"/><circle cx="32" cy="32" r="26" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(Math.min(100, p) / 100 * 163.4).toFixed(1)} 163.4" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle" style="font:600 13px var(--nl-sans);fill:var(--nl-ink)">${Math.round(p)}%</text></svg>`;
   }
+  NLP.kpiRow('nl-today/review', () => {
+    const r = review(NLP.today.model()), C = NLP.C, n = g => r.findings.filter(x => x.g === g).length, all = Math.max(1, r.findings.length), first = g => { const x = r.findings.find(z => z.g === g); return x ? `NLP.choose('${P}','${x.id}')` : null; };
+    const card = (g, icon, tone, label, note, col) => NLP.kpi({ icon, tone:n(g) ? tone : 'grey', label, value:String(n(g)), note, noteTone:n(g) ? tone : 'grey', graphic:NLP.track([n(g) / all * 100, col]), go:first(g) });
+    return [card('well', 'check-mark-button', 'green', 'Going well', 'of what Horizon looked at', C.g), card('care', 'warning', 'amber', 'Needs care', 'worth a look soon', C.a), card('do', 'sparkles', 'steel', 'Do next', 'steps that help most', C.s)];
+  });
   function overview(m){
     const r = review(m);
     const counts = Object.fromEntries(GROUPS.map(([g]) => [g, r.findings.filter(x => x.g === g).length]));
-    const graphic = `<div style="display:flex;gap:12px;align-items:center">${ring(r.coverage || 0)}<div class="nl-counts" style="flex:1"><div class="ok"><b>${counts.well}</b>going well</div><div class="${counts.care ? 'on' : 'ok'}"><b>${counts.care}</b>need care</div><div><b>${counts.do}</b>to do</div></div></div>`;
+    const graphic = `<div style="display:flex;gap:12px;align-items:center">${ring(NLX.figNow().pct ?? r.coverage ?? 0)}<div class="nl-counts" style="flex:1"><div class="ok"><b>${counts.well}</b>going well</div><div class="${counts.care ? 'on' : 'ok'}"><b>${counts.care}</b>need care</div><div><b>${counts.do}</b>to do</div></div></div>`;
     const chosen = st().chosen != null ? r.findings.find(x => x.id === String(st().chosen)) : null;
     const groups = [];
     const sh = x => x.short || x.title.replace(/[−-]?\s?[^\s\d]*\d[\d\s.,]*\s?(kr|\$|€|KSh)?\b/g, '').replace(/\s{2,}/g, ' ').trim();
@@ -210,7 +223,7 @@
 
   NLP.review = {
     body, actions, wire, overview,
-    act, open:openPage, save:saveToNotebook,
+    act, open:openPage, save:() => keep(), keep,
     filter(f){ st().rvFilter = f; NLP.renderPage(P); },
     async rewrite(){ if(busy) return; st().chosen = null; const had = !!(state.aiKeys && state.aiKeys.claude); await writeWithAI(NLP.today.model()); NLP.renderPage(P); if(had && state.nlReview && state.nlReview.ai) NLP.toast('A new review is ready'); },
   };

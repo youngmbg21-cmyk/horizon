@@ -21,8 +21,8 @@
     const f = X.figNow(), out = [], top = f.lifeExp - 1;
     const age = (key, a) => { if(a > f.cur && a <= top && a !== f.retAge) out.push({ key, label:`Retire at ${a}`, goal:`Retire at ${a}`, mut:s => { s.retirementAge = a; } }); };
     age('early', f.retAge - 3 > f.cur ? f.retAge - 3 : f.retAge - 1); age('late', f.retAge + 1);
-    out.push({ key:'save', label:`Save ${M(3000)} more a month`, mut:s => X.addSaving(s, 3000) });
-    out.push({ key:'spend5', label:'Spend 5% less when retired', mut:s => NLF.spendLess(s) });
+    out.push({ key:'save', label:`Save ${M(3000)} more a month`, goal:`Save ${M(3000)} more a month`, mut:s => X.addSaving(s, 3000) });
+    out.push({ key:'spend5', label:'Spend 5% less when retired', goal:'Spend 5% less when retired', mut:s => NLF.spendLess(s) });
     return out;
   }
   function own(){
@@ -86,24 +86,33 @@
   // ── The side panel ───────────────────────────────────────────────────────
   function overview(){
     const t = current(), f = X.figNow(), n = X.store().goals.length, goals = [{ label:n ? `Your goals (${n})` : 'Your goals', onclick:"NLP.view('nl-future','goals')" }];
-    if(t.ev) return Object.assign(NLL.panel(), { links:goals });
-    if(t.same) return { headline:'Type an age, an amount or a lifestyle.', graphic:'<p class="nl-say">The table shows it next to your plan. Nothing is saved.</p>', groups:[], button:{ label:'Use this in my plan', disabledWhy:'Change a number first.' }, links:goals };
+    if(t.ev) return Object.assign(NLL.panel(), { own:true, links:goals });
+    if(t.same) return { own:true, headline:'Type an age, an amount or a lifestyle.', graphic:'<p class="nl-say">The table shows it next to your plan. Nothing is saved.</p>', groups:[], button:{ label:'Use this in my plan', disabledWhy:'Change a number first.' }, links:goals };
     if(!(f.spendM > 0)) return { headline:'Add what you’ll spend when retired first.', graphic:'<p class="nl-say">Without it, Horizon cannot say how sure a change is.</p>', groups:[], button:{ label:'Add your first line', onclick:'NLF.rxOpen()' } };
     const g = X.figIf(t.mut), L = f.lifeExp, d = (g.pct == null || f.pct == null) ? null : g.pct - f.pct;
     const headline = d == null ? `${t.label}: the odds are not known yet.` : d ? `${t.label}: your odds ${d < 0 ? 'drop' : 'rise'} from ${f.pct} to ${g.pct} in 100.` : `${t.label}: your odds stay at ${f.pct} in 100.`;
     const notes = []; if(t.place) notes.push(`Uses ${t.place.name}’s living costs, ${M(t.place.effCostOfLiving)} a month, with the tax you pay today.`);
     if(!(f.pensions || []).some(p => p.monthly > 0)) notes.push('No pension is counted yet.');
-    return { headline, graphic:(g.pct == null ? '' : NLF.dots(g.pct) + `<p class="nl-say" style="margin-top:8px">Green futures last to ${L}. Amber ones run out.</p>`) + notes.map(x => `<p class="nl-say" style="margin-top:8px">${H(x)}</p>`).join(''), groups:[],
-      button:{ label:'Use this in my plan', onclick:'NLC.use()' }, links:(t.goal ? [{ label:'Keep as a goal', onclick:'NLC.goal()' }] : []).concat(goals) };
+    // First press: every line that changes, as it is and as it would be. The second press is the yes.
+    if(U().ask === t.key){
+      const rows = []; const add = (n, a, b) => { if(a !== b) rows.push(X.door(H(n), { text:`${a} → ${b}`, kind:'steel' })); };
+      add('Retire at', String(f.retAge), String(g.retAge)); add('Saving each month', M(f.save), M(g.save)); add('Lifestyle', X.SC[f.scenario], X.SC[g.scenario]);
+      if(f.scenario === g.scenario) add('Spending when retired, a month', M(f.spendM), M(g.spendM));
+      return { own:true, headline:`Put “${H(t.label)}” in your plan?`, graphic:'<p class="nl-say">Nothing is saved yet. You can undo it afterwards.</p>', groups:[{ title:'What will change', rows }], button:{ label:`Save ${rows.length === 1 ? 'this change' : 'these changes'}`, onclick:'NLC.use()' }, links:[{ label:'Not now', onclick:'NLC.notNow()' }] };
+    }
+    return { own:true, headline, graphic:(g.pct == null ? '' : NLF.dots(g.pct) + `<p class="nl-say" style="margin-top:8px">Green futures last to ${L}. Amber ones run out.</p>`) + notes.map(x => `<p class="nl-say" style="margin-top:8px">${H(x)}</p>`).join(''), groups:[],
+      button:{ label:'Use this in my plan', onclick:'NLC.ask()' }, links:(t.goal ? [{ label:'Keep as a goal', onclick:'NLC.goal()' }] : []).concat(goals) };
   }
 
   const show = () => { const u = U(); if(state.activePanel !== P || u.tab !== 'change') NLP.view(P, 'change'); else NLP.renderPage(P); };
   window.NLC = {
-    try(key){ const u = U(); u.tryKey = key; if(key.startsWith('ev:')) NLL.start(key.slice(3)); if(key === 'own') u.own = null; show(); },
+    try(key){ const u = U(); u.tryKey = key; u.ask = null; if(key.startsWith('ev:')) NLL.start(key.slice(3)); if(key === 'own') u.own = null; show(); },
     place(id){ NLC.try('place:' + id); },
     // "How would it be with these numbers": from a goal, a decision or a saved change.
     open(c){ const u = U(); u.own = null; Object.assign(own(), c || {}); u.tryKey = 'own'; show(); },
+    ask(){ U().ask = current().key; NLP.refreshPanel(); }, notNow(){ U().ask = null; NLP.refreshPanel(); },
     set(k, v){
+      U().ask = null;
       const c = own(), f = X.figNow();
       if(k === 'age'){ const n = Math.round(Number(String(v).replace(/[^\d]/g, ''))); if(!(n > f.cur && n < f.lifeExp)) NLP.toast(`Choose an age between ${f.cur + 1} and ${f.lifeExp - 1}.`, 'warn'); else c.age = n; }
       else if(k === 'more'){ const n = X.typed(String(v).replace('−', '-')); c.more = n == null ? 0 : n; }
@@ -111,13 +120,13 @@
       NLP.renderPage(P);
     },
     goal(){ const t = current(); if(t.goal && NLG.keep(t.goal)) NLP.toast('Kept as a goal. Nothing in your plan has changed.', '', { label:'See your goals', fn:() => NLP.view(P, 'goals') }); },
-    use(){ const t = current(); if(!t.mut || t.same) return; if(NLP.record('Now using: ' + t.label, s => t.mut(s))){ const u = U(); u.own = null; NLP.renderPage(P); } },
+    use(){ const t = current(); if(!t.mut || t.same) return; if(NLP.record('Now using: ' + t.label, s => t.mut(s))){ const u = U(); u.own = null; u.ask = null; u.tryKey = 'own'; NLP.renderPage(P); } },
     current,
   };
 
   NLP.addTab(P, { key:'change', label:'Try a change', render, overview });
   NLP.css('nlc-css', `
-html.nl .nlx-pills .nl-gp { display:inline-flex; align-items:center; gap:6px; } html.nl .nlx-pills .nl-gp.on { background:var(--nl-black); color:#fff; }
+html.nl .nlx-pills .nl-gp { display:inline-flex; align-items:center; gap:6px; }
 .nlx-change .nlx-pills { margin:10px 0 20px; }
 `);
 })();

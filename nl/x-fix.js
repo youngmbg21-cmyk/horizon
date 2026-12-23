@@ -89,11 +89,13 @@
   // The months as shown now: the plan, or the way out being tried.
   F.bal = () => { const p = F.picked(); return p ? p.bal : F.model().bal; };
   F.shorts = () => shortsOf(F.bal());
-  F.pick = id => { st().pick = id || null; if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); NLP.rerender(); };
+  F.pick = id => { st().pick = id || null; if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); NLP.rerender();
+    // "Watch the chart": on a small screen it sits under the list, so bring the whole chart into view.
+    const ch = document.querySelector('.panel.active .nl-bars'), c = ch && ch.closest('.content'); if(!ch || !c) return; const r = ch.getBoundingClientRect(), b = c.getBoundingClientRect(); if(r.bottom > b.bottom || r.top < b.top) c.scrollTop += r.bottom - b.bottom + 24; };
   F.prepare = function(){
     const p = F.picked(); if(!p) return;
     const r = NLP.propose(p.label + '.', clone(p.changes));
-    if(r && r.error) NLP.toast('Nothing was prepared: ' + r.error, 'warn'); else { NLP.toast('Prepared. Nothing is saved until you press Apply.'); NLP.refreshPanel(); }
+    if(r && r.error) NLP.toast('Nothing was prepared: ' + r.error, 'warn'); else { st().ready = p.id; NLP.toast('Prepared. Nothing is saved until you press Apply.'); NLP.refreshPanel(); }
   };
 
   // ── The chart: the Fun Fund at the end of each month ──────────────────────
@@ -119,7 +121,7 @@
     const opt = (id, label, sub, s) => `<button type="button" class="nl-opt" aria-pressed="${(p ? p.id : '') === id}" onclick="NLFX.pick('${id}')"><span><b>${H(label)}</b><span class="sub">${H(sub)}</span></span>${res(s)}</button>`;
     const none = opt('', 'Leave it as it is', c ? `${money(c.total)} is paid in ${long(c.key)}` : 'The gap carries into the next month', n);
     const best = M.options.slice().sort((a, b) => a.shorts - b.shorts)[0];
-    return { headline, graphic:`<p class="nl-say">${why}${M.options.length ? ' Press a way out and watch the chart.' : ''}</p><div class="nl-grp" style="margin-top:14px"><h4>Ways to fix it</h4>${none}${M.options.map(o => opt(o.id, o.label, o.sub, o.shorts)).join('')}</div>${M.options.length ? '' : '<p class="nl-say">No single change this year is enough. Look at the lines that cost most.</p>'}`,
+    return { headline, own:!!p && st().ready !== p.id, graphic:`<p class="nl-say">${why}${M.options.length ? ' Press a way out and watch the chart.' : ''}</p><div class="nl-grp" style="margin-top:14px"><h4>Ways to fix it</h4>${none}${M.options.map(o => opt(o.id, o.label, o.sub, o.shorts)).join('')}</div>${M.options.length ? '' : '<p class="nl-say">No single change this year is enough. Look at the lines that cost most.</p>'}`,
       button:p ? { label:'Prepare this change', onclick:'NLFX.prepare()' } : best ? { label:best.shorts ? 'Show what helps most' : 'Show a fix that works', onclick:`NLFX.pick('${best.id}')` } : { label:'See what goes out', onclick:"NLP.view('nl-money','plan')" } };
   };
 
@@ -134,7 +136,7 @@
 .nl-bars > div { display:flex; flex-direction:column; min-width:0; }
 .nl-bars .p { position:relative; flex:1; margin:16px 0; }
 .nl-bars u { position:absolute; left:calc(clamp(4px,.9cqw,16px) / -2); right:calc(clamp(4px,.9cqw,16px) / -2); border-top:1px solid #B9BBC4; }
-.nl-bars i { position:absolute; left:0; right:0; background:#9FD4C2; border-radius:3px 3px 0 0; } .nl-bars i.lo { background:#C2453B; border-radius:0 0 3px 3px; }
+.nl-bars i { position:absolute; left:0; right:0; background:#2C8875; border-radius:3px 3px 0 0; } .nl-bars i.lo { background:#C2453B; border-radius:0 0 3px 3px; }
 .nl-bars em { position:absolute; left:-8px; right:-8px; text-align:center; font:500 12px/16px var(--nl-sans); color:#23714D; white-space:nowrap; font-variant-numeric:tabular-nums; } .nl-bars em.neg { color:#8F2A22; }
 .nl-bars .m { text-align:center; font-size:12px; color:var(--nl-detail); }
 @container (max-width:560px){ .nl-bars em { font-size:11px; } .nl-bars .m { font-size:11px; } }

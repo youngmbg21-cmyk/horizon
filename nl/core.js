@@ -548,7 +548,7 @@ html.nl .panel.nl-page.active { display:block; }
 .nl-acts { margin-left:auto; display:flex; gap:8px; padding-bottom:8px; flex-shrink:0; }
 .nl-gp { border:0; background:var(--nl-pill); color:var(--nl-ink); border-radius:999px; padding:7px 14px; font:500 13px var(--nl-sans); cursor:pointer; white-space:nowrap; transition:background .12s, color .12s; }
 .nl-gp:hover { background:var(--nl-chosen); }
-.nl-gp[aria-pressed="true"], .nl-gp.on { background:var(--nl-ink); color:#fff; }
+.nl-gp[aria-pressed="true"], .nl-gp.on { background:var(--nl-chosen); color:#23714D; }
 .nl-seg { display:inline-flex; background:var(--nl-pill); border-radius:999px; padding:3px; gap:2px; }
 .nl-seg button { border:0; background:transparent; border-radius:999px; padding:5px 12px; font:500 13px var(--nl-sans); color:var(--nl-quiet); cursor:pointer; white-space:nowrap; }
 .nl-seg button[aria-pressed="true"] { background:var(--nl-surface); color:var(--nl-ink); box-shadow:0 1px 2px rgba(0,0,0,.08); }

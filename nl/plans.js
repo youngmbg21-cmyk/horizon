@@ -179,7 +179,7 @@
   const TONES = ['green','steel','violet','amber'];
   function placeRow(p, i){
     const st = S(), v = VERDICT[p.verdict] || VERDICT.infeasible, dd = deepDiveOf(p.id), open = String(st.open) === String(p.id), share = pct(Math.max(0, p.ratio));
-    const sub = [p.notes || [p.country, p.climate].filter(Boolean).join(', '), dd ? 'deep dive saved' : isRunning(p.id) ? 'deep dive running…' : ''].filter(Boolean).join(' · ');
+    const sub = [p.country || p.notes, dd ? 'deep dive saved' : isRunning(p.id) ? 'deep dive running…' : ''].filter(Boolean).join(' · ');
     let html = `<tr data-nl-row="${H(p.id)}" class="${open ? 'nlp-isopen' : ''}"><td>${NLP.cell(NLP.mk('globe-with-meridians', TONES[i % 4]), p.name || 'New place', sub)}</td><td>${NLP.badge(v.text, v.kind)}</td><td class="r nl-hide">${H(NLP.money(p.effCostOfLiving))}</td><td class="r"><div class="nl-pct"><span><i class="${v.cls}" style="width:${Math.min(100, share)}%"></i></span>${p.netIncome > 0 ? share + '%' : '—'}</div></td></tr>`;
     if(open) html += `<tr class="nlp-openrow"><td colspan="${COLS}">${placeEditor(p)}</td></tr>`;
     return html;
@@ -221,7 +221,7 @@
     return [
       NLP.kpi({ icon:'check-mark-button', tone:fits ? 'green' : 'ruby', label:'Places that fit', value:`${fits} of ${n}`, note:'your retirement income', noteTone:fits === n ? 'green' : fits ? 'amber' : 'ruby', graphic:NLP.cells(list.map(p => p.verdict === 'feasible' ? C.g : p.verdict === 'conditional' ? C.a : C.r)), go:go(best) }),
       NLP.kpi({ icon:'star', tone:'violet', label:'Leaves you most', value:best.name, note:`takes ${pct(best.ratio)}% of your income`, noteTone:'green', graphic:NLP.track([pct(best.ratio), C.v]), go:go(best) }),
-      n > 1 ? NLP.kpi({ icon:'globe-with-meridians', tone:'steel', label:'Takes the most', value:pct(top.ratio) + '%', note:tops.length > 1 && tops.length < 4 ? NLFX.names(tops) : top.name, noteTone:top.verdict === 'feasible' ? 'grey' : 'amber', graphic:NLP.track([pct(top.ratio), C.s]), go:go(top) }) : null,
+      n > 1 ? NLP.kpi({ icon:'globe-with-meridians', tone:'steel', label:'Takes the most', value:pct(top.ratio) + '%', note:tops.length > 1 && tops.length < 4 ? NLFX.names(tops) : top.name, noteTone:top.verdict === 'feasible' ? 'grey' : 'amber', graphic:NLP.track([pct(top.ratio), top.verdict === 'feasible' ? C.g : C.a]), go:go(top) }) : null,
     ];
   });
 

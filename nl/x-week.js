@@ -64,8 +64,8 @@
     }
     if(was.shortN !== now.shortN){
       const up = now.shortN > was.shortN;
-      out.push({ id:'fig-short', v:now.shortN, name:up ? `${now.shortN} ${X.plural(now.shortN, 'month runs', 'months run')} short, up from ${was.shortN}` : `${now.shortN} ${X.plural(now.shortN, 'month runs', 'months run')} short, down from ${was.shortN}`,
-        det:H('The Fun Fund is below zero in those months of the next 12.'), badge:up ? { text:'Look', kind:'amber' } : { text:'Good', kind:'green' }, diff:signed(now.shortN - was.shortN, v => v + X.plural(v, ' month', ' months')),
+      out.push({ id:'fig-short', v:now.shortN, name:!now.shortN ? 'No month runs short any more' : up ? `${now.shortN} ${X.plural(now.shortN, 'month runs', 'months run')} short, up from ${was.shortN}` : `${now.shortN} ${X.plural(now.shortN, 'month runs', 'months run')} short, down from ${was.shortN}`,
+        det:H(now.shortN ? 'The Fun Fund is below zero in those months of the next 12.' : `It was ${was.shortN} on ${since}. The Fun Fund stays above zero for 12 months.`), badge:up ? { text:'Look', kind:'amber' } : { text:'Good', kind:'green' }, diff:signed(now.shortN - was.shortN, v => v + X.plural(v, ' month', ' months')),
         act:'See the short months', where:['nl-money','forecast'] });
     }
     if(was.retAge !== now.retAge) out.push({ id:'fig-age', v:now.retAge, name:`Retirement age is now ${now.retAge}`, det:H(`It was ${was.retAge} on ${since}.`), badge:{ text:'Changed', kind:'steel' }, diff:signed(now.retAge - was.retAge, v => v + X.plural(v, ' year', ' years')), act:'See your retirement', where:['nl-future','runway'] });

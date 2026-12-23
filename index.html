@@ -4337,10 +4337,11 @@ html.nl .nl-side { display:flex; order:9; flex-direction:column; width:340px; fl
 .nl-dots i { display:inline-block; width:4px; height:4px; margin-left:3px; border-radius:50%; background:currentColor; vertical-align:middle; opacity:.35; }
 @media (prefers-reduced-motion:no-preference){ .nl-dots i { animation:nlDot 1.2s infinite; } .nl-dots i:nth-child(2){ animation-delay:.2s; } .nl-dots i:nth-child(3){ animation-delay:.4s; } }
 @keyframes nlDot { 0%,100% { opacity:.25; } 50% { opacity:1; } }
-.nl-sheet ul.nl-lines { list-style:none; margin:0; padding:0; max-height:52vh; overflow-y:auto; }
-.nl-sheet ul.nl-lines li { padding:9px 0; border-top:1px solid var(--nl-line); color:var(--nl-ink); }
-.nl-sheet ul.nl-lines li:first-child { border-top:0; }
-.nl-sheet .nl-meta { display:block; font-size:12.5px; color:var(--nl-detail); }
+:is(.nl-sheet,.nl-side) ul.nl-lines { list-style:none; margin:0; padding:0; } .nl-sheet ul.nl-lines { max-height:52vh; overflow-y:auto; }
+.nl-side ul.nl-lines { margin-top:12px; font-size:13px; line-height:1.45; }
+:is(.nl-sheet,.nl-side) ul.nl-lines li { padding:9px 0; border-top:1px solid var(--nl-line); color:var(--nl-ink); }
+:is(.nl-sheet,.nl-side) ul.nl-lines li:first-child { border-top:0; }
+:is(.nl-sheet,.nl-side) .nl-meta { display:block; font-size:12.5px; color:var(--nl-detail); }
 .nl-side :focus-visible { outline:2px solid var(--nl-accent); outline-offset:2px; }
 </style>
 </head>
@@ -24947,12 +24948,17 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     if(pg){
       const row = r => `<div class="nl-door"><span class="w">${r.text}</span>${r.badge ? `<span class="nl-badge ${h(r.badge.kind || 'grey')}">${h(r.badge.text)}</span>` : ''}${r.why ? `<span class="nl-why">${r.why}</span>` : ''}${r.link ? `<div class="nl-door-acts"><button class="nl-link" type="button" onclick="${h(r.link.onclick)}">${h(r.link.label)}</button></div>` : ''}</div>`;
       const chosenRow = window.NLP && NLP.activePage && NLP.activePage() && NLP.chosen(NLP.activePage().panel) != null;
-      let html = `<p class="nl-hl">${live.length && !chosenRow ? `${live.length} change${live.length > 1 ? 's' : ''} wait${live.length > 1 ? '' : 's'} for your answer.` : (pg.headline || 'Nothing waits for you right now.')}</p>`;
+      // The page is busy with something of its own (another way out being tried, a line being typed, a setting):
+      // its words and its button stay. The waiting change is listed, with its own way to Apply.
+      const uiNow = ap ? NLP.ui(ap.panel) : {}, own = live.length && (pg.own || uiNow.open != null || (ap && /^nl-(notebook|yourplan|settings|cando)$/.test(ap.panel)));
+      let html = `<p class="nl-hl">${live.length && !chosenRow && !own ? `${live.length} change${live.length > 1 ? 's' : ''} wait${live.length > 1 ? '' : 's'} for your answer.` : (pg.headline || 'Nothing waits for you right now.')}</p>`;
       if(pg.graphic) html += `<div>${pg.graphic}</div>`;
-      if(live.length) html += `<div class="nl-grp"><h4>Waiting for you</h4>${live.map(c => row({ text:h(c.short || c.label), badge:{ text:'Suggested', kind:'amber' }, link:{ label:'See it in the conversation', onclick:"nlFlip('chat')" } })).join('')}</div>`;
+      const waiting = !live.length ? '' : `<div class="nl-grp"><h4>Waiting for you</h4>${live.map(c => row({ text:h(c.short || c.label), badge:{ text:'Suggested', kind:'amber' }, link:{ label:'See it in the conversation', onclick:"nlFlip('chat')" } })).join('')}</div>`;
+      if(!own) html += waiting;
       (pg.groups || []).filter(g => g && g.rows && g.rows.length).forEach(g => { html += `<div class="nl-grp"><h4>${h(g.title)}</h4>${g.rows.map(row).join('')}</div>`; });
-      if(live.length) html += `<button class="nl-black" type="button" onclick="nlApply('${p.id}')">Apply ${live.length} change${live.length > 1 ? 's' : ''}</button>`;
+      if(live.length && !own) html += `<button class="nl-black" type="button" onclick="nlApply('${p.id}')">Apply ${live.length} change${live.length > 1 ? 's' : ''}</button>`;
       else if(pg.button) html += pg.button.disabledWhy ? `<button class="nl-black" type="button" disabled>${h(pg.button.label)}</button><p class="nl-note">${h(pg.button.disabledWhy)}</p>` : `<button class="nl-black" type="button" onclick="${h(pg.button.onclick)}">${h(pg.button.label)}</button>`;
+      if(own) html += waiting;
       box.innerHTML = html; box.scrollTop = keep;
       if(window.NLP && NLP.mountCharts) NLP.mountCharts(box);
       return;

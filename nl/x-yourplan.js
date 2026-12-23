@@ -92,7 +92,7 @@
 
   // ── The page ─────────────────────────────────────────────────────────────
   const inPart = i => vis().filter(r => r.step === i);
-  const FALL = ['Name, home, household', 'Pay and other income', 'Costs and trips', 'Savings and investments', 'What they pay, and from what age', 'Age, lifestyle and spending'];
+  const FALL = ['Name, home, household', 'Pay and other income', 'Costs and trips', 'Savings and investments', 'None added', 'Age, lifestyle and spending'];
   function partState(i){
     const rows = inPart(i), st = rows.map(stOf);
     if(i === 4 && !pens().length) return { key:'missing', text:'Missing', kind:'amber' };
@@ -102,9 +102,9 @@
     return { key:'done', text:'Done', kind:'green' };
   }
   const val = id => { const r = byId(id); try { return String(txt(r, 'value')); } catch(_){ return ''; } };
-  const partSub = i => i === 0 ? [val('name'), val('home').replace(' · ', ', ')].filter(v => v && v !== 'Not given').join(' · ') || FALL[0]
-    : i === 1 ? (sum(state.baseIncome) ? `${val('income')} a month` : FALL[1]) : i === 2 ? `${val('costs')} a month, ${(state.trips || []).length ? val('trips') : 'no trips'}`
-    : i === 3 ? `${val('saving')} a month, ${inv().length ? val('accounts') : 'no accounts'}` : i === 4 ? (pens().length ? val('pensions') : FALL[4]) : `Stop work at ${val('retire')}, ${val('lifestyle').toLowerCase()} lifestyle`;
+  const partSub = i => i === 0 ? [val('name'), val('home').replace(' · ', ', '), Number(state.currentAge) ? 'age ' + state.currentAge : ''].filter(v => v && v !== 'Not given').join(' · ') || FALL[0]
+    : i === 1 ? (sum(state.baseIncome) ? `${val('income')} a month` : FALL[1]) : i === 2 ? `${val('costs')} a month, ${(state.baseExpenses || []).length} lines, ${(state.trips || []).length ? val('trips') : 'no trips'}`
+    : i === 3 ? `${val('saving')} a month, plus ${inv().length ? val('accounts') : 'no accounts yet'}` : i === 4 ? (pens().length ? val('pensions') : FALL[4]) : `Stop work at ${val('retire')}, ${val('lifestyle').toLowerCase()} lifestyle, until ${Number(state.lifeExp) || 90}`;
   function render(host){
     const u = U(), ids = STEPS.map((_, i) => part(i));
     if(u.chosen != null && !ids.includes(u.chosen)){ const r = byId(u.chosen); if(r){ u.set = r.id; u.chosen = part(r.step); } }   // an older link to one setting

@@ -76,13 +76,13 @@
     return h;
   }
   function overview(){
-    if(!ready()) return { headline:'Plan together: one of you proposes, the other says yes or no.', graphic:X.steps([['Asked', ''], ['Answered', ''], ['Applied', '']]), groups:[{ title:'How it works', rows:[
+    if(!ready()) return { own:true, headline:'Plan together: one of you proposes, the other says yes or no.', graphic:X.steps([['Asked', ''], ['Answered', ''], ['Applied', '']]), groups:[{ title:'How it works', rows:[
       X.door('A proposal changes nothing', null, null, H('It waits here, with the words that came with it.')), X.door('Only the other person can say yes', null, null, H('Then it is saved, with both names, and can be undone.')) ] }],
       button:{ label:'Propose a change', disabledWhy:'Save the two names first.' } };
     const u = U(), m = me(), a = u.chosen != null ? byId(u.chosen) : null;
     if(!a){
       const w = waiting(), mine = w.filter(x => x.by !== m), theirs = w.filter(x => x.by === m);
-      return { headline:mine.length ? `${mine.length} ${X.plural(mine.length, 'change waits', 'changes wait')} for ${m}.` : theirs.length ? `${theirs.length} of your proposals ${X.plural(theirs.length, 'waits', 'wait')} for ${other(m)}.` : 'Nothing waits for an answer.',
+      return { own:true, headline:mine.length ? `${mine.length} ${X.plural(mine.length, 'change waits', 'changes wait')} for ${m}.` : theirs.length ? `${theirs.length} of your proposals ${X.plural(theirs.length, 'waits', 'wait')} for ${other(m)}.` : 'Nothing waits for an answer.',
         graphic:NLP.counts([{ value:mine.length, label:'wait for you', kind:mine.length ? 'on' : '' }, { value:theirs.length, label:'wait for ' + other(m) }, { value:asks().filter(x => x.status === 'agreed').length, label:'agreed', kind:'ok' }]),
         groups:mine.length ? [{ title:'Waiting for you', rows:mine.slice(0, 4).map(x => X.door(H(x.line), { text:`${M(x.amount)}`, kind:'amber' }, { label:'Show this one', onclick:`NLT.pick('${X.js(x.id)}')` }, x.words ? NLP.quote(x.words) : '')) }] : [],
         button:mine.length ? { label:'Show the first one', onclick:`NLT.pick('${X.js(mine[0].id)}')` } : { label:'Propose a change', onclick:'NLT.add(true)' } };
@@ -105,7 +105,7 @@
     else if(isWaiting && a.by !== m){ button = { label:`Say yes to ${M(a.amount)}`, onclick:`NLT.answer('${id}',true)` }; links = [{ label:'Say no', onclick:`NLT.answer('${id}',false)` }, { label:'Reply', onclick:`NLT.open('${id}')` }]; }
     else if(isWaiting){ button = { label:`Say yes to ${M(a.amount)}`, disabledWhy:`Only ${other(m)} can answer this. Choose ${other(m)} under “Using this device” when it is their turn.` }; links = [{ label:'Take it back', onclick:`NLT.withdraw('${id}')` }]; }
     else button = { label:'Propose a change', onclick:'NLT.add(true)' };
-    return { headline, graphic:X.steps([['Asked ' + X.day(a.at), 'ok'], [isWaiting ? (a.by === m ? `${other(m)}’s answer` : 'Your answer') : (a.status === 'agreed' ? 'Agreed' : a.status === 'declined' ? 'Said no' : 'Taken back'), isWaiting ? 'now' : 'ok'], ['Applied', a.status === 'agreed' ? 'ok' : '']]), groups, button, links };
+    return { own:true, headline, graphic:X.steps([['Asked ' + X.day(a.at), 'ok'], [isWaiting ? (a.by === m ? `${other(m)}’s answer` : 'Your answer') : (a.status === 'agreed' ? 'Agreed' : a.status === 'declined' ? 'Said no' : 'Taken back'), isWaiting ? 'now' : 'ok'], ['Applied', a.status === 'agreed' ? 'ok' : '']]), groups, button, links };
   }
 
   window.NLT = {

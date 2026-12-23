@@ -159,7 +159,7 @@ button.nl-kpi { cursor:pointer; transition:border-color .12s, background .12s; }
 .nl-kpi .l { display:flex; align-items:center; gap:9px; font-size:13px; color:var(--nl-quiet); min-width:0; } .nl-kpi .nl-mk { width:28px; height:28px; } .nl-kpi .nl-mk svg { width:16px; height:16px; }
 .nl-kpi b { font:500 24px/1.2 var(--nl-serif); letter-spacing:-.01em; margin:9px 0 2px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .nl-kpi .n { font-size:12.5px; font-weight:500; color:var(--nl-detail); } .nl-kpi .n.green { color:#23714D; } .nl-kpi .n.amber { color:#8A5A0A; } .nl-kpi .n.ruby { color:#8F2A22; }
-.nl-kpi .g { display:flex; gap:2px; align-items:flex-end; height:26px; margin-top:auto; padding-top:8px; box-sizing:border-box; } .nl-kpi .g > i { flex:1; height:8px; border-radius:2px; min-width:1px; } .nl-kpi .g svg { width:100%; height:100%; display:block; overflow:visible; }
+.nl-kpi .g { display:flex; gap:2px; align-items:flex-end; height:26px; margin-top:auto; padding-top:8px; box-sizing:border-box; } .nl-kpi .g > i { flex:1; height:100%; border-radius:2px; min-width:1px; } .nl-kpi .g svg { width:100%; height:100%; display:block; overflow:visible; }
 .nl-tr { display:flex; width:100%; height:8px; border-radius:4px; overflow:hidden; background:#EDEDF1; } .nl-tr i { display:block; height:100%; }
 @container (max-width:960px){ .nl-kpis.n4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @container (max-width:560px){ .nl-kpis, .nl-kpis.n3, .nl-kpis.n4 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .nl-kpi { padding:11px 12px 10px; } .nl-kpi b { font-size:20px; } .nl-kpis.n3 .nl-kpi:last-child { grid-column:1 / -1; } }

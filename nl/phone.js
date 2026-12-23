@@ -44,6 +44,8 @@ html.nl.nl-phone .nl-ask textarea { font-size:16px; }
 html.nl.nl-phone #nl-gear { display:none; }
 html.nl.nl-phone .nl-side:not(.open) .nl-face-hd { padding-bottom:0; }
 html.nl.nl-phone #panel-nl-money .nl-head { flex-wrap:wrap; }
+/* This month: the month sits beside the title, the two buttons under it. */
+html.nl.nl-phone #panel-nl-money .nl-head:has(.nlm-mon) .nl-acts { display:contents; } html.nl.nl-phone #panel-nl-money .nlm-mon { margin-left:auto; } html.nl.nl-phone #panel-nl-money .nl-head:has(.nlm-mon) { gap:10px 8px; }
 html.nl.nl-phone .nl-head .nl-acts { margin-left:auto; justify-content:flex-end; }
 html.nl.nl-phone table.nl-tbl td.st { margin-left:auto; }
 @media (prefers-reduced-motion:reduce){ html.nl.nl-phone .nl-side { transition:none; } }

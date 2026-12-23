@@ -561,7 +561,7 @@
   function retireKpis(){
     const cur = Number(state.currentAge) || 0, ra = Number(state.retirementAge) || 0, left = Math.max(0, ra - cur);
     return [NLP.kpis.odds("NLP.view('nl-future','change')"), NLP.kpis.lasts("NLP.view('nl-future','runway')"),
-      NLP.kpi({ icon:'footprints', tone:'steel', label:'Work left', value:left ? `${left} ${left === 1 ? 'year' : 'years'}` : 'None', note:left ? `from age ${cur}` : 'you have retired', graphic:NLP.track([ra ? cur / ra * 100 : 0, NLP.C.s]) }),
+      NLP.kpi({ icon:'footprints', tone:'steel', label:'Work left', value:left ? `${left} ${left === 1 ? 'year' : 'years'}` : 'None', note:left ? `from age ${cur}` : 'you have retired', graphic:NLP.track([ra ? cur / ra * 100 : 0, NLP.C.s]), go:"NLY.pick_row('retire')" }),
       NLP.kpis.wall("NLP.view('nl-future','wall')")];
   }
   function retireHtml(){
@@ -636,6 +636,16 @@
       e.total = Math.round((Number(e.total) || 0) - Number(e.savings)); e.savings = 0; if(e.parts) delete e.parts.sav; });
   }
   function nwHist(){ nwRepair(); return (Array.isArray(state.nwHistory) ? state.nwHistory : []).filter(e => e && /^\d{4}-\d{2}$/.test(e.m) && Number.isFinite(+e.total)).sort((a, b) => a.m.localeCompare(b.m)); }
+  NLP.kpiRow('nl-future/networth', () => {
+    const h = nwHist(), n = nwNow(), C = NLP.C, home = homeOf().value, owed = homeOf().mortgage, total = Number(n.total) || 0, first = h.find(e => e.m !== ymOf(new Date())), gross = Math.max(1, total + owed);
+    const sv = Math.round(Math.max(0, gross - home) / gross * 100), ch = first && Number(first.total) > 0 ? Math.round((total / first.total - 1) * 100) : null;
+    return [
+      NLP.kpi({ icon:'bar-chart', tone:'green', label:'Works for retirement', value:sv + '%', note:'of what you own, in accounts', graphic:NLP.track([sv, C.g]) }),
+      NLP.kpi({ icon:'office-building', tone:home ? 'steel' : 'amber', label:'Your home', value:home ? (100 - sv) + '%' : 'Not counted', note:home ? 'of what you own' : 'add what it is worth', noteTone:home ? 'grey' : 'amber', graphic:NLP.track([home ? 100 - sv : 0, C.s]), go:"NLF.accOpen('home')" }),
+      owed ? NLP.kpi({ icon:'balance-scale', tone:'violet', label:'Still owed', value:Math.round(owed / gross * 100) + '%', note:'of what you own', graphic:NLP.track([Math.min(100, owed / gross * 100), C.v]), go:"NLF.accOpen('mortgage')" })
+        : NLP.kpi({ icon:'calendar', tone:'violet', label:'Change so far', value:ch == null ? 'New' : (ch < 0 ? '−' : '+') + Math.abs(ch) + '%', note:ch == null ? 'the first month is kept now' : `since ${monthWords(first.m)}`, graphic:NLP.track([ch == null ? 0 : Math.min(100, Math.abs(ch)), ch < 0 ? C.r : C.v]) }),
+    ];
+  });
   // Write this month's entry (only if something changed, so a save is not needed every time).
   function nwSnapshot(){
     if(typeof FE === 'undefined' || !FE.projection) return;
@@ -649,7 +659,6 @@
     save();
   }
   setTimeout(() => { try { nwSnapshot(); } catch(_){} }, 3000);
-  // The entry to compare with: the earliest one in the last 12 months, before this month.
   function nwChart(w, h, hist){
     const pts = hist.map((e, i) => [i, +e.total]);
     const lo = Math.min(0, ...pts.map(p => p[1])), hi = Math.max(1, ...pts.map(p => p[1]));
@@ -683,7 +692,7 @@
     const proj = getProjection(), y = proj.length - 1, last = proj[y] || null, at = v => last ? fromNom(v, y) : 0;
     const add = (FE.months && FE.months.current && FE.months.current() && FE.months.current().savings) || state.baseSavings || 0;
     const list = [{ id:'sav', name:'Savings from Money', sub:`Saving each month, ${pct(state.growthRate || 0)} growth`, now:0, add, then:last ? at(last.appSavings) : 0 }]
-      .concat(investments().map(a => ({ id:a.id, a, name:a.name, sub:`${a.accountType === 'isk' ? 'ISK' : 'Investment'}, ${pct(a.growthRate ?? state.growthRate ?? 0)} growth${a.owner === 'spouse' ? ', your partner’s' : a.owner === 'joint' ? ', both of yours' : ''}`, now:Number(a.balance) || 0, add:Number(a.monthlyContribution) || 0, then:last ? at((last.perAccount || {})[a.id] || 0) : Number(a.balance) || 0 })));
+      .concat(investments().map(a => ({ id:a.id, a, name:a.name, sub:`${a.accountType === 'isk' ? 'ISK' : /\bitp|occupational|tjänstepension|work pension/i.test(a.name || '') ? 'Work pension pot' : 'Investment'}, ${pct(a.growthRate ?? state.growthRate ?? 0)} growth${a.owner === 'spouse' ? ', your partner’s' : a.owner === 'joint' ? ', both of yours' : ''}`, now:Number(a.balance) || 0, add:Number(a.monthlyContribution) || 0, then:last ? at((last.perAccount || {})[a.id] || 0) : Number(a.balance) || 0 })));
     list.sort((a, b) => b.then - a.then).forEach((x, i) => { x.col = AC[i % AC.length]; });
     const sum = list.reduce((t, x) => t + Math.max(0, x.then), 0); list.forEach(x => { x.share = sum > 0 ? Math.round(x.then / sum * 100) : 0; });
     return list;
@@ -694,7 +703,7 @@
     return [
       NLP.kpi({ icon:'star', tone:'green', label:`Biggest at ${ra}`, value:big.then > 0 ? big.share + '%' : 'None yet', note:big.then > 0 ? big.name : 'add an account', noteTone:big.then > 0 ? 'green' : 'amber', graphic:NLP.track(...list.map(x => [x.share, x.col])), go:`NLF.pickAcc('${NLX.js(big.id)}')` }),
       NLP.kpi({ icon:'bar-chart', tone:'steel', label:'Being added to', value:`${fed} of ${list.length}`, note:'accounts get money each month', graphic:NLP.cells(list.slice().sort((a, b) => (b.add > 0) - (a.add > 0)).map(x => x.add > 0 ? C.s : C.n)), go:`NLF.pickAcc('${NLX.js((list.find(x => x.add > 0) || big).id)}')` }),
-      NLP.kpi({ icon:'shield', tone:pens.length ? 'green' : 'amber', label:'Pensions counted', value:pens.length ? String(pens.length) : 'None', note:pens.length ? `${MS(pay)} a month before tax` : 'your odds are likely too low', noteTone:pens.length ? 'green' : 'amber', graphic:NLP.track([pens.length ? 100 : 0, pens.length ? C.g : C.a]), go:pens.length ? `NLF.pickAcc('${NLX.js(pens[0].id)}')` : 'NLMP.start()' }),
+      NLP.kpi({ icon:'shield', tone:pens.length ? 'green' : 'amber', label:'Pensions counted', value:pens.length ? String(pens.length) : 'None', note:pens.length ? `${MS(pay)} a month before tax` : 'your odds are likely too low', noteTone:pens.length ? 'green' : 'amber', graphic:NLP.track([pens.length ? 100 : 0, pens.length ? C.g : C.a]), go:pens.length ? `NLF.pickAcc('${NLX.js(pens[0].id)}')` : 'NLF.penOpen()' }),
     ];
   });
   function accountsHtml(){
