@@ -321,6 +321,7 @@
     if(st.open === 'add') return window.NLE && NLE.shortWhy('add', ed.list || 'expenses', ed) || (a != null ? `Add ${money(a)} a month` : 'Add this line');
     const r = (NLM._rows || {})[st.open]; if(!r) return null;
     if(window.NLE && r.kind === 'line' && ed.eMode != null){ const why = NLE.shortWhy(r, r.list, ed); if(why) return why; const d = NLE.draft(r, r.list, ed); if(NLE.changed(r, d) && a != null && toShown(r.plan) === parseMoney(document.getElementById('nlm-amt').value)) return 'Save when it ends'; }
+    if(window.NLO && r.list === 'income' && r.kind === 'line' && ed.oHow != null){ const d = NLO.draft(r, ed); if(NLO.changed(r, d) && a != null && toShown(r.plan) === parseMoney(document.getElementById('nlm-amt').value)) return 'Save this line'; if(d.how !== 'month') return a != null ? `Save ${money(a)} each time` : `Save ${r.name}`; }
     return a != null ? `Save ${money(a)} a month` : `Save ${r.name}`;
   }
   // The key "Back to …" knows a plan line by: the saving, or the line's id in your plan.
@@ -385,7 +386,8 @@
       h += `<div class="nl-field"><span class="lb">Name</span><input type="text" id="nlm-name" placeholder="For example Gym" maxlength="60"><span></span></div>`;
       h += `<div class="nl-field"><span class="lb">Kind</span>${pills('list', [['expenses','Expense'],['income','Income']])}<span></span></div>`;
     }
-    h += `<div class="nl-field"><span class="lb">Amount each month</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-amt" class="nl-num-in" value="${H(amt)}" aria-label="Amount each month" oninput="NLM.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveLine();}"> <span class="nlm-cur">${H(curSym())}</span></span><span></span></div>`;
+    h += `<div class="nl-field"><span class="lb">${field === 'income' && window.NLO && (ed.oHow || (isAdd ? 'month' : NLO.how(r.name))) !== 'month' ? 'Amount each time' : 'Amount each month'}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-amt" class="nl-num-in" value="${H(amt)}" aria-label="Amount each month" oninput="NLM.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveLine();}"> <span class="nlm-cur">${H(curSym())}</span></span><span></span></div>`;
+    if(field === 'income' && window.NLO && (isAdd || r.kind === 'line')) h += NLO.field(r, ed);
     if(window.NLE && (isAdd || r.kind === 'line')) h += NLE.field(r, field, ed);
     if(r === 'add' || r.kind !== 'savings') h += `<div class="nl-field"><span class="lb">Type</span>${pills('type', [['fixed','Fixed'],['variable','Variable']])}<span></span></div>`;
     h += `<div class="nl-field"><span class="lb">Where</span>${pills('where', [['plan', whereLabel('plan', v)], ['month', whereLabel('month', v)], ['year', whereLabel('year', v)]])}<span></span></div>`;
@@ -410,8 +412,10 @@
       const exists = (getPlanned(v.y, v.m)[LISTF[field].eff] || []).some(x => norm(x.name) === norm(name)), over = exists && (hzEndOf(field, name) || {}).over;
       if(exists){ NLP.toast(over ? `${name} has ended. Bring it back under Years ahead.` : `There is already a line called ${name}.`, 'warn'); return; }
       const dr = window.NLE ? NLE.draft('add', field, ed) : { e:null }; if(dr.why){ NLP.toast(dr.why, 'warn'); return; }
-      const ok = NLP.record(`${name}: new ${field === 'income' ? 'income' : 'line'}, ${money(amount)} a month · ${whereShort(ed.where, v)}${dr.e ? ', with an end' : ''}`, s => {
+      const inf = field === 'income' && window.NLO ? NLO.draft('add', ed) : null, often = inf && inf.how !== 'month';
+      const ok = NLP.record(`${name}: new ${field === 'income' ? 'income' : 'line'}, ${money(amount)}${often ? ', ' + NLO.words({ how:inf.how, at:inf.at }) : ' a month'} · ${whereShort(ed.where, v)}${dr.e ? ', with an end' : ''}`, s => {
         if(dr.e) NLE.put(s, field, name, dr.e);
+        if(inf && NLO.changed('add', inf)) NLO.put(s, 'income', name, inf, amount);
         if(ed.where === 'year'){ yearApply(v, { field, name, to:amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' }); return; }
         const type = ed.type === 'fixed' ? 'fixed' : 'variable';
         if(ed.where === 'plan'){ planPut(s, v, field, name, amount, { add:true, type }); return; }
@@ -436,9 +440,9 @@
     const typeChanged = type !== (r.type === 'Fixed' ? 'fixed' : 'variable');
     // Its end: saved on its own when the amount and the type are left as they were.
     const dr = window.NLE ? NLE.draft(r, r.list, ed) : { e:null }; if(dr.why){ NLP.toast(dr.why, 'warn'); return; }
-    const endCh = window.NLE && NLE.changed(r, dr), endPut = s => { if(endCh) NLE.put(s, r.list, r.name, dr.e); };
-    if(endCh && !typeChanged && Math.round(amount) === Math.round(r.plan)){
-      if(NLP.record(NLE.toWords(r.name, r.list, dr.e), endPut) !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
+    const endCh = window.NLE && NLE.changed(r, dr), inf = r.list === 'income' && window.NLO ? NLO.draft(r, ed) : null, infCh = !!inf && NLO.changed(r, inf), endPut = s => { if(endCh) NLE.put(s, r.list, r.name, dr.e); if(infCh || (inf && inf.how !== 'month')) NLO.put(s, 'income', r.name, inf, amount); };
+    if((endCh || infCh) && !typeChanged && Math.round(amount) === Math.round(r.plan)){
+      if(NLP.record([endCh ? NLE.toWords(r.name, r.list, dr.e) : '', infCh ? `${endCh ? '' : r.name + ': '}${NLO.words(Object.assign({ said:true }, inf))}` : ''].filter(Boolean).join(', '), endPut) !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
       return;
     }
     const label = `${r.name}: ${money(r.plan)} → ${money(amount)} a month${typeChanged ? ', ' + type : ''} · ${whereShort(ed.where, v)}${endCh ? (dr.e ? ', with an end' : ', no end date') : ''}`;
@@ -457,7 +461,9 @@
     const st = ui(), v = viewMonth(), ed = st.edit || {};
     const r = (NLM._rows || {})[st.open]; if(!r || r.kind !== 'line') return;
     const where = ed.where || defaultWhere(r, v);
-    const ok = NLP.record(`${r.name}: removed (was ${money(r.plan)} a month) · ${whereShort(where, v)}`, s => {
+    const id = hzEndId(r.list, r.name), timed = r.list === 'income' && window.NLO && NLO.how(r.name) !== 'month', inBase = (state.baseIncome || []).some(x => norm(x.name) === norm(r.name));
+    const ok = NLP.record(`${r.name}: removed (was ${money(r.plan)}${timed ? '' : ' a month'}) · ${whereShort(where, v)}`, s => {
+      if(timed && (where === 'plan' || r.item.timed)){ delete (s.lineInfo || {})[id]; if(!inBase || r.item.timed) { Object.values(s.monthlyOverrides || {}).forEach(b => { if(b && Array.isArray(b.income)) b.income = b.income.filter(x => norm(x.name) !== norm(r.name)); }); if(!inBase) return; } }
       if(where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:null }); return; }
       if(where === 'plan'){ if(!planPut(s, v, r.list, r.name, null, { seen:r.plan })) throw new Error(`${r.name} is not in your plan`); return; }
       const arr = writable(s, r.list, where, v);

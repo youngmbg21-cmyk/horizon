@@ -306,7 +306,7 @@
   NLP.chartBox = (fn, height, label) => { const id = 'c' + (++chartSeq); NLP._chartFns[id] = fn; const hh = height || 220; return `<div class="nl-chart" data-nl-chart="${id}" style="height:clamp(${hh}px, ${(hh / 13.66).toFixed(2)}vw, ${Math.round(hh * 1.6)}px)" role="img" aria-label="${H(label || 'chart')}"></div>`; };
 
   // ── What-if: compute on a temporary copy of the plan, then put it back ────
-  const WHATIF_FIELDS = ['baseIncome','baseExpenses','baseSavings','savingsNow','lineEnds','home','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','currentAge','growthRate','inflationRate','retirementPostGrowth','lifeExp'];
+  const WHATIF_FIELDS = ['baseIncome','baseExpenses','baseSavings','savingsNow','lineEnds','lineInfo','home','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','currentAge','growthRate','inflationRate','retirementPostGrowth','lifeExp'];
   // NOTE: afterwards the listed state fields hold fresh copies — look objects up again
   // (e.g. by id) instead of keeping references taken before calling whatIf.
   NLP.whatIf = function(mutate, compute){

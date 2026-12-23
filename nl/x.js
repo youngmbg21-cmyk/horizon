@@ -49,10 +49,10 @@
     finally { EXTRA.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; }); if(typeof invalidateSelectors === 'function') invalidateSelectors(); }
   };
   // Every saved field the figures read (the "money" in the plan).
-  X.PLAN_FIELDS = ['baseIncome','baseExpenses','baseSavings','savingsNow','lineEnds','home','yearlyBases','monthlyOverrides','trips','retirementAge','currentAge','retirementExpenses','retirementScenario',
+  X.PLAN_FIELDS = ['baseIncome','baseExpenses','baseSavings','savingsNow','lineEnds','lineInfo','home','yearlyBases','monthlyOverrides','trips','retirementAge','currentAge','retirementExpenses','retirementScenario',
     'externalAssets','growthRate','inflationRate','retirementPostGrowth','lifeExp','pensionTaxRate','savingsAccountType','savingsTaxRate'];
   const figCache = new Map();
-  const figKey = () => JSON.stringify([CY, CM, state.displayMode, state.currency, state.baseIncome, state.baseExpenses, state.baseSavings, state.savingsNow, state.lineEnds, state.home, state.yearlyBases, state.monthlyOverrides, state.trips, state.retirementAge, state.currentAge,
+  const figKey = () => JSON.stringify([CY, CM, state.displayMode, state.currency, state.baseIncome, state.baseExpenses, state.baseSavings, state.savingsNow, state.lineEnds, state.lineInfo, state.home, state.yearlyBases, state.monthlyOverrides, state.trips, state.retirementAge, state.currentAge,
     state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
   function compute(){
     const k = figKey();

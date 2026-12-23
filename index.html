@@ -8647,6 +8647,20 @@ const hzEndId = (list, name) => (list === 'income' ? 'i:' : 'e:') + String(name 
 const _hzKey = i => `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`;
 const _hzIdx = k => { const m = /^(\d{4})-(\d{2})$/.exec(String(k || '')); return m ? +m[1] * 12 + (+m[2]) - 1 : null; };
 const hzHasEnds = () => { const e = state.lineEnds; if (!e) return false; for (const k in e) return true; return false; };
+// Whose a line is, and how often an income comes. Kept in state.lineInfo by the same names:
+//   { who:'me' | 'spouse' | 'both' | '?', share:how much of a shared line goes on if one of the two is gone (1, 0.5, 0),
+//     how:'month' (the default) | 'year' (once a year) | 'once', at:'YYYY-MM' the month it comes, name, amt }
+// 'once' counts in its own month and never again; 'year' once a year in the same month. Never spread out.
+const hzTimed = e => !!e && (e.how === 'once' || e.how === 'year') && _hzIdx(e.at) != null;
+const hzHasOften = () => { const I = state.lineInfo; if (!I) return false; for (const k in I) if (hzTimed(I[k])) return true; return false; };
+function hzDue(id, i) { const e = (state.lineInfo || {})[id]; if (!hzTimed(e)) return true; const a = _hzIdx(e.at); return e.how === 'once' ? i === a : i >= a && (i - a) % 12 === 0; }
+// One month's income as it really comes: timed lines only in their own months, also when that month's list lacks them.
+function hzOften(items, i) {
+  if (!hzHasOften()) return items;
+  const I = state.lineInfo, E = state.lineEnds || {}, out = (items || []).filter(x => hzDue(hzEndId('income', x.name), i)), have = new Set(out.map(x => hzEndId('income', x.name)));
+  Object.keys(I).forEach(id => { const e = I[id]; if (id[0] !== 'i' || !hzTimed(e) || have.has(id) || !hzDue(id, i) || !(Number(e.amt) > 0) || (E[id] && _hzOver(E[id], null, i))) return; out.push({ id:'timed:' + id, name:e.name || id.slice(2), amount:Number(e.amt), type:'fixed', timed:true }); });
+  return out;
+}
 // The plan as typed, before any line has ended. Anything that copies a month's list
 // in order to change it must copy this one.
 function getPlanned(year, month) {
@@ -8755,10 +8769,20 @@ function hzEndsTidy(renamed) {
   Object.keys(E).forEach(id => { if (!have.has(id)) { hzHomeKeep(state, id); delete E[id]; } });
   if (!hzHasEnds()) delete state.lineEnds;
 }
-// The plan's lines that still count this month (all of them when none has ended).
+// The same for whose a line is and how often it comes. A one-time or yearly line stays known after its month has passed.
+function hzInfoTidy(renamed) {
+  const I = state.lineInfo; if (!I) return;
+  Object.keys(renamed || {}).forEach(a => { const b = renamed[a]; if (a !== b && I[a] && !I[b]) { I[b] = I[a]; if (I[b].name) I[b].name = b.slice(2); delete I[a]; } });
+  const have = new Set(), add = (l, list) => (Array.isArray(l) ? l : []).forEach(x => have.add(hzEndId(list, x.name)));
+  [{ income:state.baseIncome, expenses:state.baseExpenses }].concat(Object.values(state.yearlyBases || {}), Object.values(state.monthlyOverrides || {}), Object.values(state.planThen || {})).forEach(b => { if (b) { add(b.income, 'income'); add(b.expenses, 'expenses'); } });
+  Object.keys(I).forEach(id => { if (!have.has(id) && !(hzTimed(I[id]) && I[id].how === 'year')) delete I[id]; });
+  if (!Object.keys(I).length) delete state.lineInfo;
+}
+// The plan's lines that count every month now: not one that has ended, nor an income that comes once or once a year.
 function hzStill(list) {
   const l = (list === 'income' ? state.baseIncome : state.baseExpenses) || [];
-  return hzHasEnds() ? l.filter(x => { const e = hzEndOf(list, x.name); return !(e && e.over); }) : l;
+  const live = hzHasEnds() ? l.filter(x => { const e = hzEndOf(list, x.name); return !(e && e.over); }) : l;
+  return list === 'income' && hzHasOften() ? live.filter(x => !hzTimed((state.lineInfo || {})[hzEndId('income', x.name)])) : live;
 }
 
 // ─── THE HOME ────────────────────────────────────────────────────────────────
@@ -8816,7 +8840,7 @@ function getEffective(year, month) {
   const on = (l, list) => !fx || !l ? l : l.filter(x => !fx.drop.includes(hzEndId(list, x.name)))
     .map(x => { const p = list === 'expenses' ? fx.pay[hzEndId(list, x.name)] : null; return p == null ? x : { ...x, amount:p, planAmount:Number(x.amount) || 0 }; });
   return {
-    incomeItems: on(ov?.income || base.income, 'income'),
+    incomeItems: then ? on(ov?.income || base.income, 'income') : hzOften(on(ov?.income || base.income, 'income'), year * 12 + month),
     expenseItems: on(ov?.expenses || base.expenses, 'expenses'),
     savings: fx && fx.save ? (Number(ov?.savings ?? base.savings) || 0) + fx.save : ov?.savings ?? base.savings,
     freed: fx ? fx.save : 0,
@@ -9037,6 +9061,7 @@ function _keepPlanThen(){
   const put = (key, year) => {
     const b = resolveYearBase(year), v = JSON.parse(JSON.stringify({ income:b.income || [], expenses:b.expenses || [], savings:Number(b.savings) || 0 }));
     if (hzHasEnds()) { const p = getPlanned(year, Number(key.slice(5)) - 1), fx = _hzEffect(_hzIdx(key), p.incomeItems, p.expenseItems); if (fx) v.fx = fx; }
+    if (hzHasOften()) v.income = hzOften(v.income, _hzIdx(key));
     if (JSON.stringify(all[key]) === JSON.stringify(v)) return;
     all[key] = v; changed = true;
   };
@@ -9785,7 +9810,7 @@ function getLifeWallData(gran) {
       let rateInc = 0, rateSav = 0;
       for (let k = 0; k < 12; k++) { const d = y === 0 ? new Date(CY, CM + k, 1) : new Date(p.year, k, 1); const e = getEffective(d.getFullYear(), d.getMonth()); rateInc += Number(e.income) || 0; rateSav += Number(e.savings) || 0; }
       // With lines that end, a year is its own twelve months, not January twelve times.
-      const whole = f => hzHasEnds() ? Array.from({ length:12 }, (_, m) => getEffective(p.year, m)[f]).reduce((a, b) => a + b, 0) : getEffective(p.year, 0)[f] * 12;
+      const whole = f => hzHasEnds() || hzHasOften() ? Array.from({ length:12 }, (_, m) => getEffective(p.year, m)[f]).reduce((a, b) => a + b, 0) : getEffective(p.year, 0)[f] * 12;
       const annualIncome   = whole('income');
       const annualExpenses = whole('expenses');
       yearMap[p.year] = { year: p.year, age: p.age,
@@ -12624,6 +12649,7 @@ function updateLineItem(key,id,field,val) {
   hzAnchor(state);
   // A line with an end keeps it under its new name.
   if(field==='name' && key==='baseExpenses' && state.home && state.home.line && hzEndId('expenses',state.home.line)===hzEndId('expenses',item.name)) state.home.line=val;
+  if(field==='name' && state.lineInfo && (key==='baseIncome'||key==='baseExpenses')) { const l=key==='baseIncome'?'income':'expenses', a=hzEndId(l,item.name), b=hzEndId(l,val), I=state.lineInfo; if(a!==b && I[a] && !I[b] && !arr.some(i=>i!==item && hzEndId(l,i.name)===a)) { I[b]=I[a]; if(I[b].name) I[b].name=val; delete I[a]; } }
   if(field==='name' && state.lineEnds && (key==='baseIncome'||key==='baseExpenses')) { const l=key==='baseIncome'?'income':'expenses', a=hzEndId(l,item.name), b=hzEndId(l,val), E=state.lineEnds; if(a!==b && E[a] && !E[b] && !arr.some(i=>i!==item && hzEndId(l,i.name)===a)) { E[b]=E[a]; delete E[a]; } }
   item[field]=field==='amount'?parseNum(val):val;
   save();
@@ -20101,7 +20127,7 @@ ${'<'}script>window.addEventListener('load', () => setTimeout(() => window.print
 // Settings can offer one button per section (A17). The `all` slice is
 // the traditional full-state roundtrip.
 const EXPORT_SLICES = [
-  { key:'baseline',   icon:'💰', label:'Baseline',        sub:'Income, expenses, savings target', fields:['baseIncome','baseExpenses','baseSavings','lineEnds'] },
+  { key:'baseline',   icon:'💰', label:'Baseline',        sub:'Income, expenses, savings target', fields:['baseIncome','baseExpenses','baseSavings','lineEnds','lineInfo'] },
   { key:'retirement', icon:'🎯', label:'Retirement',      sub:'Portfolio assets, scenarios, ages, tax', fields:['externalAssets','home','savingsNow','savingsSeen','retirementExpenses','retirementScenario','currentAge','retirementAge','lifeExp','growthRate','inflationRate','retirementPostGrowth'] },
   { key:'places',     icon:'🌍', label:'Places',          sub:'Retire Anywhere destinations', fields:['places'] },
   { key:'trips',      icon:'✈️', label:'Trips & Fun Fund', sub:'Planned travel and lifestyle budget', fields:['trips'] },
@@ -22483,6 +22509,8 @@ const AI_CHAT_TOOLS = [
 const _aiR = v => Math.round(Number(v) || 0);
 // When lines end, for the assistant: the last month each counts, and where a cost's money goes after it.
 const _aiEnds = () => Object.keys(state.lineEnds || {}).map(id => { const list = id[0] === 'i' ? 'income' : 'expenses', e = hzEndOf(list, id.slice(2)); return !e ? null : { line:id.slice(2), kind:list === 'income' ? 'income' : 'cost', lastMonth:e.end || 'never paid off at this payment', estimate:e.about || undefined, debt:e.debt ? { leftToPay:_aiR(e.owe), interestPercentAYear:e.rate, interestStillToPay:e.end ? _aiR(e.interest) : undefined } : undefined, moneyAfterwards:list === 'income' ? undefined : { fun:'Fun Fund', save:'added to the saving', next:'next debt' }[e.to] }; }).filter(Boolean);
+const _aiWho = w => w === 'me' ? (state.userName || 'the person using Horizon') : w === 'spouse' ? ((state.partner && state.partner.name) || 'the partner') : w === 'both' ? 'both of them' : 'not known';
+const _aiInfo = () => { const I = state.lineInfo || {}, k = Object.keys(I); return k.length ? k.map(id => ({ line:id.slice(2), kind:id[0] === 'i' ? 'income' : 'cost', belongsTo:_aiWho(I[id].who), comes:id[0] !== 'i' ? undefined : !hzTimed(I[id]) ? 'every month' : I[id].how === 'once' ? `one time, in ${I[id].at}: never a monthly income` : `once a year, first in ${I[id].at}: never a monthly income` })) : undefined; };
 const _aiLines = items => (items || []).map(i => ({ name: i.name || '(unnamed)', monthly: _aiR(i.amount), annual: _aiR((Number(i.amount)||0) * 12), type: i.type || '' }));
 const _aiSrc = (src, year) => Object.fromEntries(YEAR_FIELDS.map(f => [f, src[f] == null ? 'baseline' : src[f] === year ? 'own plan for this year' : `cascaded from ${src[f]}`]));
 function _aiTripLinesIn(prefix){
@@ -22537,7 +22565,7 @@ function _aiRunTool(name, input){
           lines: _aiLines(state.retirementExpenses), rawMonthlyTotal: _aiR(raw),
           scenarios: Object.fromEntries(Object.entries(RET_SCENARIOS).map(([k, mult]) => [k, { multiplier: mult, monthly: _aiR(raw * mult) }])) };
       }
-      return { which:'baseline', incomeLines: _aiLines(state.baseIncome), expenseLines: _aiLines(state.baseExpenses), savingsTargetMonthly: _aiR(state.baseSavings), savedSoFar: _aiR(savedSoFar()) };
+      return { which:'baseline', whoseAndHowOften: _aiInfo(), incomeLines: _aiLines(state.baseIncome), expenseLines: _aiLines(state.baseExpenses), savingsTargetMonthly: _aiR(state.baseSavings), savedSoFar: _aiR(savedSoFar()) };
     }
     case 'search_transactions': {
       const txs = Array.isArray(state.transactions) ? state.transactions : [];
@@ -24369,6 +24397,7 @@ if(_origNav){
 <script src="nl/x-decisions.js"></script>
 <script src="nl/x-together.js"></script>
 <script src="nl/x-explain.js"></script>
+<script src="nl/x-owner.js"></script>
 <script src="nl/x-ends.js"></script>
 <script src="nl/x-home.js"></script>
 <script src="nl/x-yourplan.js"></script>
@@ -24667,11 +24696,11 @@ if(_origNav){
   const isOn = () => document.documentElement.classList.contains('nl');
   const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = v => fmt(Number(v) || 0);
-  const FIELDS = ['baseIncome','baseExpenses','baseSavings','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','lifeExp','places','savingsNow','lineEnds','home'];
+  const FIELDS = ['baseIncome','baseExpenses','baseSavings','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','lifeExp','places','savingsNow','lineEnds','home','lineInfo'];
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   // "Saved so far" came later: kept as 0 when not set, and out of the signature then, so changes saved before it existed can still be undone.
-  const snapshot = () => Object.fromEntries(FIELDS.map(f => [f, f === 'savingsNow' ? Number(state[f]) || 0 : f === 'lineEnds' || f === 'home' ? clone(state[f] || {}) : clone(state[f])]));
-  const signature = () => JSON.stringify(FIELDS.filter(f => f === 'savingsNow' ? Number(state[f]) > 0 : f === 'home' ? !!(state.home && state.home.src) : f !== 'lineEnds' || hzHasEnds()).map(f => state[f]));
+  const snapshot = () => Object.fromEntries(FIELDS.map(f => [f, f === 'savingsNow' ? Number(state[f]) || 0 : f === 'lineEnds' || f === 'home' || f === 'lineInfo' ? clone(state[f] || {}) : clone(state[f])]));
+  const signature = () => JSON.stringify(FIELDS.filter(f => f === 'savingsNow' ? Number(state[f]) > 0 : f === 'home' ? !!(state.home && state.home.src) : f === 'lineInfo' ? !!state.lineInfo && !!Object.keys(state.lineInfo).length : f !== 'lineEnds' || hzHasEnds()).map(f => state[f]));
   const monthLabel = ym => { const m = /^(\d{4})-(\d{2})$/.exec(ym || ''); if(!m) return ym || ''; return new Date(+m[1], +m[2]-1, 1).toLocaleString('en-GB', { month:'short', year:'numeric' }); };
   const timeLabel = at => { const d = new Date(at); const today = new Date().toDateString() === d.toDateString();
     return today ? 'today ' + d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) : d.toLocaleDateString('en-GB', { day:'numeric', month:'short' }); };
@@ -24867,9 +24896,9 @@ if(_origNav){
       live.forEach(c => { const r = checkChange(c); if(r.error) throw new Error(r.error);
         // Say what really changes now: the plan or the currency may have moved since the card was prepared.
         if(r.change && r.change.label){ c.label = r.change.label; if(r.change.short) c.short = r.change.short; } });
-      hzAnchor(state); live.forEach(applyChange); hzEndsTidy();
+      hzAnchor(state); live.forEach(applyChange); hzEndsTidy(); hzInfoTidy();
     } catch(err){
-      FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy();
+      FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy(); hzInfoTidy();
       toast('Nothing was saved: ' + err.message, 'warn');
       render(); return;
     }
@@ -24912,7 +24941,7 @@ if(_origNav){
   window.nlUndo = function(){
     const u = undoState();
     if(!u.ok){ toast(u.why, 'warn'); return; }
-    FIELDS.forEach(f => { if((f === 'savingsNow' || f === 'lineEnds' || f === 'home') && !(f in u.entry.undo)) return; if(u.entry.undo[f] === undefined) delete state[f]; else state[f] = u.entry.undo[f]; }); hzEndsTidy();
+    FIELDS.forEach(f => { if((f === 'savingsNow' || f === 'lineEnds' || f === 'home' || f === 'lineInfo') && !(f in u.entry.undo)) return; if(u.entry.undo[f] === undefined) delete state[f]; else state[f] = u.entry.undo[f]; }); hzEndsTidy(); hzInfoTidy();
     const p = NL().proposals[u.entry.proposal]; if(p) p.status = 'undone';
     u.entry.undone = Date.now(); delete u.entry.undo; delete u.entry.sig;
     afterDataChange();
@@ -25077,7 +25106,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
   // A change the person makes directly on a page: saved now, in History, undoable.
   window.nlRecordChange = function(label, mutate){
     const n = NL(), before = snapshot();
-    try { hzAnchor(state); mutate(state); hzEndsTidy(); } catch(err){ FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy(); toast('Nothing was saved: ' + err.message, 'warn'); return false; }
+    try { hzAnchor(state); mutate(state); hzEndsTidy(); hzInfoTidy(); } catch(err){ FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy(); hzInfoTidy(); toast('Nothing was saved: ' + err.message, 'warn'); return false; }
     n.history.forEach(e => { delete e.undo; delete e.sig; });
     n.history.unshift({ id:'h' + Date.now().toString(36), at:Date.now(), by:'You', items:[String(label)], undo:before });
     n.history = n.history.slice(0, 50);

@@ -168,7 +168,7 @@
   const pctOf = v => v == null ? null : Math.round(v * 100);
   const rel = (a, b) => (a == null || b == null || !a) ? 0 : (b - a) / Math.abs(a);
   const penSig = f => JSON.stringify((f.pensions || []).map(p => [p.start, p.end, p.monthly]));
-  const WHAT = { baseSavings:'Your saving', savingsNow:'What you have saved so far', yearlyBases:'A future year', monthlyOverrides:'One month', baseIncome:'Your income', baseExpenses:'Your costs', trips:'A trip', lineEnds:'When a line ends', home:'Your home',
+  const WHAT = { baseSavings:'Your saving', savingsNow:'What you have saved so far', yearlyBases:'A future year', monthlyOverrides:'One month', baseIncome:'Your income', baseExpenses:'Your costs', trips:'A trip', lineEnds:'When a line ends', lineInfo:'Whose an income is, and how often it comes', home:'Your home',
     retirementAge:'Your retirement age', retirementScenario:'Your lifestyle', retirementExpenses:'Your retirement spending', externalAssets:'An account or pension',
     growthRate:'Growth', retirementPostGrowth:'Growth after you retire', inflationRate:'Inflation', lifeExp:'How long the plan runs', currentAge:'Your age', pensionTaxRate:'Pension tax', savingsAccountType:'Your savings account', savingsTaxRate:'Savings tax' };
   function whatLine(e){
