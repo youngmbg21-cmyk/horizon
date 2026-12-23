@@ -188,20 +188,19 @@
   }
 
   // ── The page: highlighted rows in the Accounts table ─────────────────────
-  function rowsHtml(base){
+  function rowsHtml(){
     const m = plan(); if(!m && !U().mpBusy) return '';
-    const blank = base ? '<td class="r"></td>' : '';
-    if(U().mpBusy) return `<tr class="nlmp-g"><td></td><td colspan="${base ? 7 : 6}">Reading ${H(U().mpBusy)}…</td></tr>`;
-    const p = pens();
-    let h = `<tr class="nlmp-g"><td></td><td colspan="${base ? 7 : 6}">From your minPension file · not saved yet</td></tr>`;
+    if(U().mpBusy) return `<tr class="nlmp-g"><td colspan="4">Reading ${H(U().mpBusy)}…</td></tr>`;
+    const p = pens(), mark = NLP.mk('shield', 'amber'), row = (id, cls, name, sub, badge, now, pay) => `<tr class="nlmp-new ${cls}" data-nl-row="${id}"><td>${NLP.cell(mark, name, sub, `<span class="nl-inrow">${badge}</span>`)}</td><td class="r nl-hide">${now}</td><td class="r nl-hide"></td><td class="r">${pay}</td></tr>`;
+    let h = '<tr class="nlmp-g"><td colspan="4">From your minPension file · not saved yet</td></tr>';
     m.found.forEach((f, i) => {
       const was = f.match && p.find(x => x.id === f.match);
-      const pay = was && Math.round(was.monthlyPayout || 0) !== Math.round(f.monthly || 0) ? `<span class="nlmp-was">${H(M(was.monthlyPayout))}</span>` : '';
+      const old = was && Math.round(was.monthlyPayout || 0) !== Math.round(f.monthly || 0) ? `<span class="nlmp-was">${H(M(was.monthlyPayout))}</span>` : '';
       const when = `from age ${f.startAge || state.retirementAge}${f.life || !f.years ? ', for life' : `, for ${f.years} years`}`;
-      h += `<tr class="nlmp-new" data-nl-row="mp-${i}"><td class="mk">·</td><td><span class="nm">${H(was ? was.name : f.name)}</span><span class="sub">${H(f.kind === 'public' ? 'Public pension' : f.kind === 'occupational' ? 'Occupational pension' : 'Private pension')} · ${H(when)} · before tax</span></td><td class="k">${NLP.badge(was ? 'Update' : 'New', 'steel')}</td><td class="r">${f.capital ? H(M(f.capital)) : '—'}</td><td class="r">—</td><td class="r">—</td>${blank}<td class="r">${pay}${H(M(f.monthly))}<span class="sub">a month</span></td></tr>`;
+      h += row('mp-' + i, '', was ? was.name : f.name, `${f.kind === 'public' ? 'Public pension' : f.kind === 'occupational' ? 'Occupational pension' : 'Private pension'}, ${when}, before tax`, NLP.badge(was ? 'Update' : 'New', 'steel'), f.capital ? H(M(f.capital)) : '', `${old}${H(M(f.monthly))}<span class="sub">a month</span>`);
     });
-    m.maybe.filter(a => m.ask.same[a.id] !== false).forEach(a => {
-      h += `<tr class="nlmp-new nlmp-chk" data-nl-row="mp-acc-${H(a.id)}"><td class="mk">·</td><td><span class="nm">${H(a.name)}</span><span class="sub">${m.ask.same[a.id] === true ? 'Taken out when you save: the pensions above are the same money' : 'May be the same money as a pension above. Answer in the side panel.'}</span></td><td class="k">${NLP.badge(m.ask.same[a.id] === true ? 'Replaced' : 'Check', 'amber')}</td><td class="r">${m.ask.same[a.id] === true ? `<span class="nlmp-was">${H(M(a.balance))}</span>` : H(M(a.balance))}</td><td class="r">—</td><td class="r">—</td>${blank}<td class="r">—</td></tr>`;
+    m.maybe.filter(a => m.ask.same[a.id] !== false).forEach(a => { const rep = m.ask.same[a.id] === true;
+      h += row('mp-acc-' + H(a.id), 'nlmp-chk', a.name, rep ? 'Taken out when you save: the pensions above are the same money' : 'May be the same money as a pension above. Answer in the side panel.', NLP.badge(rep ? 'Replaced' : 'Check', 'amber'), H(M(a.balance)), '');
     });
     return h;
   }
@@ -239,6 +238,7 @@
     active:() => !!(mp() || U().mpBusy),
     rows:rowsHtml, overview,
     start(){
+      if(state.activePanel !== P || U().tab !== 'accounts') NLP.view(P, 'accounts');
       const i = document.createElement('input'); i.type = 'file'; i.accept = '.pdf,application/pdf,image/*';
       i.onchange = () => { const f = i.files && i.files[0]; if(f) read(f); };
       i.click();

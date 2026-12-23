@@ -455,7 +455,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       autoLoading = true;
       window.nlAutoList().then(l => { autoCache = l || []; }).catch(() => { autoCache = autoCache || []; }).finally(() => {
         autoAt = Date.now(); autoLoading = false;
-        if(state.activePanel === SETTINGS && NLP.tabOf(SETTINGS, 'general') === 'sync') NLP.rerender();
+        if(state.activePanel === SETTINGS) NLP.rerender();
       });
     }
     return autoCache;
@@ -470,14 +470,8 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
   const mb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const fileDue = () => { const lf = Date.parse(autoInfo().lastFile || ''); return !lf || Date.now() - lf > 30 * 864e5; };
   const KIND = { daily:['Daily', 'green'], monthly:['Monthly', 'steel'], first:['Before the new look', 'grey'], before:['Before going back', 'amber'] };
-  function copiesTable(list){
-    if(list == null) return `<p class="nls-copies-h">Copies on this device</p><p class="nls-det">Looking for copies…</p>`;
-    if(!list.length) return `<p class="nls-copies-h">Copies on this device</p>` + NLP.empty('No copies yet. The first one is kept a few seconds after Horizon opens.');
-    const rows = list.map((c, i) => { const k = KIND[c.kind] || KIND.daily;
-      const sub = c.kind === 'first' ? 'Kept for good' : c.reason ? H(c.reason) : '';
-      return `<tr data-nl-row="copy-${H(c.id)}"><td class="mk">${i + 1}</td><td><span class="nm">${H(copyWhen(c.at))}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</td><td>${NLP.badge(k[0], k[1])}</td><td class="r">${H(mb(c.size))}</td><td class="r"><span class="nls-copy-acts">${NLP.link('Go back to this', `nlAutoAskRestore('${H(c.id)}')`)}${NLP.link('Download', `nlAutoDownload('${H(c.id)}')`)}</span></td></tr>`; }).join('');
-    return `<p class="nls-copies-h">Copies on this device</p><div class="nl-tbl-wrap"><table class="nl-tbl nls-copies"><thead><tr><th></th><th>Copy</th><th>Kind</th><th class="r">Size</th><th class="r"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  }
+  const copyRows = list => (list || []).map(c => { const k = KIND[c.kind] || KIND.daily;
+    return { text:H(copyWhen(c.at)), badge:{ text:k[0], kind:k[1] }, why:[c.kind === 'first' ? 'Kept for good' : c.reason ? H(c.reason) : '', H(mb(c.size)), NLP.link('Download', `nlAutoDownload('${H(c.id)}')`)].filter(Boolean).join(' · '), link:{ label:'Go back to this', onclick:`nlAutoAskRestore('${H(c.id)}')` } }; });
   function syncOverview(){
     const list = autoList() || [], ai = autoInfo();
     const autos = list.filter(c => c.kind !== 'first');
@@ -489,9 +483,10 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
     const n = days.filter(Boolean).length;
     const graphic = `<div class="nls-days" aria-label="Last 14 days, ${n} with a copy">${days.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</div><div class="nlp-small nls-days-t">${n} of the last 14 days have a copy. Days you didn’t open Horizon have none.</div>`;
     const groups = [];
-    if(fileDue()) groups.push({ title:'Needs you', rows:[{ text:ai.lastFile ? 'No file saved in the last month' : 'No copy saved as a file yet', badge:{ text:'Due', kind:'amber' }, why:'If this browser is cleared, the copies here go too.', link:{ label:'Download a copy', onclick:"exportSlice('all')" } }] });
-    groups.push({ title:'Going back', rows:[{ text:'Choose a copy in the table, then press it again', badge:{ text:'How', kind:'grey' }, why:'Horizon keeps a copy of today first.' }] });
-    if(ai.off) groups.push({ title:'Automatic backups', rows:[{ text:'Off on this device', badge:{ text:'Off', kind:'grey' }, link:{ label:'Turn on', onclick:'nlAutoSetOff(false)' } }] });
+    const lf = dayDate(ai.lastFile);
+    groups.push({ title:'As a file', rows:[{ text:lf ? `Last saved ${H(lf.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }))}` : 'Not saved as a file yet', badge:fileDue() ? { text:'Due', kind:'amber' } : null, why:'If this browser is cleared, the copies here go too. Save one as a file each month.' }] });
+    groups.push({ title:'Automatic backups', rows:[{ text:ai.off ? 'Off on this device' : 'On, every day', badge:{ text:ai.off ? 'Off' : 'On', kind:ai.off ? 'grey' : 'green' }, why:'Keeps 14 days and 12 months. Never your Claude key, and not the letters in Papers.', link:ai.off ? { label:'Turn on', onclick:'nlAutoSetOff(false)' } : { label:'Turn off', onclick:'nlAutoSetOff(true)' } }] });
+    groups.push({ title:'Copies on this device', rows:autoList() == null ? [{ text:'Looking for copies…' }] : list.length ? copyRows(list) : [{ text:'No copies yet', why:'The first one is kept a few seconds after Horizon opens.' }] });
     return { headline, graphic, groups, button:{ label:'Download a copy now', onclick:"exportSlice('all')" }, links:[] };
   }
   NLP.css('nl-backups-css', `
@@ -499,12 +494,6 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 .nls-days i { height:14px; border-radius:3px; background:var(--nl-pill, #EDEDF0); }
 .nls-days i.on { background:var(--nl-accent); }
 .nls-days-t { margin-top:4px; }
-#panel-nl-settings .nls-copies-h { font:600 17px/1.3 var(--nl-serif); margin:22px 0 6px; }
-#panel-nl-settings .nls-copies .nm { display:block; font-weight:500; }
-#panel-nl-settings .nls-copies .sub { display:block; color:var(--nl-detail); font-size:13px; }
-#panel-nl-settings .nls-copy-acts { display:inline-flex; gap:12px; justify-content:flex-end; }
-/* The links show on the chosen row only (space kept so nothing jumps). */
-#panel-nl-settings .nls-copies tbody tr:not(.on) .nls-copy-acts { visibility:hidden; }
 `);
 
   // ── Exchange rates: the app fetches them; nothing changes until the person approves ──
@@ -548,8 +537,8 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
     const s = state.sync || {};
     if(!si.on){
       let h = row('sync', 'Sync', `<div class="nls-val">Off</div>` + det('Your data stays on this device. Sync shares it across your devices through your own Supabase project.'), NLP.badge('Off', 'grey'));
-      h += row('syncurl', 'Project address', `<input type="text" id="nlst-sync-url" data-nl-keep="no" autocomplete="off" spellcheck="false" placeholder="https://your-project.supabase.co" value="${H(s.url || '')}">`);
-      h += row('synckey', 'Project key', `<input type="password" id="nlst-sync-key" data-nl-keep="no" autocomplete="off" spellcheck="false" placeholder="The anon public key" value="${H(s.anonKey || '')}">` + det('From Supabase: Project settings, then API.'), NLP.link('Connect and sign in', 'nlSyncConnect()'));
+      h += row('syncurl', 'Project address', `<input type="text" id="nlst-sync-url" data-nl-keep="no" autocomplete="off" spellcheck="false" placeholder="https://your-project.supabase.co" value="${H(tui().url ?? s.url ?? '')}" oninput="NLP.ui('nl-settings').url=this.value">`);
+      h += row('synckey', 'Project key', `<input type="password" id="nlst-sync-key" data-nl-keep="no" autocomplete="off" spellcheck="false" placeholder="The anon public key" value="${H(tui().skey ?? s.anonKey ?? '')}" oninput="NLP.ui('nl-settings').skey=this.value">` + det('From Supabase: Project settings, then API.'));
       return h;
     }
     const auto = s.autoSync !== false;
@@ -576,91 +565,86 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
     if(state.activePanel === SETTINGS) NLP.renderPage(SETTINGS);
   };
 
+  // ── The page: one line for each part of the app. The side panel holds the boxes. ──
+  const NUMS = ['inflationRate','retirementPostGrowth','lifeExp'];
+  const PART_OF = { lang:'lang', currency:'rates', displayMode:'rates', rates:'rates', inflationRate:'inflation', retirementPostGrowth:'inflation', lifeExp:'inflation', key:'assistant', misses:'assistant', explain:'assistant', sync:'sync', syncurl:'sync', synckey:'sync', backup:'backups', autobackup:'backups', reminders:'look', look:'look' };
+  const offReminders = () => Object.keys((state.nlReminders && state.nlReminders.off) || {}).filter(k => state.nlReminders.off[k]);
+  const PARTS = [
+    { id:'lang', name:'Language', mark:'speaking-head', now:() => SET.lang.show(SET.lang.get()) },
+    { id:'rates', name:'Exchange rates', mark:'currency-exchange', wait:() => !!state.pendingRates, now:() => state.pendingRates ? 'New rates are ready' : state.ratesUpdatedAt ? `Updated ${fxDate(state.ratesUpdatedAt)}` : 'Set by hand' },
+    { id:'inflation', name:'Inflation', mark:'bar-chart', now:() => SET.inflationRate.show(SET.inflationRate.get()) },
+    { id:'assistant', name:'Assistant', mark:'robot', wait:() => !keyOk(), now:() => keyOk() ? 'Ready' : 'Needs your Claude key' },
+    { id:'sync', name:'Sync', mark:'repeat-button', wait:() => !!syncInfo().err, now:() => { const i = syncInfo(); return i.err ? 'Last try failed' : i.text; } },
+    { id:'backups', name:'Backups', mark:'locked', now:() => autoInfo().off ? 'Off on this device' : 'Every day on this device' },
+    { id:'look', name:'Reminders and the old look', mark:'sparkles', now:() => { const n = offReminders().length; return n ? `${7 - n} of 7 reminders on` : 'New look, all reminders on'; } },
+  ];
+  const partSug = id => Object.keys(tui().sug).filter(k => PART_OF[k] === id);
   function renderSettings(host){
-    const tab = NLP.tabOf(SETTINGS, 'general'), sg = tui().sug;
-    const sugN = k => Object.keys(sg).filter(x => k.includes(x)).length;
-    const GEN = ['currency','displayMode','lang','inflationRate','retirementPostGrowth','lifeExp'];
-    let body = '';
-    if(tab === 'general'){
-      const curOpts = Object.keys(typeof CURRENCY_SYMBOLS !== 'undefined' ? CURRENCY_SYMBOLS : { SEK:1 }).map(c => [c, c]);
-      body += row('currency', 'Currency', seg('currency', curOpts) + sugLine('currency'));
-      body += ratesRow();
-      body += row('displayMode', 'Show money as', seg('displayMode', [['real','Today’s money'],['nominal','Future money']]) + det(state.displayMode === 'nominal' ? 'Future money shows the amounts as they will be on the day.' : `Today’s money takes out ${H(Number(state.inflationRate) || 0)}% inflation a year.`) + sugLine('displayMode'));
-      body += row('lang', 'Language', seg('lang', [['en','English'],['sv','Svenska']]) + det('Some words stay in English for now.') + sugLine('lang'));
-      // Reminders on Today › Needs you: which are on, and turning any back on.
-      const offR = Object.keys((state.nlReminders && state.nlReminders.off) || {}).filter(k => state.nlReminders.off[k]);
-      const RN = (NLP.today && NLP.today.remNames) || {};
-      body += row('reminders', 'Reminders', `<div class="nls-val">${offR.length ? `${7 - offR.length} of 7 on` : 'All 7 on'}</div>` + det(offR.length ? 'Off: ' + offR.map(k => H(RN[k] || k)).join(', ') : 'Shown on Today › Needs you only when something is due.'),
-        offR.map(k => NLP.link('Turn on ' + (RN[k] || k).toLowerCase(), `NLP.today.remOn('${k}')`)).join(' '));
-      if(window.NLXE){ const on = NLXE.on();
-        body += row('explain', 'Explain my changes', `<span class="nl-seg" role="group" aria-label="Explain my changes"><button type="button" aria-pressed="${on}" onclick="NLXE.set(true)">On</button><button type="button" aria-pressed="${!on}" onclick="NLXE.set(false)">Off</button></span>` + det('After you save a change, the side panel says what it means for the next 12 months, your savings, your pension and your retirement spending.')); }
-      const ab = aboutSummary();
-      body += row('about', 'About you', `<div class="nls-val">${ab || '<span class="nls-hint">Not set up yet</span>'}</div>` + det(Object.keys(words()).length ? 'From your setup chat' : 'From your setup'), `${!onboardOK() ? NLP.badge('Needed', 'amber') + ' ' : ''}${NLP.link(onboardOK() ? 'Change your details' : 'Finish setup', onboardOK() ? "nlSetupFocus('name')" : "nlSetupFocus('home')")}`);
-      // Savings growth lives on Future → Accounts (the Savings row).
-      ['inflationRate','retirementPostGrowth','lifeExp'].forEach(k => {
-        const s = SET[k];
-        body += row(k, s.label, `<span class="nls-num"><input type="number" class="nl-num-in" id="nlst-${k}" data-k="${k}" data-nl-keep="no" min="${s.min}" max="${s.max}" step="${s.step}" value="${H(s.get())}"> <span>${H(s.unit)}</span></span>` + det(H(s.det)) + sugLine(k));
-      });
-    } else if(tab === 'assistant'){
-      body += row('key', 'Claude key', `<input type="password" id="nlst-key" data-nl-keep="no" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value="${H((state.aiKeys && state.aiKeys.claude) || '')}">` + det('Your own key. It stays on this device and is never put in backups or synced.'), keyOk() ? NLP.badge('Key added', 'green') : NLP.badge('Needed', 'amber'), keyOk() ? '' : 'need');
-      if(window.NLD) body += row('misses', 'Words Horizon didn’t understand', NLD.missesHtml(), NLD.missesActs());
-      body += row('can', 'What it can do', `<div class="nls-val">Prepares changes; you decide</div>` + det('It suggests, you press Apply. ' + NLP.link('How the assistant works', 'nlShowHow()')));
-    } else {
-      const si = syncInfo();
-      body += syncRows(si);
-      const ai = autoInfo();
-      body += row('autobackup', 'Automatic backups', `<div class="nls-val">${ai.off ? 'Off on this device' : 'On, every day'}</div>` + det(ai.off ? 'Turn it on to keep a copy of your plan each day you open Horizon.' : 'A copy of your plan, notes and settings each day you open Horizon. Keeps 14 days and 12 months. Never your Claude key, and not the files in Notebook: keep those yourself (Notebook › Files › Download all files).'),
-        ai.off ? `${NLP.badge('Off', 'grey')} ${NLP.link('Turn on', 'nlAutoSetOff(false)')}` : `${NLP.badge('On', 'green')} ${NLP.link('Turn off', 'nlAutoSetOff(true)')}`);
-      const lf = dayDate(ai.lastFile);
-      body += row('backup', 'Save to a file', `<div class="nls-val">Last file: ${lf ? H(lf.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' })) : 'never'}</div>` + det('Copies here go if this browser is cleared. Save one as a file each month.'),
-        `${fileDue() ? NLP.badge('Due', 'amber') + ' ' : ''}${NLP.link('Download a copy', "exportSlice('all')")}`);
-      body += copiesTable(autoList());
-    }
-    host.innerHTML = `<div class="nl-wrap nlst">${NLP.head({ title:'Settings', panel:SETTINGS, actions:NLP.has('nl-yourplan') ? NLP.pill('Set up your plan', "NLP.go('nl-yourplan')", 'id="nlst-yourplan"') : '', tabs:[
-        { key:'general', label:'General', count:sugN(GEN) || null, on:tab === 'general' },
-        { key:'assistant', label:'Assistant', on:tab === 'assistant' },
-        { key:'sync', label:'Sync and backup', on:tab === 'sync' } ] })}
-      <div class="nls-fields">${body}</div></div>`;
-    if(tab === 'sync') NLP.rows(host.querySelector('.nls-copies'), SETTINGS, id => { if(id.startsWith('copy-')) window.nlAutoAskRestore(id.slice(5)); });
-    host.querySelectorAll('input[data-k]').forEach(i => i.addEventListener('change', () => {
-      const v = Number(i.value), s = SET[i.dataset.k];
-      if(i.value === '' || !isFinite(v) || v < s.min || v > s.max){ NLP.toast(`${s.label} should be between ${s.min} and ${s.max}.`, 'warn'); i.value = s.get(); return; }
-      applySetting(i.dataset.k, s.step >= 1 ? Math.round(v) : +v.toFixed(2));
-    }));
-    const key = host.querySelector('#nlst-key');
-    if(key) key.addEventListener('change', () => {
-      const before = (state.aiKeys && state.aiKeys.claude) || '', v = key.value.trim();
-      if(v === before) return;
-      if(!state.aiKeys) state.aiKeys = {};
-      state.aiKeys.claude = v; save();
-      NLP.toast(v ? 'Claude key saved on this device' : 'Claude key removed', '', { label:'Undo', fn:() => { state.aiKeys.claude = before; save(); } });
-    });
+    const u = tui(); u.tab = 'app';
+    if(u.chosen == null || !PARTS.some(x => x.id === u.chosen)){ const w = PARTS.find(x => partSug(x.id).length) || PARTS.find(x => x.wait && x.wait()); u.chosen = (w || PARTS[0]).id; }
+    host.innerHTML = `<div class="nl-wrap nlst">${NLP.head({ title:'Settings', panel:SETTINGS, tabs:[{ key:'app', on:true }] })}
+      <div class="nl-tbl-wrap"><table class="nl-tbl nlst-tbl"><thead><tr><th>Part of the app</th><th>Now</th></tr></thead><tbody>${PARTS.map(x => { const w = x.wait && x.wait(), n = partSug(x.id).length;
+        return `<tr data-nl-row="${x.id}"><td>${NLP.cell(NLP.mk(x.mark, w || n ? 'amber' : 'green', w || n ? 'owed' : ''), x.name)}</td><td>${n ? NLP.badge('Suggested', 'amber') + ' ' : ''}${H(x.now())}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+    NLP.rows(host.querySelector('.nlst-tbl'), SETTINGS);
   }
+  const panelOf = {
+    lang(){ const to = SET.lang.get() === 'sv' ? ['en','English'] : ['sv','Svenska'];
+      return { headline:`Horizon speaks ${SET.lang.get() === 'sv' ? 'Swedish' : 'English'}.`, fields:sugLine('lang') + '<p class="nl-say">Some words stay in English for now. You can type to Horizon in either language.</p>', button:{ label:'Change to ' + to[1], onclick:`nlSettingSet('lang','${to[0]}')` } }; },
+    rates(){ const curOpts = Object.keys(typeof CURRENCY_SYMBOLS !== 'undefined' ? CURRENCY_SYMBOLS : { SEK:1 }).map(c => [c, c]);
+      return { headline:state.pendingRates ? 'New exchange rates are ready for you to approve.' : 'You decide when the exchange rates change.', fields:ratesRow() + row('currency', 'Currency', seg('currency', curOpts) + sugLine('currency')) + row('displayMode', 'Show money as', seg('displayMode', [['real','Today’s money'],['nominal','Future money']]) + det(state.displayMode === 'nominal' ? 'Amounts as they will be on the day.' : `Takes out ${H(Number(state.inflationRate) || 0)}% inflation a year.`) + sugLine('displayMode')),
+        button:state.pendingRates ? { label:'Use today’s exchange rates', onclick:'nlRatesUse()' } : { label:'Check today’s rates', onclick:'nlRatesFetch()' } }; },
+    inflation(){ return { headline:`Prices rise ${SET.inflationRate.show(SET.inflationRate.get())} in your plan.`,
+      fields:NUMS.map(k => { const x = SET[k]; return row(k, x.label, `<span class="nls-num"><input type="number" class="nl-num-in" id="nlst-${k}" data-k="${k}" data-nl-keep="no" min="${x.min}" max="${x.max}" step="${x.step}" value="${H((tui().typed || {})[k] ?? x.get())}" oninput="nlNumTyped(this)" onkeydown="if(event.key==='Enter')nlNumSave()"> <span>${H(x.unit)}</span></span>` + det(H(x.det)) + sugLine(k)); }).join(''),
+      button:{ label:'Save these numbers', onclick:'nlNumSave()' } }; },
+    assistant(){ const ok = keyOk();
+      return { headline:ok ? 'The assistant is ready.' : 'The assistant needs your Claude key.',
+        fields:(ok ? '' : '<p class="nl-say">Finding places and changing amounts work without it. Longer questions need it.</p>')
+          + row('key', 'Claude key', `<input type="password" id="nlst-key" data-nl-keep="no" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value="${H(tui().key ?? (state.aiKeys && state.aiKeys.claude) ?? '')}" oninput="NLP.ui('nl-settings').key=this.value" onkeydown="if(event.key==='Enter')nlKeySave()">` + det('Your own key. It stays on this device and is never put in backups or synced.'), '', ok ? '' : 'need')
+          + (window.NLXE ? row('explain', 'Explain my changes', `<span class="nl-seg" role="group" aria-label="Explain my changes"><button type="button" aria-pressed="${NLXE.on()}" onclick="NLXE.set(true)">On</button><button type="button" aria-pressed="${!NLXE.on()}" onclick="NLXE.set(false)">Off</button></span>` + det('After a change, this panel says what it means for your plan.')) : '')
+          + (window.NLD ? row('misses', 'Words Horizon didn’t understand', NLD.missesHtml(), NLD.missesActs()) : ''),
+        button:{ label:ok ? 'Save the Claude key' : 'Add your Claude key', onclick:'nlKeySave()' }, links:[{ label:'How the assistant works', short:'How it works', onclick:'nlShowHow()' }] }; },
+    sync(){ const si = syncInfo(); return { headline:si.on ? (si.err ? 'Sync didn’t work last time.' : 'Your devices share the same plan.') : 'Your plan stays on this device only.', fields:syncRows(si), button:si.on ? { label:'Sync now', onclick:'nlSyncNow()' } : { label:'Connect and sign in', onclick:'nlSyncConnect()' } }; },
+    backups(){ return syncOverview(); },
+    look(){ const RN = (NLP.today && NLP.today.remNames) || {}, off = offReminders();
+      return { headline:'You are using the new Horizon.', graphic:'<p class="nl-say">The old look keeps working, with the same numbers. You can change back any time.</p>',
+        groups:[{ title:'Reminders turned off', rows:off.length ? off.map(k => ({ text:H(RN[k] || k), link:{ label:'Turn it on', onclick:`NLP.today.remOn('${k}')` } })) : [{ text:'None', why:'Today shows a reminder only when something is due.' }] },
+          { title:'Before the new look', rows:[{ text:'The backup from the day you changed', why:NLP.link('Download the backup', 'nlDownloadBackup()'), link:{ label:'Restore the backup', onclick:'nlAskRestore()' } }] }],
+        button:{ label:'Back to the old look', onclick:'nlSetLook(false)' } }; },
+  };
   function settingsOverview(){
-    if(NLP.tabOf(SETTINGS, 'general') === 'sync') return syncOverview();
-    const miss = [];
-    if(!onboardOK()) miss.push({ text:'About you is not finished', why:'Citizenship and home base are needed.', link:{ label:'Finish setup', onclick:"nlSetupFocus('home')" }, btn:{ label:'Finish setup', onclick:"nlSetupFocus('home')" } });
-    if(!keyOk()) miss.push({ text:'The assistant needs your Claude key', why:'Without it you can still type everything yourself.', link:{ label:'Add your key', onclick:"nlSettingsKey()" }, btn:{ label:'Add your Claude key', onclick:'nlSettingsKey()' } });
-    const sg = tui().sug, sk = Object.keys(sg);
-    const si = syncInfo();
-    const graphic = `<div class="nl-counts nls-steps"><div class="${onboardOK() ? 'ok' : 'on'}">About you</div><div class="${keyOk() ? 'ok' : 'on'}">Assistant</div><div class="${si.on && !si.err ? 'ok' : (si.err ? 'on' : '')}">Sync${si.on ? '' : ' off'}</div></div>`;
-    const headline = sk.length ? `${sk.length} setting${sk.length > 1 ? 's' : ''} suggested. Use ${sk.length > 1 ? 'them' : 'it'} or drop ${sk.length > 1 ? 'them' : 'it'}.`
-      : miss.length ? (miss.length === 1 ? miss[0].text + '.' : `${miss.length} things are missing.`) : 'Everything is set. You can also change any of this by asking.';
-    const groups = [];
-    if(sk.length) groups.push({ title:'Suggested', rows:sk.map(k => ({ text:H(SET[k].label) + ': ' + H(SET[k].show(sg[k].value)), badge:{ text:'Suggested', kind:'amber' }, why:sg[k].why ? H(sg[k].why) : '', link:{ label:'Show it', onclick:`nlSettingsShow('${k}')` } })) });
-    if(miss.length) groups.push({ title:'Missing', rows:miss.map(m => ({ text:H(m.text), badge:{ text:'Needed', kind:'amber' }, why:H(m.why), link:m.link })) });
-    groups.push({ title:'Ask instead', rows:['Use 6% growth instead','Show everything in euros','Plan until age 95'].map(q => ({ text:`<span class="nl-q">“${H(q)}”</span>`, badge:{ text:'Example', kind:'steel' }, link:{ label:'Try it', onclick:`NLP.ask('${q.replace(/'/g, '')}')` } })) });
-    let button = null;
-    if(sk.length) button = { label:`Use ${sk.length} suggested setting${sk.length > 1 ? 's' : ''}`, onclick:'nlSettingsUseAll()' };
-    else if(miss.length) button = miss[0].btn;
-    if(state.pendingRates){
-      groups.unshift({ title:'Waiting for you', rows:[{ text:'New exchange rates are ready', badge:{ text:'Review', kind:'amber' }, why:'Your other currencies still use the older rates.', link:{ label:'Show them', onclick:"nlSettingsShow('rates')" } }] });
-      if(!sk.length) button = { label:'Use today’s exchange rates', onclick:'nlRatesUse()' };
-    }
-    return { headline:state.pendingRates && !sk.length && !miss.length ? 'New exchange rates are ready for you to approve.' : headline, graphic, groups, button, links:[] };
+    const id = PARTS.some(x => x.id === tui().chosen) ? tui().chosen : 'lang', o = panelOf[id]();
+    const sk = partSug(id);
+    return { headline:o.headline, graphic:o.fields != null ? `<div class="nls-in">${o.fields}</div>` : o.graphic, groups:o.groups || [], button:sk.length ? { label:sk.length > 1 ? `Use ${sk.length} suggested settings` : 'Use the suggested setting', onclick:`nlPartUse('${id}')` } : o.button, links:o.links || [] };
   }
-  window.nlSettingsKey = function(){ NLP.ui(SETTINGS).tab = 'assistant'; if(state.activePanel !== SETTINGS) NLP.go(SETTINGS); else NLP.renderPage(SETTINGS); setTimeout(() => document.getElementById('nlst-key')?.focus(), 60); };
-  window.nlSettingsShow = function(k){ NLP.ui(SETTINGS).tab = 'general'; if(state.activePanel !== SETTINGS) NLP.go(SETTINGS); else NLP.renderPage(SETTINGS); setTimeout(() => document.getElementById('nlst-row-' + k)?.scrollIntoView({ block:'center', behavior:'smooth' }), 60); };
+  window.nlPartUse = id => { partSug(id).forEach(k => applySetting(k, tui().sug[k].value)); NLP.rerender(); };
+  window.nlNumTyped = i => { const u = tui(); u.typed = u.typed || {}; u.typed[i.dataset.k] = i.value; };
+  window.nlNumSave = function(){
+    const t = tui().typed || {}, ks = NUMS.filter(k => t[k] != null && Number(t[k]) !== SET[k].get());
+    const bad = ks.find(k => t[k] === '' || !isFinite(Number(t[k])) || Number(t[k]) < SET[k].min || Number(t[k]) > SET[k].max);
+    if(bad){ NLP.toast(`${SET[bad].label} should be between ${SET[bad].min} and ${SET[bad].max}.`, 'warn'); document.getElementById('nlst-' + bad)?.focus(); return; }
+    if(!ks.length){ NLP.toast('Nothing to save: type a new number first.'); return; }
+    const was = ks.map(k => [k, SET[k].get()]);
+    ks.forEach(k => applySetting(k, SET[k].step >= 1 ? Math.round(Number(t[k])) : +Number(t[k]).toFixed(2)));
+    tui().typed = {};
+    NLP.toast(ks.map(k => `${SET[k].label} ${SET[k].show(SET[k].get())}`).join(' · ') + ' saved', '', { label:'Undo', fn:() => { was.forEach(w => applySetting(w[0], w[1])); NLP.rerender(); } });
+    NLP.rerender();
+  };
+  window.nlKeySave = function(){
+    const i = document.getElementById('nlst-key'), before = (state.aiKeys && state.aiKeys.claude) || '', v = (i && i.value || '').trim();
+    if(v === before){ if(i) i.focus(); if(!v) NLP.toast('Paste your key in the box first.'); return; }
+    if(!state.aiKeys) state.aiKeys = {};
+    state.aiKeys.claude = v; delete tui().key; save();
+    NLP.toast(v ? 'Claude key saved on this device' : 'Claude key removed', '', { label:'Undo', fn:() => { state.aiKeys.claude = before; save(); NLP.rerender(); } });
+    NLP.rerender();
+  };
+  // Open one part of Settings (or the one a setting lives in), and show its box.
+  window.nlSettingsOpen = function(k){
+    const id = PART_OF[k] || (PARTS.some(x => x.id === k) ? k : 'lang');
+    NLP.to(SETTINGS, 'app', id); if(typeof window.nlFlip === 'function') window.nlFlip('ov');
+    setTimeout(() => document.getElementById('nlst-row-' + k)?.scrollIntoView({ block:'center' }), 60);
+  };
+  window.nlSettingsShow = window.nlSettingsOpen;
+  window.nlSettingsKey = () => { nlSettingsOpen('assistant'); setTimeout(() => document.getElementById('nlst-key')?.focus(), 90); };
 
   NLP.register({ panel:SETTINGS, section:'settings', label:'Settings', render:renderSettings, overview:settingsOverview });
 
@@ -732,7 +716,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 
   // ══ Styles (scoped to the two pages) ═════════════════════════════════════
   NLP.css('nl-setup-css', `
-#panel-nl-setup .nls-fields, #panel-nl-settings .nls-fields { max-width:none; }
+#panel-nl-setup .nls-fields { max-width:none; }
 /* Wide screens: Setup's form and its chart sit side by side instead of leaving empty space. */
 @media (min-width:1700px){
   #panel-nl-setup .nl-wrap { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:0 32px; align-items:start; }
@@ -769,14 +753,16 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 #panel-nl-setup .nls-pair input[type=text] { width:220px !important; max-width:100%; border-bottom:1px solid var(--nl-edge) !important; }
 #panel-nl-setup .nls-year { width:64px !important; border:0; border-bottom:1px solid var(--nl-edge) !important; background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); padding:4px 0; }
 #panel-nl-setup .nls-year:focus { outline:none; border-bottom-color:var(--nl-accent) !important; }
-#panel-nl-settings .nl-field input[type=password] { max-width:360px; border-bottom:1px solid var(--nl-edge); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; }
-#panel-nl-settings .nl-field input[type=password]:focus { border-bottom-color:var(--nl-accent); }
-#panel-nl-settings .nl-field.need > .lb { color:#8A5A0A; }
-#panel-nl-settings .nls-acts { display:flex; gap:12px; }
-#panel-nl-settings .nls-sug { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin-top:7px; padding:6px 10px; background:#F3FAF7; border-radius:10px; font-size:13.5px; }
-#panel-nl-settings .nls-sug .nls-det { flex-basis:100%; margin:0; }
-#panel-nl-settings .nls-sug-acts { display:inline-flex; gap:12px; margin-left:auto; }
-.nl-side .nls-steps div { font-size:12.5px; }
+html.nl .nl-side .nls-in .nl-field { display:block; padding:9px 0; border-bottom:1px solid var(--nl-line); }
+html.nl .nl-side .nls-in .nl-field .lb { display:block; font-size:12.5px; color:var(--nl-detail); margin-bottom:4px; }
+html.nl .nl-side .nls-in .nl-field .a { margin-top:4px; } html.nl .nl-side .nls-in .nl-field .a:empty { display:none; }
+html.nl .nl-side .nls-in .nls-val { font-weight:500; font-size:13.5px; overflow-wrap:anywhere; } html.nl .nl-side .nls-in .nls-det { font-size:12.5px; color:var(--nl-detail); margin-top:3px; }
+html.nl .nl-side .nls-in input { border:0; border-bottom:1px solid var(--nl-accent); background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); padding:4px 0; outline:0; width:100%; } html.nl .nl-side .nls-in .nls-num input { width:64px; }
+html.nl .nl-side .nls-in .nls-num { display:inline-flex; gap:6px; align-items:baseline; color:var(--nl-detail); font-size:13px; }
+html.nl #panel-nl-settings .nlst-tbl td { vertical-align:middle; }
+html.nl .nl-side .nl-black:disabled + .nl-note { position:relative; z-index:4; margin-top:0; }
+html.nl .nl-side .nls-in .need .lb { color:#8A5A0A; } html.nl .nl-side .nls-in .nls-acts { display:inline-flex; gap:12px; }
+html.nl .nl-side .nls-in .nls-sug { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; margin-top:7px; padding:6px 10px; background:#F3FAF7; border-radius:10px; font-size:13px; }
 /* The About you editors in the side panel of Set up your plan. */
 html.nl .nl-side .nls-ed { margin:4px 0 2px; }
 html.nl .nl-side .nls-ed-f { padding:8px 0 10px; border-bottom:1px solid var(--nl-line); }

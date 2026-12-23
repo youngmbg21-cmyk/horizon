@@ -1,4 +1,4 @@
-/* ══ NEW LOOK (L+S) · Plans › Goals ════════════════════════════════════════
+/* ══ NEW LOOK (L+S) · Future › Try a change › Goals ════════════════════════════════════════
    Say a goal in your own words; Horizon reads it and prepares every change
    the plan needs, as one set. Two kinds are read without the AI:
      · "retire at 60"            → retirement age, and the saving it takes to
@@ -11,7 +11,7 @@
 (function(){
   'use strict';
   if(!window.NLX) return;
-  const P = 'nl-plans', H = NLP.h, X = NLX;
+  const P = 'nl-future', H = NLP.h, X = NLX;
   const U = () => NLP.ui(P);
   const M = v => NLP.money(Math.round(Number(v) || 0));
   const goals = () => X.store().goals;
@@ -156,14 +156,14 @@
       button = { label:'Ask Horizon about this goal', onclick:`NLG.ask('${X.js(g.id)}')` };
     } else if(g.type === 'place'){
       headline = `${g.place} is in your places to retire. Say an age too, and Horizon prepares the plan.`;
-      groups.push({ title:'This place', rows:[X.door(H(g.place), { text:'In Places', kind:'steel' }, { label:'Compare places to retire', onclick:"NLX.go('nl-plans','places')" })] });
-      button = { label:'Compare places to retire', onclick:"NLX.go('nl-plans','places')" };
+      groups.push({ title:'This place', rows:[X.door(H(g.place), { text:'In Places', kind:'steel' }, { label:'Compare places to retire', onclick:"NLP.view('nl-plans','places')" })] });
+      button = { label:'Compare places to retire', onclick:"NLP.view('nl-plans','places')" };
     } else if(p.bad){
       headline = p.bad; button = { label:'Write a new goal', onclick:'NLG.add(true)' };
     } else if(inPlan){
       headline = g.type === 'sum' ? `You are on track: your plan saves enough for ${M(g.amount)} by ${g.year}.` : `Your plan already retires at ${g.age}.${f.pct == null ? '' : ` ${X.of100(f.pct)} futures last to ${L}.`}`;
       if(g.type === 'sum') groups.push({ title:'What Horizon could not do', rows:[X.door('The sum stays in your savings', null, null, H('Horizon counts the saving, but does not yet take the sum out of your retirement money.'))] });
-      button = { label:'See it on Runway', onclick:"NLX.go('nl-future','runway')" };
+      button = { label:'See it in Retirement', onclick:"NLP.view('nl-future','runway')" };
     } else {
       const n = p.changes.length;
       headline = p.reach === false
@@ -173,16 +173,16 @@
         // What saving more does to the next 12 months: months that would run short.
         const shortN = () => get12Months().filter(m => (Number(m.funFund) || 0) < 0).length;
         const now = shortN(), after = p.extra ? NLP.whatIf(s => X.addSaving(s, p.extra), shortN) : now;
-        const rows = [X.door(H(`${M(p.costFun)} less Fun Fund each month`), null, { label:'See your trips', onclick:"NLX.go('nl-plans','trips')" }, H('What you save is not there for trips and fun.'))];
-        if(after > now) rows.push(X.door(H(`${after} of the next 12 months would run short (now ${now})`), { text:'Short months', kind:'ruby' }, { label:'See the months', onclick:"NLX.go('nl-money','forecast')" }, H('The Fun Fund would go below zero in those months. Save a little less, or move a trip.')));
+        const rows = [X.door(H(`${M(p.costFun)} less Fun Fund each month`), null, { label:'See your trips', onclick:"NLP.view('nl-plans','trips')" }, H('What you save is not there for trips and fun.'))];
+        if(after > now) rows.push(X.door(H(`${after} of the next 12 months would run short (now ${now})`), { text:'Short months', kind:'ruby' }, { label:'See the months', onclick:"NLP.view('nl-money','forecast')" }, H('The Fun Fund would go below zero in those months. Save a little less, or move a trip.')));
         groups.push({ title:'What it costs you', rows });
       }
       const cant = [];
-      if(g.type === 'retire' && !(state.externalAssets || []).some(a => a.assetType === 'pension')) cant.push(X.door('No pension added', { text:'Missing', kind:'amber' }, { label:'Add a pension in Future', onclick:"NLX.go('nl-future','accounts')" }, H('A pension would change this answer a lot.')));
+      if(g.type === 'retire' && !(state.externalAssets || []).some(a => a.assetType === 'pension')) cant.push(X.door('No pension added', { text:'Missing', kind:'amber' }, { label:'Add a pension in Accounts', onclick:"NLP.view('nl-future','accounts')" }, H('A pension would change this answer a lot.')));
       if(g.type === 'sum') cant.push(X.door('The sum stays in your savings', null, null, H('Horizon counts the saving, but does not yet take the sum out of your retirement money.')));
-      if(g.place && g.type === 'retire') cant.push(X.door(H(`Living costs in ${g.place}`), null, { label:'Compare places to retire', onclick:"NLX.go('nl-plans','places')" }, H('The plan uses your own retirement costs, not the place’s.')));
+      if(g.place && g.type === 'retire') cant.push(X.door(H(`Living costs in ${g.place}`), null, { label:'Compare places to retire', onclick:"NLP.view('nl-plans','places')" }, H('The plan uses your own retirement costs, not the place’s.')));
       if(cant.length) groups.push({ title:'What Horizon could not do', rows:cant });
-      if(g.type === 'retire'){ links.unshift({ label:'Two futures', short:'Two futures', onclick:`NLG.compare('${X.js(g.id)}')` }); }
+      if(g.type === 'retire'){ links.unshift({ label:'Try it next to my plan', short:'Try it', onclick:`NLG.compare('${X.js(g.id)}')` }); }
       button = n ? { label:`Apply ${n} ${X.plural(n, 'change', 'changes')}`, onclick:`NLG.apply('${X.js(g.id)}')` } : { label:'Write a new goal', onclick:'NLG.add(true)' };
     }
     if(list.length > 1 && NLP.ui(P).chosen == null) groups.unshift({ title:'Your goals', rows:list.slice(0, 4).map(x => { const sx = status(x, planFor(x)); return X.door(H(title(x)), sx, { label:'Show this one', onclick:`NLG.pick('${X.js(x.id)}')` }); }) });
@@ -190,7 +190,7 @@
   }
 
   window.NLG = {
-    add(force){ const u = U(); u.goalNew = force ? true : !u.goalNew; if(NLP.tabOf(P) !== 'goals'){ u.tab = 'goals'; } NLP.renderPage(P); setTimeout(() => { const i = document.getElementById('nlg-words'); if(i) i.focus(); }, 0); },
+    add(force){ const u = U(); u.goalNew = force ? true : u.tab !== 'goals' || !u.goalNew; if(state.activePanel !== P || u.tab !== 'goals') NLP.view(P, 'goals'); else NLP.renderPage(P); setTimeout(() => { const i = document.getElementById('nlg-words'); if(i) i.focus(); }, 0); },
     save(){
       const i = document.getElementById('nlg-words'), words = i ? i.value.replace(/\s+/g, ' ').trim() : '';
       if(words.length < 3){ NLP.toast('Write the goal first.', 'warn'); if(i) i.focus(); return; }
@@ -199,6 +199,8 @@
       const u = U(); u.goalNew = false; u.chosen = g.id; i.removeAttribute('id');
       save(); NLP.toast(g.type === 'unknown' ? 'Goal kept in your words' : 'Goal saved. Nothing in your plan has changed.');
     },
+    // A goal kept from Try a change, in the same words a person would write.
+    keep(words){ const f = fold(words); if(goals().some(g => fold(g.words) === f)){ NLP.toast('That is already one of your goals.', '', { label:'See your goals', fn:() => NLP.view(P, 'goals') }); return false; } goals().unshift(Object.assign({ id:X.id('g'), words, at:Date.now() }, read(words))); save(); return true; },
     pick(id){ U().chosen = String(id); NLP.renderPage(P); },
     remove(id){ const g = byId(id); if(!g) return; const x = X.store(), at = x.goals.indexOf(g); x.goals.splice(at, 1); U().chosen = null; save();
       NLP.toast('Goal removed', '', { label:'Undo', fn:() => { X.store().goals.splice(at, 0, g); save(); } }); },
@@ -215,6 +217,6 @@
   };
   X.readGoal = read;
 
-  NLP.addTab(P, { key:'goals', label:'Goals', keep:true, count:() => goals().length, render, overview, actions:() => NLP.pill('+ New goal', 'NLG.add()'),
+  NLP.addTab(P, { key:'goals', label:'Goals', render, overview, actions:() => NLP.pill('+ New goal', 'NLG.add()'),
     wire(body){ NLP.rows(body.querySelector('.nlg-tbl tbody'), P, id => NLG.pick(id)); } });
 })();

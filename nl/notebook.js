@@ -414,10 +414,11 @@
     if(state.activePanel !== P) NLP.go(P); else NLP.renderPage(P);
     if(ready && !local[id] && m.remotePath) fetchRemote(id);
   };
-  NBK.cite = function(n){ const r = refInfo(+n); if(!r || !fileById(r.f)){ NLP.toast('That file is no longer in your Notebook.', 'warn'); return; } NBK.openFile(r.f, r.c); };
+  NBK.cite = function(n){ const r = refInfo(+n); if(!r || !fileById(r.f)){ NLP.toast('That file is no longer in your Papers.', 'warn'); return; } NBK.openFile(r.f, r.c); };
   // No template yet: say so plainly and offer to add one, instead of a dead grey button.
   NBK.fillFirst = function(){ NLP.toast('To fill a template, first add a spreadsheet or CSV. Choose one now.'); NBK.pick(); };
-  NBK.back = function(){ const st = ui(); st.open = null; st.focus = null; NLP.renderPage(P); };
+  NBK.openPaper = id => { const x = paperOf(id); if(!x) return; if(x.kind === 'Letter') NBK.openFile(id); else if(x.kind === 'Note') NBK.openNote(id); else if(x.kind === 'Report') NBK.openReport(id); else NLDC.open(id); };
+  NBK.back = function(){ const st = ui(); st.tab = 'papers'; st.open = null; st.focus = null; NLP.renderPage(P); };
   NBK.sheet = function(name){ const st = ui(); st.sheet = name; st.scroll = true; NLP.renderPage(P); };
   NBK.retry = async function(id){ const m = fileById(id); if(!m) return; const b = await blobOf(id); if(b) readFile(m, b); };
   NBK.fetch = id => fetchRemote(id);
@@ -467,7 +468,8 @@
   NBK.fill = id => { const m = fileById(id); if(m) NLP.ask('Fill ' + m.name + ' with my plan'); };
   NBK.fillAny = () => { const t = files().find(f => f.template && local[f.id] && f.status === 'read') || files().find(f => (f.kind === 'sheet' || f.kind === 'csv')); if(t) NBK.fill(t.id); };
   NBK.askAbout = id => { const m = fileById(id); if(m) NLP.ask('What does ' + m.name + ' say that matters for my plan?'); };
-  NBK.filter = function(k){ const st = ui(); st.filter = st.filter === k ? null : k; st.chosen = null; NLP.renderPage(P); };
+  NBK.kind = function(k){ const st = ui(); st.kind = k; st.chosen = null; NLP.renderPage(P); };
+  NBK.home = function(){ const st = ui(); st.open = null; st.kind = 'All'; };   // the plain list, whatever was open before
   NBK.setupHelp = () => NLP.toast('Run the short SQL in SYNC-SETUP.md, “Notebook files”, once in Supabase.');
 
   // Notes
@@ -539,35 +541,38 @@
   }
 
   // ── Drawing the page ──────────────────────────────────────────────────────
-  function tabs(tab){
-    const n = notes().length + (state.nlNoteDraft ? 1 : 0);
-    return [
-      { key:'files', label:'Files', count:files().length, on:tab === 'files', keep:true },
-      { key:'notes', label:'Notes', count:n, on:tab === 'notes', keep:true },
-      { key:'reports', label:'Reports', count:reports().length, on:tab === 'reports', keep:true },
-    ];
+  // One list of papers. A file, a note or a report opens as its own view (st.open);
+  // the names files / notes / reports / decisions still work as "show only these".
+  const KINDS = { Letter:['Letters','envelope','steel'], Note:['Notes','memo','amber'], Decision:['Decisions','balance-scale','green'], Report:['Reports','newspaper','grey'] };
+  const TAB_KIND = { files:'Letter', notes:'Note', decisions:'Decision', reports:'Report' };
+  function papers(){
+    const out = [];
+    files().forEach(m => { const x = statusOf(m); out.push({ id:m.id, kind:'Letter', name:m.name, at:Date.parse(m.addedAt) || Number(m.addedAt) || 0, sub:m.keyLine && !['elsewhere','notsynced'].includes(x.key) ? `“${cut(m.keyLine, 150)}”` : `${KIND_LABEL[m.kind] || 'File'}, ${sizeWords(m)}`, flag:x.key === 'read' || x.key === 'used' ? null : x }); });
+    const d = state.nlNoteDraft; if(d) out.push({ id:'draft', kind:'Note', name:d.title || 'Draft note', at:Date.now(), sub:cut(firstLine(d.content), 150), flag:{ text:'Draft, not saved', kind:'amber' } });
+    notes().forEach(e => out.push({ id:e.id, kind:'Note', name:noteName(e), at:Date.parse(e.date) || e.updatedAt || 0, sub:noteQuote(e) ? `“${cut(noteQuote(e), 150)}”` : 'Empty note' }));
+    reports().forEach(r => { const q = reportFirst(r); out.push({ id:r.id, kind:'Report', name:r.title, at:r.when, sub:q ? `“${q}”` : r.kind, flag:!seen().includes(r.id) && r.when > Date.now() - 14 * 864e5 ? { text:'New', kind:'amber' } : null }); });
+    if(window.NLDC) NLDC.papers().forEach(x => out.push(Object.assign({ kind:'Decision' }, x)));
+    return out.sort((a, b) => b.at - a.at);
+  }
+  const paperOf = id => papers().find(x => String(x.id) === String(id)) || null;
+  function viewNow(){
+    const st = ui(), tab = NLP.tabOf(P, 'papers');
+    if(st.open != null){ if(tab === 'files' && fileById(st.open)) return 'file'; if(tab === 'notes' && (st.open === 'new' || noteById(st.open))) return 'note'; if(tab === 'reports' && reports().some(r => r.id === st.open)) return 'report'; }
+    return 'list';
   }
   function render(host){
-    const st = ui(), tab = NLP.tabOf(P, 'files');
-    if(!['files','notes','reports'].includes(tab)) st.tab = 'files';
-    let html;
-    if(tab === 'files') html = st.open && fileById(st.open) ? fileView(fileById(st.open)) : filesList();
-    else if(tab === 'notes') html = st.open && (st.open === 'new' || noteById(st.open)) ? noteEditor(st.open) : notesList();
-    else html = st.open && reports().find(r => r.id === st.open) ? reportView(reports().find(r => r.id === st.open)) : reportsList();
+    const st = ui(), tab = NLP.tabOf(P, 'papers'), v = viewNow();
+    if(v === 'list'){ if(TAB_KIND[tab]) st.kind = TAB_KIND[tab]; st.tab = 'papers'; st.open = null; }
+    const html = v === 'file' ? fileView(fileById(st.open)) : v === 'note' ? noteEditor(st.open) : v === 'report' ? reportView(reports().find(r => r.id === st.open)) : papersList();
     host.innerHTML = `<div class="nl-wrap nb-wrap">${html}</div>`;
     const tbl = host.querySelector('[data-nb-rows]');
-    if(tbl) NLP.rows(tbl, P, id => {
-      if(tab === 'files') NBK.openFile(id);
-      else if(tab === 'notes') NBK.openNote(id);
-      else NBK.openReport(id);
-    });
+    if(tbl) NLP.rows(tbl, P, id => NBK.openPaper(id));
     host.querySelectorAll('[data-nb-cite]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); NBK.openFile(b.dataset.nbCite, b.dataset.c === '' ? null : +b.dataset.c); }));
-    const drop = host.querySelector('.nb-drop');
-    if(drop && !host._nbDrop){
+    if(!host._nbDrop){
       host._nbDrop = true;
-      host.addEventListener('dragover', e => { if(NLP.tabOf(P, 'files') !== 'files' || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); host.querySelector('.nb-drop')?.classList.add('over'); });
+      host.addEventListener('dragover', e => { if(viewNow() !== 'list' || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); host.querySelector('.nb-drop')?.classList.add('over'); });
       host.addEventListener('dragleave', e => { if(e.target === host || !host.contains(e.relatedTarget)) host.querySelector('.nb-drop')?.classList.remove('over'); });
-      host.addEventListener('drop', e => { if(NLP.tabOf(P, 'files') !== 'files' || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); host.querySelector('.nb-drop')?.classList.remove('over'); addFiles(e.dataTransfer.files); });
+      host.addEventListener('drop', e => { if(viewNow() !== 'list' || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); host.querySelector('.nb-drop')?.classList.remove('over'); addFiles(e.dataTransfer.files); });
     }
     if(st.scroll){
       st.scroll = false;
@@ -579,29 +584,24 @@
     }
   }
 
-  // Files list
-  function filesList(){
-    const st = ui(), all = files();
-    const kinds = {}; all.forEach(f => { kinds[f.kind] = (kinds[f.kind] || 0) + 1; });
-    const nTpl = all.filter(f => f.template).length;
-    const filt = st.filter && (st.filter === 'template' ? nTpl : kinds[st.filter]) ? st.filter : null;
-    const list = all.filter(f => !filt || (filt === 'template' ? f.template : f.kind === filt));
-    const chips = (Object.keys(kinds).length > 1 || nTpl) && all.length > 1
-      ? `<div class="nl-chips">${Object.keys(kinds).map(k => `<button type="button" class="nl-chip${filt === k ? ' on' : ''}" onclick="NBK.filter('${k}')">${filt === k ? '' : '+ '}${H(KIND_LABEL[k])} ${kinds[k]}</button>`).join('')}${nTpl ? `<button type="button" class="nl-chip${filt === 'template' ? ' on' : ''}" onclick="NBK.filter('template')">${filt === 'template' ? '' : '+ '}Templates ${nTpl}</button>` : ''}</div>` : '';
-    const anyTpl = all.some(f => f.kind === 'sheet' || f.kind === 'csv');
-    const actions = (anyTpl ? NLP.pill('Fill a template', 'NBK.fillAny()') : NLP.pill('Fill a template', 'NBK.fillFirst()', 'title="First add a spreadsheet or CSV template"')) + NLP.pill('+ Upload', 'NBK.pick()');
-    const drop = `<div class="nb-drop"><span>Drop files here: PDF, Word, Excel, CSV, text, photos of letters</span><button type="button" class="nl-link" onclick="NBK.pick()">Choose files</button></div>`;
-    const rows = list.map((m, i) => {
-      const s = statusOf(m);
-      const quote = m.keyLine && s.key !== 'elsewhere' && s.key !== 'notsynced' ? ` · ${NLP.quote(m.keyLine)}<button type="button" class="nl-cite" data-nb-cite="${m.id}" data-c="${m.keyChunk == null ? '' : m.keyChunk}" title="${H(chunkAt(m.id, m.keyChunk) ? 'Open at ' + chunkAt(m.id, m.keyChunk).w : 'Open the file')}">${all.indexOf(m) + 1}</button>`
-        : (m.keyLine ? ` · ${NLP.quote(m.keyLine)}` : '');
-      const hint = s.hint ? ` · ${H(s.hint)}` : '';
-      return `<tr data-nl-row="${m.id}"><td class="mk">${all.indexOf(m) + 1}</td><td><span class="nm">${H(m.name)}</span><span class="sub">${H(KIND_LABEL[m.kind] || 'File')}${m.template ? ' template' : ''} · ${H(sizeWords(m))}${quote}${hint}</span></td><td>${badgeHtml(s)}</td><td class="r nb-when">${H(dayLabel(m.addedAt))}</td></tr>`;
-    }).join('');
-    const table = all.length
-      ? `<div class="nl-tbl-wrap"><table class="nl-tbl nb-tbl" data-nb-rows><thead><tr><th></th><th>File, and the key words Horizon read in it</th><th>Status</th><th class="r">Added</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : NLP.empty('No files yet. Add a statement, a letter or a budget template, and Horizon reads it for you.', NLP.pill('Choose files', 'NBK.pick()'));
-    return NLP.head({ title:'Notebook', tabs:tabs('files'), actions, panel:P }) + drop + chips + table;
+  NBK.isOpen = () => viewNow() !== 'list';
+  function papersList(){
+    const st = ui(), all = papers(); if(st.kind !== 'All' && !KINDS[st.kind]) st.kind = 'All';
+    const list = all.filter(x => st.kind === 'All' || x.kind === st.kind), D = window.NLDC;
+    if(!(D && D.adding())) NLP.firstRow(P, list.map(x => x.id));
+    const count = k => all.filter(x => x.kind === k).length;
+    const chips = `<div class="nb-kinds" role="group" aria-label="Which papers">${['All'].concat(Object.keys(KINDS)).map(k => `<button type="button" class="nl-gp${st.kind === k ? ' on' : ''}" aria-pressed="${st.kind === k}" onclick="NBK.kind('${k}')">${k === 'All' ? 'All' : KINDS[k][0]}${k !== 'All' && count(k) ? ` <small>${count(k)}</small>` : ''}</button>`).join('')}</div>`;
+    const none = { All:'No papers yet. Add a letter or statement and Horizon reads it, or write a note.', Letter:'No letters yet. Add a statement, a letter or a budget template, and Horizon reads it for you.', Note:'No notes yet. Write down what happened and why; it helps later.', Decision:'No decisions yet. When you change your retirement age, lifestyle or saving, Horizon adds one here and asks for your reason.', Report:'No reports yet. A full review of your plan, or a deep dive on a place, is kept here when you save it.' }[st.kind];
+    const first = { Note:['Write a note', 'NBK.newNote()'], Decision:['Write a decision', 'NLDC.add(true)'], Report:['Write a full review', "NLP.view('nl-today','review')"] }[st.kind] || ['Choose a file', 'NBK.pick()'];
+    const rows = list.map(x => `<tr data-nl-row="${H(x.id)}"><td>${NLP.cell(NLP.mk(KINDS[x.kind][1], KINDS[x.kind][2]), x.name, x.sub, x.flag ? `<span class="nl-inrow">${badgeHtml(x.flag)}${x.flag.key === 'why' ? NLP.link('Add your reason', `NLDC.open('${NLX.js(x.id)}')`) : ''}</span>` : '')}</td><td>${NLP.badge(x.kind, KINDS[x.kind][2])}</td></tr>${x.kind === 'Decision' ? D.editor(x.id) : ''}`).join('');
+    const some = files();
+    return NLP.head({ title:'Papers', tabs:[{ key:'papers', on:true }], panel:P, actions:NLP.addMenu('+ Add', [
+        { icon:'envelope', label:'A file', sub:'PDF, Word, Excel, text, or a photo of a letter', go:'NBK.pick()' },
+        { icon:'memo', label:'A note', sub:'What happened, in your own words', go:'NBK.newNote()' },
+        { icon:'balance-scale', label:'A decision', sub:'What you chose, and why', go:'NLDC.add(true)' }]) })
+      + '<div class="nb-drop">Drop the files here and Horizon reads them</div>' + chips + (D ? D.form() : '')
+      + (rows ? `<div class="nl-tbl-wrap"><table class="nl-tbl nb-tbl" data-nb-rows><thead><tr><th>${H(st.kind === 'All' ? 'Paper' : KINDS[st.kind][0].slice(0, -1))}</th><th>Kind</th></tr></thead><tbody>${rows}</tbody></table></div>` : D && D.adding() ? '' : NLP.empty(none, NLP.pill(...first)))
+      + (some.length ? `<p class="nl-flinks">${some.some(f => f.kind === 'sheet' || f.kind === 'csv') ? NLP.link('Fill a template with your plan', 'NBK.fillAny()') : ''}${NLP.link('Download all files', 'NBK.downloadAll()')}</p>` : '');
   }
 
   // Files: the reading view (paper sheet)
@@ -610,7 +610,7 @@
     const cited = citedLast()[m.id] || new Map();
     const isMarked = i => cited.has(i) || st.focus === i;
     let tabsH = [], body = '';
-    const acts = NLP.pill('‹ Files', 'NBK.back()') + ((L || m.remotePath) ? NLP.pill('Download', `NBK.download('${m.id}')`) : '') + ((m.kind === 'sheet' || m.kind === 'csv') && L ? NLP.pill('Fill with my plan', `NBK.fill('${m.id}')`) : '');
+    const acts = NLP.pill('‹ Papers', 'NBK.back()') + ((L || m.remotePath) ? NLP.pill('Download', `NBK.download('${m.id}')`) : '') + ((m.kind === 'sheet' || m.kind === 'csv') && L ? NLP.pill('Fill with my plan', `NBK.fill('${m.id}')`) : '');
     if(s.key === 'fetching') body = `<p class="nb-wait">Fetching ${H(m.name)} from your account ${dots}</p>`;
     else if(s.key === 'elsewhere') body = `<p class="nb-wait">This file was added on another device. ${NLP.link('Fetch it now', `NBK.fetch('${m.id}')`)}</p>`;
     else if(s.key === 'notsynced') body = `<p class="nb-wait">The file itself is not on this device. Either it was added on another device and hasn’t synced yet (open Horizon there with sync turned on, and it will follow), or it was removed here and only its row came back with a backup. In that case, remove the row and add the file again.</p>`;
@@ -650,19 +650,11 @@
   }
 
   // Notes
-  function notesList(){
-    const list = notes(), d = state.nlNoteDraft;
-    const rows = (d ? [`<tr data-nl-row="draft"><td class="mk">·</td><td><span class="nm">${H(d.title || 'Draft note')}</span><span class="sub">${NLP.quote(cut(firstLine(d.content), 150))}</span></td><td>${NLP.badge('Draft', 'amber')}</td><td class="r nb-when">${H(dayLabel(d.date || Date.now()))}</td></tr>`] : [])
-      .concat(list.map((e, i) => `<tr data-nl-row="${H(e.id)}"><td class="mk">${i + 1}</td><td><span class="nm">${H(noteName(e))}</span><span class="sub">${noteQuote(e) ? NLP.quote(cut(noteQuote(e), 150)) : 'Empty note'}</span></td><td>${e.tag && TAGS[e.tag] ? NLP.badge(TAGS[e.tag], 'steel') : ''}</td><td class="r nb-when">${H(dayLabel(e.date))}</td></tr>`)).join('');
-    const table = rows ? `<div class="nl-tbl-wrap"><table class="nl-tbl nb-tbl" data-nb-rows><thead><tr><th></th><th>Note</th><th>Tag</th><th class="r">Date</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : NLP.empty('No notes yet. Write down what you decided and why; it helps later.', NLP.pill('+ New note', 'NBK.newNote()'));
-    return NLP.head({ title:'Notebook', tabs:tabs('notes'), actions:NLP.pill('+ New note', 'NBK.newNote()'), panel:P }) + table;
-  }
   function noteEditor(id){
     const st = ui(), e = id === 'new' ? null : noteById(id);
     if(st.editFor !== id){ st.editFor = id; st.editTag = e ? (e.tag || '') : ''; }
     const title = id === 'new' ? 'New note' : id === 'draft' ? 'Draft note' : noteName(e);
-    const acts = NLP.pill('‹ Notes', 'NBK.back()') + (id !== 'new' ? NLP.pill(id === 'draft' ? 'Drop draft' : 'Delete note', `NBK.deleteNote('${H(id)}')`) : '');
+    const acts = NLP.pill('‹ Papers', 'NBK.back()') + (id !== 'new' ? NLP.pill(id === 'draft' ? 'Drop draft' : 'Delete note', `NBK.deleteNote('${H(id)}')`) : '');
     const tagPills = Object.keys(TAGS).map(k => `<button type="button" class="nl-gp${(st.editTag || '') === k ? ' on' : ''}" aria-pressed="${(st.editTag || '') === k}" onclick="NBK.tag('${k}')">${TAGS[k]}</button>`).join('');
     return NLP.head({ title, tabs:[], actions:acts }) + `<div class="nb-editor">
       <div class="nl-field"><span class="lb">Date</span><input type="date" id="nb-n-date" value="${H(e && e.date || todayIso())}"><span></span></div>
@@ -673,17 +665,6 @@
   }
 
   // Reports
-  function reportsList(){
-    const list = reports(), s = seen(), wk = Date.now() - 14 * 864e5;
-    const rows = list.map((r, i) => {
-      const isNew = !s.includes(r.id) && r.when > wk;
-      const q = reportFirst(r);
-      return `<tr data-nl-row="${H(r.id)}"><td class="mk">${i + 1}</td><td><span class="nm">${H(r.title)}</span><span class="sub">${H(r.kind)}${q ? ' · ' + NLP.quote(q) : ''}</span></td><td>${NLP.badge(isNew ? 'New' : 'Read', isNew ? 'amber' : 'grey')}</td><td class="r nb-when">${H(dayLabel(r.when))}</td></tr>`;
-    }).join('');
-    const table = list.length ? `<div class="nl-tbl-wrap"><table class="nl-tbl nb-tbl" data-nb-rows><thead><tr><th></th><th>Report</th><th>Status</th><th class="r">Saved</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : NLP.empty('No saved reports yet. Deep dives on places and analyses of your plan are kept here when you save them.');
-    return NLP.head({ title:'Notebook', tabs:tabs('reports'), panel:P }) + table;
-  }
   // A deep dive's money check, worked out by Horizon (not the AI): income
   // before tax → the place's tax → after tax → living costs → left over.
   // Older deep dives (no afterTax flag) compared living costs with income
@@ -708,7 +689,7 @@
   function reportView(r){
     let body = typeof mdParse === 'function' ? mdParse(r.md) : r.md.split('\n').map(l => `<p>${H(l)}</p>`).join('');
     let k = 0; body = body.replace(/<h([1-4])(\s[^>]*)?>/g, (_, n, a) => `<h${n}${a || ''} id="nb-h-${k++}">`);
-    return NLP.head({ title:r.title, tabs:[], actions:NLP.pill('‹ Reports', 'NBK.back()') }) + `<div class="nl-sheet-page"><div class="nl-paper nb-report"><p class="nb-meta">${H(r.kind)} · saved ${H(dayLabel(r.when))}</p>${afterTaxBox(r)}${body || '<p>This report is empty.</p>'}</div></div>`;
+    return NLP.head({ title:r.title, tabs:[], actions:NLP.pill('‹ Papers', 'NBK.back()') }) + `<div class="nl-sheet-page"><div class="nl-paper nb-report"><p class="nb-meta">${H(r.kind)} · saved ${H(dayLabel(r.when))}</p>${afterTaxBox(r)}${body || '<p>This report is empty.</p>'}</div></div>`;
   }
 
   // ── The side panel's Overview ─────────────────────────────────────────────
@@ -722,46 +703,31 @@
     const up = files().filter(f => f.remotePath).length;
     return anyLocal || up ? { text:`${plural(up, 'file')} of ${files().length} synced to your account`, badge:{ text:up === files().length ? 'Synced' : 'Syncing', kind:up === files().length ? 'green' : 'grey' } } : null;
   }
-  function filesOverview(){
-    const st = ui(), all = files(), m = st.chosen ? fileById(st.chosen) : null;
-    if(m) return fileOverview(m);
-    const S = all.map(statusOf);
-    const nRead = S.filter(s => ['read','template','used'].includes(s.key)).length, nWait = S.filter(s => ['reading','fetching'].includes(s.key)).length, nCant = S.filter(s => ['cant','notsynced'].includes(s.key)).length;
-    const tpl = all.find(f => f.template && local[f.id] && f.status === 'read');
-    const sr = syncRow();
-    if(!all.length) return {
-      headline:'Add a file and Horizon reads it for you.',
-      graphic:NLP.counts([{ value:0, label:'files' }, { value:notes().length, label:'notes' }, { value:reports().length, label:'reports' }]),
-      groups:[{ title:'Good files to add', rows:[
-        { text:'A budget template (Excel or CSV)', badge:{ text:'Fills from your plan', kind:'steel' } },
-        { text:'A pension or salary statement (PDF)', badge:{ text:'Quoted by Horizon', kind:'steel' } },
-        { text:'Loan or mortgage terms', badge:{ text:'Dates and rates', kind:'steel' } } ] }],
-      button:{ label:'Choose files to add', onclick:'NBK.pick()' },
-      links:[{ label:'Choose files', short:'Choose', onclick:'NBK.pick()' }],
-    };
-    const ready2 = all.filter(f => f.keyLine && local[f.id] && f.status !== 'cant').slice(0, Object.keys(filled).length ? 2 : 3);
-    const fillRows = Object.keys(filled).filter(id => fileById(id)).map(id => ({ text:'Filled copy of ' + H(cut(fileById(id).name, 50)), badge:{ text:'Ready', kind:'green' }, why:plural(filled[id].count || 0, 'cell') + ' filled from your plan. The original is unchanged.', link:{ label:'Download the filled copy', onclick:`NBK.downloadFilled('${id}')` } }));
-    const head = nWait ? `Reading ${plural(nWait, 'file')} now.` : tpl ? `Your template ${H(cut(tpl.name, 40))} can be filled from your plan.` : nCant ? `${plural(nRead, 'file')} read; ${nCant} can’t be read yet.` : `${plural(nRead, 'file')} read. Ask about any of them below.`;
-    return {
-      headline:head,
-      graphic:NLP.counts([{ value:nRead, label:'read', kind:nRead ? 'ok' : '' }, { value:nWait, label:'reading' }, { value:nCant, label:'can’t read yet', kind:nCant ? 'on' : '' }]),
-      groups:[
-        { title:'Filled copies', rows:fillRows },
-        { title:'Key words read', rows:ready2.map(f => ({ text:`${pq(f.keyLine, 90, f.kind === 'sheet' || f.kind === 'csv')}${cite(f.id, f.keyChunk, all.indexOf(f) + 1)}`, badge:statusOf(f).key === 'read' ? null : { text:statusOf(f).text, kind:statusOf(f).kind }, why:H(cut(f.name, 60)) + (chunkAt(f.id, f.keyChunk) ? ', ' + H(chunkAt(f.id, f.keyChunk).w) : ''), link:{ label:'Open at these words', onclick:`NBK.openFile('${f.id}',${f.keyChunk == null ? 'null' : f.keyChunk})` } })) },
-        { title:'Sync', rows:sr ? [sr] : [] },
-      ],
-      button:tpl ? { label:'Fill ' + short(tpl.name, 22) + ' from my plan', onclick:`NBK.fill('${tpl.id}')` } : { label:'Choose files to add', onclick:'NBK.pick()' },
-      links:[{ label:'Choose files', short:'Add', onclick:'NBK.pick()' }].concat(all.some(f => f.kind === 'sheet' || f.kind === 'csv') ? [{ label:'Fill a template', short:'Fill', onclick:'NBK.fillAny()' }] : []).concat(all.length ? [{ label:'Download all files', short:'Download all', onclick:'NBK.downloadAll()' }] : []),
-    };
+  // The chosen paper: its name, its own words, what uses it, one button.
+  function paperOverview(){
+    const st = ui(), x = st.chosen != null ? paperOf(st.chosen) : null, sr = syncRow(), all = files();
+    if(!x) return { headline:'Keep your letters, notes and decisions here.', graphic:'<p class="nl-say">Horizon reads each letter, finds the amounts in it and quotes it when you ask.</p>', groups:[{ title:'Good to add', rows:[{ text:'A pension letter or a payslip', why:'The amounts go to Accounts and Money' }, { text:'Loan or mortgage terms', why:'Dates and rates you can ask about' }, { text:'A budget template in Excel', why:'Horizon fills it from your plan' }] }], button:{ label:'Choose files to add', onclick:'NBK.pick()' } };
+    if(x.kind === 'Decision') return NLDC.overview(x.id);
+    const base = x.kind === 'Letter' ? fileOverview(fileById(x.id)) : x.kind === 'Note' ? notesOverview() : reportsOverview();
+    const q = t => t ? `<p class="nl-say nb-say">${t}</p>` : '';
+    if(x.kind === 'Letter'){
+      const m = fileById(x.id), used = [...new Map((base.figs || []).map(g => [g.kind.where, g.kind])).values()];
+      const rows = used.map(k => ({ text:H(k.where), why:'The amounts in this letter belong there', link:{ label:'Open it', onclick:k.go } })).concat(citedLast()[m.id] ? [{ text:'Your last conversation', why:'Horizon quoted this letter' }] : []);
+      return Object.assign({}, base, { headline:base.figs && base.figs.length ? base.headline : statusOf(m).key === 'read' ? `${H(cut(m.name, 60))}.` : base.headline, graphic:q(m.keyLine ? pq(m.keyLine, 150, m.kind === 'sheet' || m.kind === 'csv') : ''),
+        groups:[{ title:'Used by', rows:rows.length ? rows : [{ text:'Nothing yet', why:'Ask about it, and Horizon quotes its words', link:{ label:'Ask about this letter', onclick:`NBK.askAbout('${m.id}')` } }] }].concat(base.groups.filter(g => !['Key words','About the file'].includes(g.title)), all.length && sr && sr.badge && sr.badge.kind === 'amber' ? [{ title:'Sync', rows:[sr] }] : []) });
+    }
+    if(x.kind === 'Note'){ const e = noteById(x.id); return Object.assign({}, base, { graphic:q(noteQuote(e) ? NLP.quote(cut(noteQuote(e), 200)) : ''), groups:[{ title:'Used by', rows:[{ text:'Only you', why:'A note is for remembering. Nothing in the plan reads it.' }] }] }); }
+    const r = reports().find(y => y.id === x.id), place = r.raw && r.raw.type === 'deepdive', first = reportFirst(r);
+    return { headline:`${H(r.title)}.`, graphic:q(first ? pq(first, 200) : ''), groups:[{ title:'Used by', rows:[place ? { text:'Future, Places', why:'The place and its report link to each other', link:{ label:'Open Places', onclick:"NLP.view('nl-plans','places')" } } : { text:'Only you', why:`${H(r.kind)}, saved ${H(dayLabel(r.when).toLowerCase())}` }] }], button:base.button, links:base.links };
   }
   // ── Figures in a letter: money amounts on a line that says what they are ──
   // Read from the words already kept for the file; nothing is sent anywhere.
   const FIG_KINDS = [
-    { k:'balance', label:'Balance', re:/(balance|saldo|account (?:held|holds|value)|\bvarde\b|market value|innehav|kapital|total value|skuld|remaining debt|loan amount)/, where:'Future › Accounts', go:"NLX.go('nl-future','accounts')" },
-    { k:'paidin', label:'Paid in', re:/(paid in\b|pays in\b|contribution|inbetal|insattning|avsattning)/, where:'Future › Accounts', go:"NLX.go('nl-future','accounts')" },
-    { k:'pension', label:'Pension', re:/pension/, where:'Future › Accounts', go:"NLX.go('nl-future','accounts')" },
-    { k:'pay', label:'Pay', re:/(salary|net pay|gross pay|wages|\blon\b|nettolon|bruttolon|manadslon|utbetalas|paid out)/, where:'Money plan › Income', go:"NLX.go('nl-money','plan')" },
-    { k:'cost', label:'Cost', re:/(premium|premie|\bfee\b|avgift|\brent\b|\bhyra\b|to pay|att betala|amount due|per month|a month|monthly|per manad|\/man\b|manadsavgift|instalment|amortering)/, where:'Money plan › Expenses', go:"NLX.go('nl-money','plan')" },
+    { k:'balance', label:'Balance', re:/(balance|saldo|account (?:held|holds|value)|\bvarde\b|market value|innehav|kapital|total value|skuld|remaining debt|loan amount)/, where:'Future, Accounts', go:"NLP.view('nl-future','accounts')" },
+    { k:'paidin', label:'Paid in', re:/(paid in\b|pays in\b|contribution|inbetal|insattning|avsattning)/, where:'Future, Accounts', go:"NLP.view('nl-future','accounts')" },
+    { k:'pension', label:'Pension', re:/pension/, where:'Future, Accounts', go:"NLP.view('nl-future','accounts')" },
+    { k:'pay', label:'Pay', re:/(salary|net pay|gross pay|wages|\blon\b|nettolon|bruttolon|manadslon|utbetalas|paid out)/, where:'Money, This month', go:"NLP.view('nl-money','plan')" },
+    { k:'cost', label:'Cost', re:/(premium|premie|\bfee\b|avgift|\brent\b|\bhyra\b|to pay|att betala|amount due|per month|a month|monthly|per manad|\/man\b|manadsavgift|instalment|amortering)/, where:'Money, This month', go:"NLP.view('nl-money','plan')" },
   ];
   const figFold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   function findFigures(chunks){
@@ -808,7 +774,7 @@
       why:`${g.monthly ? 'Each month · ' : ''}${H(g.w)} · belongs in <button type="button" class="nl-link" onclick="${H(g.kind.go)}">${H(g.kind.where)}</button>`,
       link:{ label:'Open at these words', onclick:`NBK.openFile('${m.id}',${g.i})` } }));
     return {
-      headline:heads[s.key] || name,
+      figs, headline:heads[s.key] || name,
       graphic:NLP.counts([{ value:m.pages || m.rows || m.paras || 0, label:{ pdf:'pages', sheet:'rows', csv:'rows', text:'lines', word:'paragraphs' }[m.kind] || 'pages read', kind:'ok' }, { value:L ? L.chunks.length : 0, label:'passages read' }, { value:cited ? cited.size : 0, label:'quoted last', kind:cited && cited.size ? 'on' : '' }]),
       groups:[
         { title:'Figures Horizon found', rows:figRows },
@@ -832,7 +798,7 @@
         graphic:NLP.counts([{ value:list.length, label:'notes' }, { value:thisMonth, label:'this month', kind:thisMonth ? 'ok' : '' }, { value:d ? 1 : 0, label:'draft', kind:d ? 'on' : '' }]),
         groups:[{ title:'Good to write down', rows:[{ text:'What you decided, and why', badge:{ text:'Decision', kind:'steel' } }, { text:'Something that happened to your money', badge:{ text:'Event', kind:'steel' } }] }],
         button:{ label:id === 'draft' ? 'Save ' + month.split(' ')[0] + '’s note' : 'Save note', onclick:'NBK.saveNote()' },
-        links:[{ label:'Back to notes', short:'Back', onclick:'NBK.back()' }],
+        links:[{ label:'Back to Papers', short:'Back', onclick:'NBK.back()' }],
       };
     }
     const chosen = st.chosen ? noteById(st.chosen) : null;
@@ -847,22 +813,7 @@
         links:isDraft ? [{ label:'Edit draft', short:'Edit', onclick:"NBK.openNote('draft')" }, { label:'Drop draft', short:'Drop', onclick:"NBK.deleteNote('draft')" }] : [{ label:'Delete note', short:'Delete', onclick:`NBK.deleteNote('${H(st.chosen)}')` }],
       };
     }
-    // Nothing chosen: the month at a glance.
-    const now = new Date(), months = [], counts = [];
-    for(let i = 11; i >= 0; i--){ const dt = new Date(now.getFullYear(), now.getMonth() - i, 1); const k = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`; months.push(k); counts.push(list.filter(e => (e.date || '').startsWith(k)).length); }
-    const tagCount = {}; list.filter(e => (e.date || '').slice(0, 4) === ym.slice(0, 4)).forEach(e => { if(e.tag) tagCount[e.tag] = (tagCount[e.tag] || 0) + 1; });
-    const draftRows = d ? [{ text:pq(firstLine(d.content), 110), badge:{ text:'Draft', kind:'amber' }, why:'Drafted by Horizon. Not saved until you press Save.', link:{ label:'Edit draft', onclick:"NBK.openNote('draft')" } }] : [];
-    return {
-      headline:d ? `Horizon drafted ${month.split(' ')[0]}’s note from your numbers.` : list.length ? `${plural(list.length, 'note')}; ${thisMonth ? plural(thisMonth, 'note') + ' this month' : 'none yet this month'}.` : 'No notes yet. A short note each month helps later.',
-      graphic:list.length ? `<div class="nb-g-cap">Notes a month, last 12 months</div>` + NLP.minibars(counts, [NLP.monthShort(months[0]), NLP.monthShort(months[11])]) : NLP.counts([{ value:0, label:'notes' }, { value:0, label:'this month' }, { value:d ? 1 : 0, label:'draft' }]),
-      groups:[
-        { title:'Draft', rows:draftRows },
-        { title:'Noticed in your notes', rows:Object.keys(tagCount).map(t => ({ text:`${plural(tagCount[t], TAGS[t].toLowerCase())} this year`, badge:{ text:'Pattern', kind:'steel' } })) },
-        { title:'Latest', rows:(d ? [] : list.slice(0, 2)).map(e => ({ text:pq(noteQuote(e) || noteName(e), 90), why:H(dayLabel(e.date)), link:{ label:'Open this note', onclick:`NBK.openNote('${H(e.id)}')` } })) },
-      ],
-      button:d ? { label:'Save ' + month.split(' ')[0] + '’s note', onclick:'NBK.saveDraft()' } : { label:'Draft ' + month.split(' ')[0] + '’s note', onclick:'NBK.draftMonth()' },
-      links:[{ label:'+ New note', short:'New', onclick:'NBK.newNote()' }].concat(d ? [{ label:'Edit draft', short:'Edit', onclick:"NBK.openNote('draft')" }] : []),
-    };
+    return paperOverview();
   }
   // Save the draft straight from the panel (same as opening it and saving).
   NBK.saveDraft = function(){
@@ -892,20 +843,11 @@
           { title:'From the report', rows:keys.map(k => ({ text:pq(k, 110) })) },
           { title:'Sections', rows:heads.slice(0, 4).map((h2, i) => ({ text:H(cut(h2, 70)), link:{ label:'Go to that section', onclick:`NBK.openReport('${H(r.id)}',${i})` } })) },
         ],
-        button:st.open === r.id ? { label:'Back to reports', onclick:'NBK.back()' } : { label:'Open ' + short(r.title, 24), onclick:`NBK.openReport('${H(r.id)}')` },
+        button:st.open === r.id ? { label:'Back to Papers', onclick:'NBK.back()' } : { label:'Open ' + short(r.title, 24), onclick:`NBK.openReport('${H(r.id)}')` },
         links:[],
       };
     }
-    const byKind = {}; list.forEach(x => { byKind[x.kind] = (byKind[x.kind] || 0) + 1; });
-    const kinds = Object.keys(byKind).sort((a, b) => byKind[b] - byKind[a]);
-    const s = seen(), wk = Date.now() - 14 * 864e5, fresh = list.filter(x => !s.includes(x.id) && x.when > wk);
-    return {
-      headline:list.length ? (fresh.length ? `${plural(fresh.length, 'new report')} to read.` : `${plural(list.length, 'saved report')}; the latest is ${H(cut(list[0].title, 40))}.`) : 'No saved reports yet.',
-      graphic:list.length ? NLP.counts(kinds.slice(0, 3).map(k => ({ value:byKind[k], label:k.toLowerCase() + (byKind[k] === 1 ? '' : 's') }))) : NLP.counts([{ value:0, label:'deep dives' }, { value:0, label:'analyses' }, { value:0, label:'other' }]),
-      groups:[{ title:'Latest', rows:list.slice(0, 3).map(x => ({ text:H(cut(x.title, 60)) + (reportFirst(x) ? `<span class="nb-pq">${pq(reportFirst(x), 80)}</span>` : ''), badge:fresh.includes(x) ? { text:'New', kind:'amber' } : null, why:H(x.kind + ', ' + dayLabel(x.when).toLowerCase()), link:{ label:'Open this report', onclick:`NBK.openReport('${H(x.id)}')` } })) }],
-      button:list.length ? { label:'Open ' + short((fresh[0] || list[0]).title, 24), onclick:`NBK.openReport('${H((fresh[0] || list[0]).id)}')` } : { label:'Open Places to retire', onclick:"(function(){var u=NLP.ui('nl-plans');u.tab='places';u.chosen=null;u.open=null;NLP.go('nl-plans');})()" },
-      links:[],
-    };
+    return paperOverview();
   }
 
   // ── The assistant: tools, instructions, reference chips ───────────────────
@@ -923,12 +865,12 @@
   const mask = t => typeof window.hzMaskIds === 'function' ? window.hzMaskIds(t) : t;
   const STOP = new Set('the a an and or of to in on for is are was be my me i it at by with from this that what how much does do our we your you any about there which'.split(' '));
   NLP.addTool({
-    def:{ name:'list_files', description:'List the files the person keeps in Horizon’s Notebook (statements, letters, budget templates), with their kind, size, status and the key words read in each.', input_schema:{ type:'object', properties:{}, additionalProperties:false } },
+    def:{ name:'list_files', description:'List the files the person keeps in Horizon’s Papers (statements, letters, budget templates), with their kind, size, status and the key words read in each.', input_schema:{ type:'object', properties:{}, additionalProperties:false } },
     label:() => 'Looking at your files',
     run:() => ({ files:files().map(m => { const s = statusOf(m); return { file:m.name, kind:KIND_LABEL[m.kind] || 'File', size:sizeWords(m), status:s.text + (m.why && s.key === 'cant' ? ' (' + m.why + ')' : ''), template:!!m.template, key_words:mask(m.keyLine || ''), added:new Date(m.addedAt).toISOString().slice(0, 10), on_this_device:!!local[m.id] }; }), note:files().length ? 'Use search_files or read_file to read them. Quote the words with their [ref].' : 'The Notebook has no files yet. The person can add files on the Notebook page.' }),
   });
   NLP.addTool({
-    def:{ name:'search_files', description:'Search the words read from the person’s Notebook files. Returns matching passages, each with a ref number, the file name and where it is (page or row). Quote the passage’s own words and add [ref].', input_schema:{ type:'object', properties:{ query:{ type:'string', description:'Words to look for, e.g. "pension from 65" or "interest rate".' } }, required:['query'], additionalProperties:false } },
+    def:{ name:'search_files', description:'Search the words read from the person’s files. Returns matching passages, each with a ref number, the file name and where it is (page or row). Quote the passage’s own words and add [ref].', input_schema:{ type:'object', properties:{ query:{ type:'string', description:'Words to look for, e.g. "pension from 65" or "interest rate".' } }, required:['query'], additionalProperties:false } },
     label:i => 'Searching your files' + (i && i.query ? ' for “' + cut(i.query, 30) + '”' : ''),
     run:async (input) => {
       const q = String(input.query || '').toLowerCase().trim();
@@ -954,7 +896,7 @@
     },
   });
   NLP.addTool({
-    def:{ name:'read_file', description:'Read a Notebook file’s passages in order, each with a ref number and where it is. from/to are page numbers for PDFs, row numbers for spreadsheets and CSV, paragraph or line numbers for Word and text files. Spreadsheet rows include cells by column letter, so templates can be filled.', input_schema:{ type:'object', properties:{ file:{ type:'string', description:'The file name (or part of it).' }, from:{ type:'integer' }, to:{ type:'integer' }, sheet:{ type:'string', description:'Sheet name, for spreadsheets with several sheets.' } }, required:['file'], additionalProperties:false } },
+    def:{ name:'read_file', description:'Read a file’s passages in order, each with a ref number and where it is. from/to are page numbers for PDFs, row numbers for spreadsheets and CSV, paragraph or line numbers for Word and text files. Spreadsheet rows include cells by column letter, so templates can be filled.', input_schema:{ type:'object', properties:{ file:{ type:'string', description:'The file name (or part of it).' }, from:{ type:'integer' }, to:{ type:'integer' }, sheet:{ type:'string', description:'Sheet name, for spreadsheets with several sheets.' } }, required:['file'], additionalProperties:false } },
     label:i => 'Reading ' + cut(i && i.file || 'a file', 40),
     run:async (input) => {
       const m = findFile(input.file);
@@ -978,7 +920,7 @@
   const colLetter = k => { let s = ''; k++; while(k > 0){ const r = (k - 1) % 26; s = String.fromCharCode(65 + r) + s; k = Math.floor((k - 1) / 26); } return s; };
   const colIndex = s => { let n = 0; for(const ch of s.toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
   NLP.addTool({
-    def:{ name:'fill_template', description:'Make a filled COPY of a spreadsheet or CSV template from the Notebook, with the values given. The original file is never changed, and nothing is downloaded: the person gets a "Download the filled copy" link and presses it. Read the template first with read_file to know its rows and columns.', input_schema:{ type:'object', properties:{ file:{ type:'string' }, values:{ type:'array', minItems:1, items:{ type:'object', properties:{ row:{ type:'integer', description:'The row number, as read_file gave it.' }, column:{ type:'string', description:'Column letter (e.g. B) or the column’s header words.' }, value:{ description:'Text or number to put in the cell.', type:['string','number'] }, sheet:{ type:'string' } }, required:['row','column','value'] } } }, required:['file','values'], additionalProperties:false } },
+    def:{ name:'fill_template', description:'Make a filled COPY of a spreadsheet or CSV template from Papers, with the values given. The original file is never changed, and nothing is downloaded: the person gets a "Download the filled copy" link and presses it. Read the template first with read_file to know its rows and columns.', input_schema:{ type:'object', properties:{ file:{ type:'string' }, values:{ type:'array', minItems:1, items:{ type:'object', properties:{ row:{ type:'integer', description:'The row number, as read_file gave it.' }, column:{ type:'string', description:'Column letter (e.g. B) or the column’s header words.' }, value:{ description:'Text or number to put in the cell.', type:['string','number'] }, sheet:{ type:'string' } }, required:['row','column','value'] } } }, required:['file','values'], additionalProperties:false } },
     label:i => 'Filling ' + cut(i && i.file || 'the template', 40),
     run:async (input) => {
       const m = findFile(input.file);
@@ -1028,18 +970,18 @@
     },
   });
   NLP.addTool({
-    def:{ name:'draft_note', description:'Prepare a short journal note for the person’s Notebook (for example this month’s note from their numbers). It is NOT saved: it appears in Notebook › Notes marked Draft, and the person saves or changes it.', input_schema:{ type:'object', properties:{ title:{ type:'string', description:'A short title, e.g. "November: on track, trips pinch".' }, content:{ type:'string', description:'The note, a few short plain lines in the first person.' }, tag:{ type:'string', enum:['', 'event', 'decision', 'reflection'] } }, required:['title','content'], additionalProperties:false } },
+    def:{ name:'draft_note', description:'Prepare a short journal note for the person’s Papers (for example this month’s note from their numbers). It is NOT saved: it appears in Papers marked Draft, and the person saves or changes it.', input_schema:{ type:'object', properties:{ title:{ type:'string', description:'A short title, e.g. "November: on track, trips pinch".' }, content:{ type:'string', description:'The note, a few short plain lines in the first person.' }, tag:{ type:'string', enum:['', 'event', 'decision', 'reflection'] } }, required:['title','content'], additionalProperties:false } },
     label:() => 'Drafting your note',
     run:(input) => {
       state.nlNoteDraft = { title:cut(input.title || 'Draft note', 80), content:String(input.content || '').slice(0, 4000), tag:TAGS[input.tag] ? input.tag : 'reflection', date:todayIso(), at:Date.now() };
       setTimeout(() => { persist(); redraw(); }, 0);
-      return { ok:true, note:'Shown as a Draft in Notebook › Notes. Not saved: the person presses Save. Say so in one short line, and do not repeat the whole note.' };
+      return { ok:true, note:'Shown as a Draft in Papers. Not saved: the person presses Save. Say so in one short line, and do not repeat the whole note.' };
     },
   });
   NLP.addSystem(`
 
-## The Notebook: the person's own files, notes and reports
-- The person can keep files in Horizon's Notebook (statements, letters, loan terms, budget templates). Use list_files, search_files and read_file to read them when a question may be answered by them.
+## Papers: the person's own files, notes and reports
+- The person can keep files in Horizon's Papers (statements, letters, loan terms, budget templates). Use list_files, search_files and read_file to read them when a question may be answered by them.
 - When you use something from a file, quote the file's own words in quotes and put its reference number in square brackets right after, like: “Total expected pension from age 65: 21 400 kr a month” [3]. Use only ref numbers the tools gave you, and say which file it is from.
 - A template (a spreadsheet or CSV with lines to fill) can be used to prepare plan changes with propose_changes (quote the template's words in each change's why), or filled from the plan with fill_template. After fill_template, say a filled copy is ready and end with the words: Download the filled copy
 - Never claim a file was changed, saved, sent or downloaded. Files are only read; a filled copy is a new file the person downloads.
@@ -1056,11 +998,10 @@
 
   // ── Register ──────────────────────────────────────────────────────────────
   NLP.css('nl-notebook-css', `
-#panel-nl-notebook .nb-drop { display:flex; align-items:center; justify-content:space-between; gap:12px; border:1px dashed var(--nl-edge); border-radius:10px; padding:10px 14px; margin:0 0 12px; color:var(--nl-detail); font-size:13.5px; min-width:0; }
-#panel-nl-notebook .nb-drop > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#panel-nl-notebook .nb-drop.over { border-color:var(--nl-accent); background:var(--nl-chosen); color:var(--nl-ink); }
-#panel-nl-notebook .nb-tbl td:nth-child(3) { width:1%; white-space:nowrap; }
-#panel-nl-notebook .nb-when { color:var(--nl-detail); font-size:13px; width:1%; }
+#panel-nl-notebook .nb-drop { display:none; border:1px dashed var(--nl-accent); border-radius:10px; padding:18px 14px; margin:0 0 12px; text-align:center; font-size:13.5px; }
+#panel-nl-notebook .nb-kinds { display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 14px; } #panel-nl-notebook .nb-kinds .on { background:var(--nl-black); color:#fff; } #panel-nl-notebook .nb-kinds small { font-size:12px; opacity:.7; }
+html.nl .nl-side .nb-say { font-family:var(--nl-serif); font-size:15px; color:var(--nl-ink); }
+#panel-nl-notebook .nb-drop.over { display:block; border-color:var(--nl-accent); background:var(--nl-chosen); color:var(--nl-ink); }
 #panel-nl-notebook .nb-tbl .sub { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 #panel-nl-notebook .nl-acts .nl-gp:disabled { color:var(--nl-detail); cursor:default; background:var(--nl-pill); opacity:.7; }
 #panel-nl-notebook .nl-head .nl-title { max-width:min(560px, 52vw); overflow:hidden; text-overflow:ellipsis; }
@@ -1097,18 +1038,14 @@
 #panel-nl-notebook .nb-editor .nl-field textarea { resize:vertical; font:400 15px/1.6 var(--nl-serif); min-height:180px; }
 #panel-nl-notebook .nb-editor .nl-field input[type=date] { border:0; background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); outline:0; padding:2px 0; }
 #panel-nl-notebook .nb-pills { display:flex; gap:6px; flex-wrap:wrap; }
-html.nl .nl-side .nb-g-cap { font-size:12.5px; color:var(--nl-detail); margin-bottom:6px; }
-html.nl .nl-side .nb-pq { display:block; font-weight:400; font-size:13px; margin-top:1px; }
 @media (max-width:1300px){ #panel-nl-notebook .nl-wrap { padding-left:18px; padding-right:18px; } #panel-nl-notebook .nl-sheet-page { margin:0 -18px -40px; } #panel-nl-notebook .nl-paper { padding:22px 24px; } }
 `);
   NLP.register({
-    panel:P, section:'notebook', label:'Notebook',
+    panel:P, section:'notebook', label:'Papers',
     render,
     overview(){
-      const tab = NLP.tabOf(P, 'files');
-      if(tab === 'notes') return notesOverview();
-      if(tab === 'reports') return reportsOverview();
-      return filesOverview();
+      const v = viewNow();
+      return v === 'file' ? fileOverview(fileById(ui().open)) : v === 'note' ? notesOverview() : v === 'report' ? reportsOverview() : paperOverview();
     },
   });
 

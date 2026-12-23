@@ -18,12 +18,12 @@
     { key:'money', label:'Money', mark:['credit-card','steel'], tabs:[
       ['This month','nl-money','plan',['bank','history','waiting']], ['Next 12 months','nl-money','forecast'], ['Trips','nl-plans','trips'], ['Years ahead','nl-money','years']] },
     { key:'future', label:'Future', mark:['compass','violet'], tabs:[
-      ['Retirement','nl-future','runway',['wall']], ['Accounts','nl-future','accounts'], ['Try a change','nl-future','change',['goals']], ['Places','nl-plans','places']] },
+      ['Retirement','nl-future','runway',['wall']], ['Accounts','nl-future','accounts',['networth']], ['Try a change','nl-future','change',['goals']], ['Places','nl-plans','places']] },
     { key:'papers', label:'Papers', mark:['card-index-dividers','amber'], tabs:[['Papers','nl-notebook','papers']] },
     { key:'settings', label:'Settings', mark:['gear','grey'], tabs:[['Your plan','nl-yourplan',''], ['This app','nl-settings','app']] },
   ];
   // Names of the views that have no tab of their own.
-  const SUB = { 'nl-today/review':'Full review', 'nl-money/bank':'Bank files', 'nl-money/history':'Changes to the plan', 'nl-money/waiting':'Waiting for you two', 'nl-future/goals':'Goals', 'nl-future/wall':'Life wall' };
+  const SUB = { 'nl-today/review':'Full review', 'nl-money/bank':'Bank files', 'nl-money/history':'Changes to the plan', 'nl-money/waiting':'Waiting for you two', 'nl-future/goals':'Goals', 'nl-future/wall':'Life wall', 'nl-future/networth':'Net worth' };
   const first = d => d.tabs[0];
   const same = (t, panel, tab) => t[1] === panel && (!t[2] || t[2] === tab || (t[3] || []).includes(tab));
   // { door, tab, sub } of a page. A page with no known tab belongs to the first tab that shows it.
@@ -94,6 +94,13 @@
   if(typeof renderPanel === 'function'){ const was = renderPanel; renderPanel = function(){ const r = was.apply(this, arguments); drawMoney(); return r; }; }   // a new currency or money view redraws the open page: the bar follows
   drawMoney();
 
+  // ── "+ Add": one button that asks which kind ──────────────────────────────
+  NLP.addMenu = (label, items) => `<span class="nl-addw"><button type="button" class="nl-gp" aria-haspopup="true" aria-expanded="false" onclick="NLP.openMenu(this)">${H(label)}</button><span class="nl-pop nl-addpop" hidden>${items.map(x => `<button type="button" class="nl-opt" onclick="NLP.closeMenus();${H(x.go)}">${NLP.mk(x.icon, 'grey', 's')}<span><b>${H(x.label)}</b><span class="sub">${H(x.sub || '')}</span></span></button>`).join('')}</span></span>`;
+  NLP.closeMenus = () => { let n = 0; document.querySelectorAll('.nl-addpop:not([hidden])').forEach(p => { p.hidden = true; n++; p.previousElementSibling.setAttribute('aria-expanded', 'false'); }); return n; };
+  NLP.openMenu = b => { const p = b.nextElementSibling, was = !p.hidden; NLP.closeMenus(); if(was) return; p.hidden = false; b.setAttribute('aria-expanded', 'true'); const f = p.querySelector('button'); if(f) f.focus(); };
+  document.addEventListener('click', e => { if(!(e.target.closest && e.target.closest('.nl-addw'))) NLP.closeMenus(); });
+  document.addEventListener('keydown', e => { if(e.key !== 'Escape') return; const b = document.querySelector('.nl-addw [aria-expanded="true"]'); if(b && NLP.closeMenus()){ e.nlDone = true; b.focus(); } }, true);
+
   // ── The quiet waves over the side panel ──────────────────────────────────
   (function(){
     const side = document.getElementById('nl-side'); if(!side || side.querySelector('.nl-wave')) return;
@@ -132,6 +139,8 @@ html.nl .nl-bar .nl-txt { border:0; background:transparent; color:rgba(255,255,2
 html.nl .nl-bar .nl-txt:hover, html.nl .nl-bar .nl-txt[aria-expanded="true"], html.nl .nl-bar .nl-txt[aria-current="page"] { background:rgba(255,255,255,.14); color:#fff; }
 .nl-pop { position:absolute; right:20px; top:46px; width:min(340px, calc(100vw - 24px)); background:var(--nl-surface); color:var(--nl-ink); border:1px solid var(--nl-line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.14); padding:14px 16px; z-index:60; display:flex; flex-direction:column; gap:10px; font:14px/1.45 var(--nl-sans); box-sizing:border-box; }
 .nl-pop[hidden] { display:none; } .nl-pop .nl-seg { align-self:flex-start; } .nl-pop .sub { font-size:12.5px; color:var(--nl-detail); }
+html.nl .nl-addw { position:relative; display:inline-flex; } html.nl .nl-addpop { top:calc(100% + 6px); right:0; width:min(290px, calc(100vw - 32px)); padding:6px; gap:0; text-align:left; } html.nl .nl-addpop .nl-opt { justify-content:flex-start; border-top:0; border-radius:8px; }
+html.nl .nl-flinks { margin:16px 0 0; font-size:13.5px; display:flex; gap:18px; flex-wrap:wrap; }
 html.nl .nl-pop :focus-visible { outline-color:var(--nl-accent); }
 /* the side panel */
 .nl-wave { position:absolute; left:0; right:0; top:0; width:100%; height:84px; pointer-events:none; }

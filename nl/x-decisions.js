@@ -1,4 +1,4 @@
-/* ══ NEW LOOK (L+S) · Notebook › Decisions ═════════════════════════════════
+/* ══ NEW LOOK (L+S) · Papers › Decisions ═════════════════════════════════
    A diary of the big choices and the reason for each, in the person's own
    words. Horizon adds a line by itself when the retirement age, the
    lifestyle, the monthly saving or the plan's length changes (whoever
@@ -44,7 +44,7 @@
 
   function status(d){
     if(d.mode === 'never') return { key:'never', text:'Never ask', kind:'grey' };
-    if(!d.why) return { key:'why', text:'Add your reason', kind:'amber' };
+    if(!d.why) return { key:'why', text:'No reason yet', kind:'amber' };
     const pct = X.figNow().pct, since = d.keptAt || d.at;
     if(d.snap && d.snap.pct != null && pct != null && Math.abs(pct - d.snap.pct) >= 5) return { key:'check', text:'Check again', kind:'amber', why:'moved' };
     if(Date.now() - since > 365 * DAY) return { key:'check', text:'Check again', kind:'amber', why:'year' };
@@ -52,45 +52,25 @@
   }
   X.decisionsToCheck = () => list().filter(d => status(d).key === 'check').map(d => ({ id:d.id, what:d.what, why:d.why, sig:(d.keptAt || d.at) + ':' + X.figNow().pct }));
 
-  function editor(d){
-    return `<tr class="nld-ed"><td></td><td colspan="3"><div class="nlx-form"><div class="nl-field"><span class="lb">Why you decided this</span><input type="text" id="nld-why" maxlength="240" value="${H(d.why || '')}" placeholder="In your own words" onkeydown="if(event.key==='Enter')NLDC.saveWhy('${X.js(d.id)}')"><span></span></div>` +
-      `<div class="acts">${NLP.blackBtn('Save the reason', `NLDC.saveWhy('${X.js(d.id)}')`)}${NLP.link('Cancel', 'NLDC.close()')}</div></div></td></tr>`;
-  }
-  function render(){
-    const u = U(), ds = list();
-    let h = '';
-    if(u.decNew) h += `<div class="nlx-form"><div class="nl-field"><span class="lb">What you decided</span><input type="text" id="nld-what" maxlength="120" placeholder="Keep the flat, not sell it"><span></span></div>` +
+  // The page around this is nl/notebook.js: one list of papers. Here: a decision's
+  // line in it, the box for the reason (under its row) and the form for a new one.
+  const editor = id => { const d = byId(id); return !d || String(U().decOpen) !== d.id ? '' : `<tr class="nld-ed"><td colspan="2"><div class="nlx-form"><div class="nl-field"><span class="lb">Why you decided this</span><input type="text" id="nld-why" maxlength="240" value="${H(d.why || '')}" placeholder="In your own words" onkeydown="if(event.key==='Enter')NLDC.saveWhy('${X.js(d.id)}')"><span></span></div>` +
+      `<div class="acts">${NLP.blackBtn('Save the reason', `NLDC.saveWhy('${X.js(d.id)}')`)}${NLP.link('Cancel', 'NLDC.close()')}</div></div></td></tr>`; };
+  const form = () => !U().decNew ? '' : `<div class="nlx-form"><div class="nl-field"><span class="lb">What you decided</span><input type="text" id="nld-what" maxlength="120" placeholder="Keep the flat, not sell it"><span></span></div>` +
       `<div class="nl-field"><span class="lb">Why</span><input type="text" id="nld-nwhy" maxlength="240" placeholder="In your own words" onkeydown="if(event.key==='Enter')NLDC.saveNew()"><span></span></div>` +
       `<div class="acts">${NLP.blackBtn('Save this decision', 'NLDC.saveNew()')}${NLP.link('Cancel', 'NLDC.add()')}</div></div>`;
-    if(!ds.length){
-      if(!u.decNew) h += NLP.empty('No decisions yet. When you change your retirement age, lifestyle or saving, Horizon adds a line here and asks for your reason. You can also write your own.', NLP.pill('+ New decision', 'NLDC.add()'));
-      return h;
-    }
-    h += `<div class="nl-tbl-wrap"><table class="nl-tbl nld-tbl"><thead><tr><th></th><th>Decision and the reason you gave</th><th class="st">Status</th><th class="r">When</th></tr></thead><tbody>${ds.map((d, i) => {
-      const s = status(d);
-      const sub = d.why ? NLP.quote(d.why) : `<span class="nl-inrow">${NLP.link('Add your reason', `NLDC.open('${X.js(d.id)}')`)}</span>`;
-      return `<tr data-nl-row="${H(d.id)}"><td class="mk">${i + 1}</td><td><span class="nm">${H(d.what)}</span><span class="sub">${sub}</span></td><td class="st">${NLP.badge(s.text, s.kind)}</td><td class="r">${H(X.monthYear(d.at))}</td></tr>` + (String(u.decOpen) === d.id ? editor(d) : '');
-    }).join('')}</tbody></table></div>`;
-    return h;
-  }
-  function overview(){
-    const u = U(), ds = list(), d = u.chosen != null ? byId(u.chosen) : null;
-    if(!d){
-      const chk = ds.filter(x => status(x).key === 'check').length, why = ds.filter(x => status(x).key === 'why').length;
-      const first = ds.find(x => status(x).key === 'check') || ds.find(x => status(x).key === 'why');
-      return { headline:ds.length ? `${ds.length} ${X.plural(ds.length, 'decision', 'decisions')} kept. ${chk ? `${chk} to look at again.` : why ? `${why} ${X.plural(why, 'has', 'have')} no reason yet.` : 'All still hold.'}` : 'Keep your big choices here, with the reason for each.',
-        graphic:NLP.counts([{ value:ds.length - chk - why, label:'still hold', kind:'ok' }, { value:chk, label:'check again', kind:chk ? 'on' : '' }, { value:why, label:'need a reason', kind:why ? 'on' : '' }]),
-        groups:first ? [{ title:'Next', rows:[X.door(H(first.what), status(first), { label:'Show this one', onclick:`NLDC.pick('${X.js(first.id)}')` })] }] : [],
-        button:first ? { label:'Show the first one', onclick:`NLDC.pick('${X.js(first.id)}')` } : { label:'Write a decision', onclick:'NLDC.add(true)' } };
-    }
+  const papers = () => list().map(d => { const s = status(d); return { id:d.id, name:d.what, at:d.at, sub:d.why ? `“${d.why}”` : '', flag:s.key === 'ok' || s.key === 'never' ? null : s }; });
+  function overview(id0){
+    const d = byId(id0);
+    if(!d) return { headline:'Keep your big choices here, with the reason for each.', groups:[], button:{ label:'Write a decision', onclick:'NLDC.add(true)' } };
     const s = status(d), pct = X.figNow().pct, L = X.figNow().lifeExp, id = X.js(d.id);
     const had = d.snap && d.snap.pct != null;
     const headline = had && pct != null ? (d.snap.pct === pct ? `${NLP.h(d.what)}. The plan is as sure today as it was then: ${pct} of 100 futures last to ${L}.` : `You decided this when ${d.snap.pct} of 100 futures lasted. Today it is ${pct}.`) : NLP.h(d.what) + '.';
     const graphic = had && pct != null ? X.bars2([{ label:X.monthYear(d.keptAt || d.at), pct:d.snap.pct, value:d.snap.pct + ' of 100', soft:true }, { label:'Today', pct, value:pct + ' of 100' }]) : '';
-    const groups = [{ title:'Your reason', rows:[X.door(d.why ? NLP.quote(d.why) : 'None written yet', null, { label:d.why ? 'Change the reason' : 'Write the reason', onclick:`NLDC.open('${id}')` })] }];
+    const groups = [{ title:'Your reason', rows:[X.door(d.why ? NLP.quote(d.why) : 'None written yet')] }, { title:'Used by', rows:[X.door(d.key === 'save' ? 'Money, This month' : d.key ? 'Future, Retirement' : 'Only you', null, d.key ? { label:'Open it', onclick:d.key === 'save' ? "NLP.to('nl-money','plan','sav')" : "NLP.view('nl-future','runway')" } : null, d.key ? 'The number and the reason for it' : 'You wrote this one yourself')] }];
     const hold = [];
     if(s.key === 'check') hold.push(X.door(H(s.why === 'year' ? 'A year has passed since you decided' : 'The plan has moved since you decided'), s, { label:'Keep the decision', onclick:`NLDC.keep('${id}')` }, H('Horizon notes today’s figures and asks again only if they move.')));
-    if(d.key === 'age' && window.NLC) hold.push(X.door(H(`See ${d.now} and ${d.was} side by side`), null, { label:'Open the two futures', onclick:`NLDC.compare('${id}')` }));
+    if(d.key === 'age' && window.NLC) hold.push(X.door(H(`See ${d.now} and ${d.was} side by side`), null, { label:'Try it next to my plan', onclick:`NLDC.compare('${id}')` }));
     hold.push(X.door(d.mode === 'never' ? 'Horizon never asks about this one' : 'Stop asking about this one', null, { label:d.mode === 'never' ? 'Ask again' : 'Never ask', onclick:`NLDC.never('${id}')` }));
     groups.push({ title:'Does it still hold?', rows:hold });
     const button = !d.why ? { label:'Write the reason', onclick:`NLDC.open('${id}')` } : s.key === 'check' ? { label:'Keep the decision', onclick:`NLDC.keep('${id}')` } : { label:'Change the reason', onclick:`NLDC.open('${id}')` };
@@ -99,7 +79,8 @@
   const focus = id => setTimeout(() => { const i = document.getElementById(id); if(i){ i.focus(); i.scrollIntoView({ block:'nearest' }); } }, 0);
 
   window.NLDC = {
-    add(force){ const u = U(); u.decNew = force ? true : !u.decNew; u.decOpen = null; if(NLP.tabOf(P) !== 'decisions') u.tab = 'decisions'; NLP.renderPage(P); focus('nld-what'); },
+    papers, editor, form, overview, adding:() => !!U().decNew,
+    add(force){ const u = U(); u.decNew = force ? true : !u.decNew; u.decOpen = null; if(state.activePanel !== P || NBK.isOpen()) NLP.view(P, 'papers', true); else NLP.renderPage(P); focus('nld-what'); },
     saveNew(){
       const w = document.getElementById('nld-what'), y = document.getElementById('nld-nwhy');
       const what = w ? w.value.replace(/\s+/g, ' ').trim() : '', why = y ? y.value.replace(/\s+/g, ' ').trim() : '';
@@ -110,7 +91,7 @@
       save(); NLP.toast('Decision kept');
     },
     pick(id){ const u = U(); u.chosen = String(id); NLP.renderPage(P); const r = document.querySelector(`#panel-${P} [data-nl-row="${CSS.escape(String(id))}"]`); if(r) r.scrollIntoView({ block:'nearest' }); },
-    open(id){ const u = U(); u.chosen = String(id); u.decOpen = String(u.decOpen) === String(id) ? null : String(id); u.decNew = false; NLP.renderPage(P); focus('nld-why'); },
+    open(id){ const u = U(); u.chosen = String(id); u.decOpen = String(u.decOpen) === String(id) ? null : String(id); u.decNew = false; if(state.activePanel !== P) NLP.view(P, 'decisions', true); else NLP.renderPage(P); focus('nld-why'); },
     close(){ U().decOpen = null; NLP.renderPage(P); },
     saveWhy(id){
       const d = byId(id), i = document.getElementById('nld-why'); if(!d || !i) return;
@@ -124,6 +105,4 @@
       NLP.toast('Decision removed', '', { label:'Undo', fn:() => { X.store().decisions.splice(at, 0, d); save(); } }); },
   };
 
-  NLP.addTab(P, { key:'decisions', label:'Decisions', keep:true, count:() => list().length, render, overview, actions:() => NLP.pill('+ New decision', 'NLDC.add()'),
-    wire(body){ NLP.rows(body.querySelector('.nld-tbl tbody'), P, id => NLDC.open(id)); } });
 })();

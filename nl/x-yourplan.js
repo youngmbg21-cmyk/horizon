@@ -1,12 +1,10 @@
-/* ══ NEW LOOK (L+S) · Set up your plan ══════════════════════════════════════
-   One page with every setting of the plan, in the order you would set them
-   up: about you · money in · money out · saving · retirement · assumptions.
-   Each row says what the setting does, where else it shows, its status and
-   its value. Press a row: the side panel explains it and, for a simple value,
-   lets you change it right there (the black button at the bottom saves it;
-   it shows what the change would do first). Bigger things (income lines,
-   costs, accounts, pensions) open the page where they live.
-   Values are the app's own: nothing here is stored twice.                 */
+/* ══ NEW LOOK (L+S) · Settings › Your plan ═══════════════════════════════════
+   The plan in six parts: about you · money in · money out · saving · pensions
+   · retirement. Press a part: the side panel lists what is in it, each with its
+   value; press one to change it right there (the black button saves, and shows
+   first what the change would do). Bigger things (income lines, costs,
+   accounts) open the page where they live. Values are the app's own: nothing
+   here is stored twice.                                                    */
 (function(){
   'use strict';
   if(!window.NLX) return;
@@ -14,14 +12,18 @@
   const U = () => NLP.ui(P);
   const M = v => NLP.money(Math.round(Number(v) || 0));
   const num = v => Number(v) || 0;
-  const STEPS = ['About you', 'Money in', 'Money out', 'Saving', 'Retirement', 'Assumptions'];
+  const STEPS = ['About you', 'Money in', 'Money out', 'Saving', 'Pensions', 'Retirement'];
+  const ICON = ['bust-in-silhouette', 'inbox-tray', 'outbox-tray', 'dollar-banknote', 'shield', 'beach-with-umbrella'];
+  // The chosen row is a part ('p3'); the setting being changed in the panel is u.set.
+  const part = i => 'p' + i;
+  const cur = () => { const u = U(), r = u.set ? byId(u.set) : null; return r && part(r.step) === u.chosen && (!r.hidden || !r.hidden()) ? r : null; };
   const inv = () => (state.externalAssets || []).filter(a => (a.assetType || 'investment') === 'investment');
   const pens = () => (state.externalAssets || []).filter(a => a.assetType === 'pension');
   const sum = list => (list || []).reduce((t, i) => t + num(i.amount), 0);
   const names = (list, n) => { const a = (list || []).map(i => i.name).filter(Boolean); return a.slice(0, n).join(', ') + (a.length > n ? '…' : ''); };
   const pct = v => (Math.round(num(v) * 10) / 10).toLocaleString('en-GB') + '% a year';
-  const goMoney = filt => { const u = NLP.ui('nl-money'); u.tab = 'plan'; u.filt = filt; u.chosen = filt === 'savings' ? 'sav' : null; u.open = null; NLP.go('nl-money'); };
-  const goFuture = (tab, row) => { const u = NLP.ui('nl-future'); u.tab = tab; u.chosen = row || null; u.open = null; NLP.go('nl-future'); };
+  const goMoney = filt => { if(filt === 'savings') NLP.to('nl-money', 'plan', 'sav'); else NLP.view('nl-money', 'plan'); };
+  const goFuture = (tab, row) => { if(row) NLP.to('nl-future', tab, row); else NLP.view('nl-future', tab); };
   const ST = { done:['Done', 'green'], needed:['Needed', 'amber'], check:['Check', 'amber'], dflt:['Default', 'grey'], opt:['Optional', 'grey'], unsaved:['Not saved', 'steel'] };
   // About you: answered with Setup's own editors (nl/setup.js, window.NLS).
   const S = () => window.NLS || null;
@@ -34,7 +36,7 @@
     { id:'name', step:0, name:'Your name', what:'What Horizon calls you', setup:['name'],
       status:() => setupStatus(['name']), value:() => short(S() ? S().val('name') : state.userName, 28) || 'Not given' },
     { id:'home', step:0, name:'Citizenship and home', what:'Sets the tax and pension rules', setup:['citizenship','homeBase'],
-      status:() => setupStatus(['citizenship','homeBase']), value:() => { const s = S(), c = s ? s.val('citizenship') : state.citizenship, h = s ? s.val('homeBase') : state.homeBase; return c || h ? [c, h].filter(Boolean).map(x => s ? s.countryName(x) : x).join(' · ') : 'Not given'; } },
+      status:() => setupStatus(['citizenship','homeBase']), value:() => { const s = S(), c = s ? s.val('citizenship') : state.citizenship, h = s ? s.val('homeBase') : state.homeBase; return c || h ? [c, h !== c ? h : ''].filter(Boolean).map(x => s ? s.countryName(x) : x).join(' · ') : 'Not given'; } },
     { id:'age', step:0, name:'Your date of birth', what:'Counts the years until you retire', setup:['age'],
       status:() => setupStatus(['age']), value:() => { const a = S() ? S().curAge() : num(state.currentAge); return a ? String(a) : 'Not given'; } },
     { id:'household', step:0, name:'Household', what:'Single, partner, married… and how many of you', setup:['household'],
@@ -45,37 +47,37 @@
       status:() => setupStatus(['children']), value:() => { const s = S(); if(!s) return ''; const k = s.kids(); return k.has === false ? 'No children' : k.has ? `${k.list.length} ${X.plural(k.list.length, 'child', 'children')}` : 'Not given'; } },
     { id:'goals', step:0, name:'Goals', what:'A house, a long trip, retiring early…', setup:['goals'],
       status:() => setupStatus(['goals']), value:() => short(S() ? S().val('goals') : '', 28) || 'Not given' },
-    { id:'income', step:1, name:'Income', what:'Each person’s pay, each month, after tax', where:'Money plan › Income', go:() => goMoney('income'),
+    { id:'income', step:1, name:'Income', what:'Each person’s pay, each month, after tax', where:'Money, This month', go:() => goMoney('income'),
       status:() => sum(state.baseIncome) > 0 ? 'done' : 'needed', value:() => M(sum(state.baseIncome)) },
-    { id:'costs', step:2, name:'Monthly costs', what:() => (state.baseExpenses || []).length ? `${(state.baseExpenses || []).length} lines: ${names(state.baseExpenses, 3)}` : 'Rent or mortgage, food, bills', where:'Money plan › Expenses', go:() => goMoney('expenses'),
+    { id:'costs', step:2, name:'Monthly costs', what:() => (state.baseExpenses || []).length ? `${(state.baseExpenses || []).length} lines: ${names(state.baseExpenses, 3)}` : 'Rent or mortgage, food, bills', where:'Money, This month', go:() => goMoney('expenses'),
       status:() => (state.baseExpenses || []).length ? 'done' : 'needed', value:() => M(sum(state.baseExpenses)) },
-    { id:'trips', step:2, name:'Trips', what:'Paid from the Fun Fund', where:'Plans › Trips', go:() => X.go('nl-plans', 'trips'),
+    { id:'trips', step:2, name:'Trips', what:'Paid from the Fun Fund', where:'Money, Trips', go:() => NLP.view('nl-plans', 'trips'),
       status:() => (state.trips || []).length ? 'done' : 'opt', value:() => { const n = (state.trips || []).length; return n ? `${n} ${X.plural(n, 'trip', 'trips')}` : 'None yet'; } },
-    { id:'saving', step:3, name:'Saving each month', what:'Put aside before the Fun Fund. It grows until you retire', where:'Money plan › Savings', go:() => goMoney('savings'),
+    { id:'saving', step:3, name:'Saving each month', what:'Put aside before the Fun Fund. It grows until you retire', where:'Money, This month', go:() => goMoney('savings'),
       status:() => num(state.baseSavings) > 0 ? 'done' : 'check', value:() => M(state.baseSavings),
       edit:{ kind:'money', key:'baseSavings', record:true, get:() => num(state.baseSavings), apply:(s, v) => { s.baseSavings = v; } } },
-    { id:'accounts', step:3, name:'Accounts', what:() => inv().length ? names(inv(), 3) : 'Savings and investment accounts you already have', where:'Future › Accounts', go:() => goFuture('accounts'),
+    { id:'accounts', step:3, name:'Accounts', what:() => inv().length ? names(inv(), 3) : 'Savings and investment accounts you already have', where:'Future, Accounts', go:() => goFuture('accounts'),
       status:() => inv().length ? 'done' : 'opt', value:() => inv().length ? `${inv().length} ${X.plural(inv().length, 'account', 'accounts')}` : 'None yet' },
-    { id:'growth', step:3, name:'How fast your savings grow', what:'Each year, until you retire', where:'Future › Accounts', go:() => goFuture('accounts', 'sav'),
+    { id:'growth', step:3, name:'How fast your savings grow', what:'Each year, until you retire', where:'Future, Accounts', go:() => goFuture('accounts', 'sav'),
       status:() => num(state.growthRate) === 7 ? 'dflt' : 'done', value:() => pct(state.growthRate),
       edit:{ kind:'pct', key:'growthRate', min:0, max:30, get:() => num(state.growthRate), apply:(s, v) => { s.growthRate = v; } } },
-    { id:'pensions', step:3, name:'Pensions', what:'What each pays, and from what age', where:'Future › Accounts', go:() => goFuture('accounts'),
+    { id:'pensions', step:4, name:'Pensions', what:'What each pays, and from what age', where:'Future, Accounts', go:() => goFuture('accounts'),
       status:() => pens().length ? 'done' : 'needed', value:() => pens().length ? `${pens().length} ${X.plural(pens().length, 'pension', 'pensions')}` : 'None' },
-    { id:'retire', step:4, name:'Retire at', what:'The age you stop work', where:'Future › Runway', go:() => goFuture('runway'),
+    { id:'retire', step:5, name:'Retire at', what:'The age you stop work', where:'Future, Retirement', go:() => goFuture('runway'),
       status:() => num(state.retirementAge) > 0 ? 'done' : 'needed', value:() => String(state.retirementAge || ''),
       edit:{ kind:'int', key:'retirementAge', record:true, min:() => num(state.currentAge) + 1, max:() => num(state.lifeExp || 90) - 1, get:() => num(state.retirementAge), apply:(s, v) => { s.retirementAge = v; } } },
-    { id:'spend', step:4, name:'Spending in retirement', what:'Each month, after tax, in today’s money', where:'Future › Runway', go:() => goFuture('runway', 'spend'),
+    { id:'spend', step:5, name:'Spending in retirement', what:'Each month, after tax, in today’s money', where:'Future, Retirement', go:() => goFuture('runway', 'spend'),
       status:() => num(X.figNow().spendM) > 0 ? 'done' : 'needed', value:() => num(X.figNow().spendM) > 0 ? M(X.figNow().spendM) : 'Not given' },
-    { id:'lifestyle', step:4, name:'Lifestyle in retirement', what:'Lean, Baseline or Comfortable spending', where:'Future › Runway', go:() => goFuture('runway'),
+    { id:'lifestyle', step:5, name:'Lifestyle in retirement', what:'Lean, Baseline or Comfortable spending', where:'Future, Retirement', go:() => goFuture('runway'),
       status:() => 'done', value:() => X.SC[state.retirementScenario || 'baseline'],
       edit:{ kind:'pick', key:'retirementScenario', record:true, opts:[['lean', 'Lean'], ['baseline', 'Baseline'], ['comfortable', 'Comfortable']], get:() => state.retirementScenario || 'baseline', apply:(s, v) => { s.retirementScenario = v; } } },
-    { id:'inflation', step:5, name:'Inflation', what:'How fast prices rise', where:'Settings › General', go:() => window.nlSettingsShow && nlSettingsShow('inflationRate'),
+    { id:'inflation', step:5, name:'Inflation', what:'How fast prices rise', where:'Settings, This app', go:() => window.nlSettingsShow && nlSettingsShow('inflationRate'),
       status:() => num(state.inflationRate) === 2 ? 'dflt' : 'done', value:() => pct(state.inflationRate),
       edit:{ kind:'pct', key:'inflationRate', min:0, max:30, get:() => num(state.inflationRate), apply:(s, v) => { s.inflationRate = v; } } },
-    { id:'postgrowth', step:5, name:'Growth after retiring', what:'Usually lower: money is kept safer once you live on it', where:'Settings › General', go:() => window.nlSettingsShow && nlSettingsShow('retirementPostGrowth'),
+    { id:'postgrowth', step:5, name:'Growth after retiring', what:'Usually lower: money is kept safer once you live on it', where:'Settings, This app', go:() => window.nlSettingsShow && nlSettingsShow('retirementPostGrowth'),
       status:() => num(state.retirementPostGrowth ?? 4) === 4 ? 'dflt' : 'done', value:() => pct(state.retirementPostGrowth ?? 4),
       edit:{ kind:'pct', key:'retirementPostGrowth', min:0, max:30, get:() => num(state.retirementPostGrowth ?? 4), apply:(s, v) => { s.retirementPostGrowth = v; } } },
-    { id:'lifeexp', step:5, name:'Plan until age', what:'How long the money must last', where:'Settings › General', go:() => window.nlSettingsShow && nlSettingsShow('lifeExp'),
+    { id:'lifeexp', step:5, name:'Plan until age', what:'How long the money must last', where:'Settings, This app', go:() => window.nlSettingsShow && nlSettingsShow('lifeExp'),
       status:() => num(state.lifeExp || 90) === 90 ? 'dflt' : 'done', value:() => String(state.lifeExp || 90),
       edit:{ kind:'int', key:'lifeExp', record:true, min:() => Math.max(50, num(state.retirementAge) + 1), max:() => 120, get:() => num(state.lifeExp || 90), apply:(s, v) => { s.lifeExp = v; } } },
   ];
@@ -89,30 +91,34 @@
   const maxOf = e => typeof e.max === 'function' ? e.max() : e.max;
 
   // ── The page ─────────────────────────────────────────────────────────────
+  const inPart = i => vis().filter(r => r.step === i);
+  const FALL = ['Name, home, household', 'Pay and other income', 'Costs and trips', 'Savings and investments', 'What they pay, and from what age', 'Age, lifestyle and spending'];
+  function partState(i){
+    const rows = inPart(i), st = rows.map(stOf);
+    if(i === 4 && !pens().length) return { key:'missing', text:'Missing', kind:'amber' };
+    if(st.includes('needed')) return { key:'missing', text:'Missing', kind:'amber' };
+    if(st.includes('unsaved')) return { key:'unsaved', text:'Not saved', kind:'amber' };
+    if(st.includes('check')) return { key:'check', text:'Check', kind:'amber' };
+    return { key:'done', text:'Done', kind:'green' };
+  }
+  const val = id => { const r = byId(id); try { return String(txt(r, 'value')); } catch(_){ return ''; } };
+  const partSub = i => i === 0 ? [val('name'), val('home').replace(' · ', ', ')].filter(v => v && v !== 'Not given').join(' · ') || FALL[0]
+    : i === 1 ? (sum(state.baseIncome) ? `${val('income')} a month` : FALL[1]) : i === 2 ? `${val('costs')} a month, ${(state.trips || []).length ? val('trips') : 'no trips'}`
+    : i === 3 ? `${val('saving')} a month, ${inv().length ? val('accounts') : 'no accounts'}` : i === 4 ? (pens().length ? val('pensions') : FALL[4]) : `Stop work at ${val('retire')}, ${val('lifestyle').toLowerCase()} lifestyle`;
   function render(host){
-    const u = U(), tab = NLP.tabOf(P, 'all');
-    const all = vis(), nNeed = all.filter(isOpen).length, nOpt = all.filter(isOpt).length, nDone = all.length - nNeed - nOpt;
-    const shown = all.filter(r => tab === 'needed' ? isOpen(r) : tab === 'optional' ? isOpt(r) : tab === 'done' ? !isOpen(r) && !isOpt(r) : true);
-    let body = '', n = 0;
-    STEPS.forEach((step, si) => {
-      const rows = shown.filter(r => r.step === si); if(!rows.length) return;
-      body += `<tr class="nly-grp"><td colspan="4">${si + 1} · ${H(step)}</td></tr>`;
-      rows.forEach(r => { n++; const s = ST[stOf(r)];
-        body += `<tr data-nl-row="${r.id}"><td class="mk">${all.indexOf(r) + 1}</td><td><span class="nm">${H(r.name)}</span><span class="sub">${H(txt(r, 'what'))}${r.where ? ' · on ' + H(r.where) : ''}</span></td><td class="st">${NLP.badge(s[0], s[1])}</td><td class="r">${H(txt(r, 'value'))}</td></tr>`; });
-    });
-    host.innerHTML = `<div class="nl-wrap nly">${NLP.head({ title:'Set up your plan', panel:P, tabs:[
-      { key:'all', label:'All', count:all.length, on:tab === 'all' },
-      { key:'needed', label:'Needed', count:nNeed, on:tab === 'needed' },
-      { key:'optional', label:'Optional', count:nOpt, on:tab === 'optional' },
-      { key:'done', label:'Done', count:nDone, on:tab === 'done' } ] })}
-      ${n ? `<div class="nl-tbl-wrap"><table class="nl-tbl nly-tbl"><thead><tr><th></th><th>Setting, what it does and where else it shows</th><th class="st">Status</th><th class="r">Now</th></tr></thead><tbody>${body}</tbody></table></div>`
-        : NLP.empty(tab === 'needed' ? 'Nothing is needed. Your plan is set up.' : tab === 'optional' ? 'Nothing optional is left empty.' : 'Nothing here yet.')}</div>`;
-    NLP.rows(host.querySelector('.nly-tbl tbody'), P, () => setTimeout(() => { const i = document.getElementById('nly-in'); if(i){ i.focus(); if(i.select) i.select(); } }, 0));
-    void u;
+    const u = U(), ids = STEPS.map((_, i) => part(i));
+    if(u.chosen != null && !ids.includes(u.chosen)){ const r = byId(u.chosen); if(r){ u.set = r.id; u.chosen = part(r.step); } }   // an older link to one setting
+    if(u.chosen == null || !ids.includes(u.chosen)){ const i = STEPS.findIndex((_, k) => partState(k).key !== 'done'); u.chosen = part(S() && S().firstRun() ? 0 : i < 0 ? 0 : i); u.set = null; }
+    host.innerHTML = `<div class="nl-wrap nly">${NLP.head({ title:'Settings', panel:P, tabs:[{ key:'', on:true }] })}
+      <div class="nl-tbl-wrap"><table class="nl-tbl nly-tbl"><thead><tr><th>Your plan in six parts</th><th class="st">Status</th></tr></thead><tbody>${STEPS.map((x, i) => { const s = partState(i), ok = s.key === 'done';
+        return `<tr data-nl-row="${part(i)}"><td>${NLP.cell(NLP.mk(ICON[i], ok ? 'green' : 'amber', ok ? '' : 'owed'), x, partSub(i))}</td><td class="st">${NLP.badge(s.text, s.kind)}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+    const body = host.querySelector('.nly-tbl tbody');
+    // A press on a part always shows the whole part first.
+    body.addEventListener('click', e => { if(e.target.closest('[data-nl-row]')) U().set = null; }, true);
+    NLP.rows(body, P, () => { U().set = null; NLP.refreshPanel(); });
   }
 
   // ── The side panel ───────────────────────────────────────────────────────
-  const stepBar = now => `<div class="nly-steps">${STEPS.map((s, i) => `<i class="${i < now ? 'ok' : i === now ? 'now' : ''}"></i>`).join('')}</div><p class="nly-stepn">Step ${now + 1} of 6: ${H(STEPS[now])}</p>`;
   const shownOf = (e, v) => e.kind === 'money' ? String(X.shown(v)) : e.kind === 'pct' ? String(v) : String(v == null ? '' : v);
   function typed(r){
     const e = r.edit, u = U();
@@ -154,32 +160,30 @@
     return `<div class="nly-field"><span class="lb">${H(e.kind === 'text' ? 'Name' : 'Change to')}</span><span><input type="text" id="nly-in" class="${e.kind === 'text' ? 'nly-text' : 'nl-num-in'}" ${e.kind === 'text' ? 'maxlength="40" placeholder="What should Horizon call you?"' : 'inputmode="decimal"'} value="${H(keepVal)}" aria-label="${H(r.name)}" oninput="NLY.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLY.save();}"> <span class="nly-unit">${unit}</span></span></div>`;
   }
   function overview(){
-    const u = U(), r0 = u.chosen != null ? byId(u.chosen) : null, r = r0 && (!r0.hidden || !r0.hidden()) ? r0 : null;
+    const u = U(), r = cur(), pi = Math.max(0, STEPS.findIndex((_, i) => part(i) === u.chosen));
     const s = S(), all = vis();
-    if(!r && s && s.firstRun()){
+    if(!r && s && s.firstRun() && pi === 0){
       // The first visit: Horizon needs citizenship and home base before anything else.
       const home = byId('home'), nd = s.draftCount(), block = s.saveBlock();
       return { headline:'Welcome to Horizon. Start with About you: citizenship and home base set the tax and pension rules.',
-        graphic:stepBar(0),
         groups:[{ title:'Start here', rows:all.filter(x => x.step === 0 && ['needed', 'unsaved'].includes(stOf(x))).map(x => X.door(H(x.name), { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] }, { label:'Show me', onclick:`NLY.pick_row('${x.id}')` }, H(txt(x, 'what')))) },
           talkGroup()],
         button:nd ? (block ? { label:'Save and start', disabledWhy:block } : { label:'Save and start', onclick:'nlSetupSave()' }) : { label:'Show citizenship and home', onclick:`NLY.pick_row('${home.id}')` },
         links:s.onboardOK() ? [{ label:'Skip for now', short:'Skip', onclick:'nlSetupSkip()' }] : [] };
     }
     if(!r){
-      const open = all.filter(isOpen), done = all.length - open.length - all.filter(isOpt).length, first = open[0];
-      return { headline:open.length ? `${done} of ${all.length} settings are done. ${open.length} ${X.plural(open.length, 'needs', 'need')} a look.` : `All the settings your plan needs are done.`,
-        graphic:stepBar(first ? first.step : 5),
-        groups:[{ title:'Needs a look', rows:open.slice(0, 4).map(x => X.door(H(x.name), { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] }, { label:'Show me', onclick:`NLY.pick_row('${x.id}')` }, H(txt(x, 'what')))) },
-          { title:'How it works', rows:[X.door('Press a setting to change it here', null, null, H('Simple values change in this panel. The black button at the bottom saves, and shows first what the change would do.'))] }],
-        button:first ? { label:`Show ${first.name.toLowerCase()}`, onclick:`NLY.pick_row('${first.id}')` } : { label:'See how you are doing', onclick:"NLX.go('nl-today','how')" },
+      const ps = partState(pi), rows = inPart(pi), bad = STEPS.filter((_, i) => partState(i).key !== 'done'), first = rows.find(isOpen) || rows.find(x => x.edit || x.setup) || rows[0], nd = pi === 0 && s ? s.draftCount() : 0;
+      const isAre = bad.length === 1 && /s$/.test(bad[0]) ? 'are' : 'is';
+      const headline = ps.key === 'done' ? `${STEPS[pi]} is done.`.replace('Pensions is', 'Pensions are') : bad.length === 1 ? `5 of 6 parts are done. ${bad[0]} ${isAre} ${ps.key === 'check' ? 'worth a look' : 'missing'}.` : `${6 - bad.length} of 6 parts are done. ${STEPS[pi]} ${/s$/.test(STEPS[pi]) ? 'are' : 'is'} ${ps.key === 'check' ? 'worth a look' : ps.key === 'unsaved' ? 'not saved yet' : 'missing'}.`;
+      return { headline, graphic:`<p class="nl-say">${H(partSub(pi))}. Press a line to change it here.</p>`,
+        groups:[{ title:STEPS[pi], rows:rows.map(x => ({ text:`${H(x.name)}: ${H(txt(x, 'value'))}`, badge:isOpen(x) ? { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] } : null, why:H(txt(x, 'what')), link:{ label:x.edit || x.setup ? 'Change' : 'Open ' + x.where.split(', ')[1], onclick:x.edit || x.setup ? `NLY.pick_row('${x.id}')` : `NLY.open('${x.id}')` } })) }].concat(pi === 0 ? [talkGroup()] : []),
+        button:nd ? { label:'Save my changes', onclick:'nlSetupSave()' } : pi === 4 && ps.key !== 'done' && window.NLMP ? { label:'Bring in from minPension', onclick:'NLMP.start()' } : { label:pi === 4 ? 'Open Accounts' : 'Change it', onclick:first.edit || first.setup ? `NLY.pick_row('${first.id}')` : `NLY.open('${first.id}')` },
         links:[{ label:'What Horizon can do', short:'What it can do', onclick:"NLP.go('nl-cando')" }] };
     }
     if(u.editFor !== r.id){ u.editFor = r.id; u.pick = null; }
-    const next = all[all.indexOf(r) + 1];
-    const links = next ? [{ label:'Next: ' + next.name, short:'Next', onclick:`NLY.pick_row('${next.id}')` }] : [];
+    const links = [{ label:'‹ ' + STEPS[r.step], short:'‹ Back', onclick:'NLY.back()' }];
     const groups = [];
-    let headline = `${r.name}: ${txt(r, 'what').charAt(0).toLowerCase() + txt(r, 'what').slice(1)}.`, graphic = stepBar(r.step), button;
+    let headline = `${r.name}: ${txt(r, 'what').charAt(0).toLowerCase() + txt(r, 'what').slice(1)}.`, graphic = '', button;
     if(r.setup && s){
       // About you: Setup's own editors. Changes are drafts until the black button saves them all.
       const keys = r.setup.reduce((a, k) => a.concat(k === 'household' ? ['household'] : k === 'partner' ? ['partner'] : [k]), []);
@@ -200,14 +204,14 @@
         const pv = NLXE.preview(s => r.edit.apply(s, v), [r.edit.key]);
         if(pv){ headline = pv.headline; graphic += pv.graphic; pv.groups.forEach(g => groups.push(g)); }
       }
-      groups.push({ title:'Where else it shows', rows:[X.door(H(r.where), null, { label:'Open ' + r.where.split(' › ')[0], onclick:`NLY.open('${r.id}')` })] });
+      groups.push({ title:'Where else it shows', rows:[X.door(H(r.where), null, { label:'Open ' + r.where.split(', ')[1], onclick:`NLY.open('${r.id}')` })] });
       const back = r.edit.key ? X.backDoors([r.edit.key]) : [];
       if(back.length) groups.push({ title:'Before your change', rows:back });
       button = changed ? { label:saveLabel(r), onclick:'NLY.save()' } : { label:saveLabel(r), disabledWhy:r.edit.kind === 'pick' ? 'Press another choice above to change it.' : 'Type a new value above to change it.' };
     } else {
       groups.push({ title:'Now', rows:[X.door(H(txt(r, 'value')), { text:ST[stOf(r)][0], kind:ST[stOf(r)][1] })] });
       groups.push({ title:'Where you change it', rows:[X.door(H(r.where), null, null, H('It has more than one value, so it is changed on its own page.'))] });
-      button = { label:'Open ' + r.where.split(' › ')[0], onclick:`NLY.open('${r.id}')` };
+      button = { label:'Open ' + r.where.split(', ')[1], onclick:`NLY.open('${r.id}')` };
     }
     return { headline, graphic, groups, button, links };
   }
@@ -218,13 +222,14 @@
   let tT = null;
   window.NLY = {
     discard(){ NLP.ui('nl-setup').draft = {}; NLP.renderPage(P); NLP.toast('Changes not saved'); },
-    pick_row(id){ const u = U(); u.chosen = String(id); u.pick = null; u.editFor = null; NLP.renderPage(P); const row = document.querySelector(`#panel-${P} [data-nl-row="${id}"]`); if(row) row.scrollIntoView({ block:'nearest' }); setTimeout(() => { const i = document.getElementById('nly-in'); if(i){ i.focus(); if(i.select) i.select(); } }, 30); },
+    back(){ const u = U(); u.set = null; u.pick = null; u.editFor = null; NLP.renderPage(P); },
+    pick_row(id){ const u = U(), q = byId(id); if(!q) return; u.chosen = part(q.step); u.set = q.id; u.pick = null; u.editFor = null; NLP.renderPage(P); const row = document.querySelector(`#panel-${P} [data-nl-row="${u.chosen}"]`); if(row) row.scrollIntoView({ block:'nearest' }); setTimeout(() => { const i = document.getElementById('nly-in'); if(i){ i.focus(); if(i.select) i.select(); } }, 30); },
     pick(v){ U().pick = v; NLP.refreshPanel(); },
-    typing(){ const u = U(), r = byId(u.chosen); if(!r || !r.edit) return; const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b){ b.textContent = saveLabel(r); }
+    typing(){ const u = U(), r = cur(); if(!r || !r.edit) return; const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b){ b.textContent = saveLabel(r); }
       clearTimeout(tT); tT = setTimeout(() => { const el = document.getElementById('nly-in'), pos = el ? el.selectionStart : null; NLP.refreshPanel(); const n = document.getElementById('nly-in'); if(n){ n.focus(); if(pos != null) try { n.setSelectionRange(pos, pos); } catch(_){} } }, 600); },
     open(id){ const r = byId(id); if(r && r.go) r.go(); },
     save(){
-      const u = U(), r = byId(u.chosen); if(!r || !r.edit) return;
+      const u = U(), r = cur(); if(!r || !r.edit) return;
       const e = r.edit, v = typed(r), bad = problem(r, v);
       if(bad){ NLP.toast(bad, 'warn'); return; }
       if(String(v) === String(e.get())) return;
@@ -241,15 +246,9 @@
   };
   X.setupRows = () => vis().map(r => ({ id:r.id, name:r.name, status:stOf(r) }));
 
-  NLP.register({ panel:P, label:'Set up your plan', render, overview });
+  NLP.register({ panel:P, label:'Your plan', render, overview });
   NLP.css('nly-css', `
-#panel-nl-yourplan tr.nly-grp td { padding:14px 8px 5px; font:500 11.5px/1.4 var(--nl-sans); letter-spacing:.07em; text-transform:uppercase; color:var(--nl-quiet); border-bottom:1px solid var(--nl-line); cursor:default; }
 #panel-nl-yourplan table.nl-tbl .st { width:1%; white-space:nowrap; }
-html.nl .nl-side .nly-steps { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px; }
-html.nl .nl-side .nly-steps i { display:block; height:3px; border-radius:2px; background:var(--nl-edge); }
-html.nl .nl-side .nly-steps i.ok { background:var(--nl-accent); }
-html.nl .nl-side .nly-steps i.now { background:#8A5A0A; }
-html.nl .nl-side .nly-stepn { margin:5px 0 8px; font-size:12.5px; color:var(--nl-detail); }
 html.nl .nl-side .nly-field { display:grid; grid-template-columns:88px minmax(0,1fr); gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--nl-line); font-size:13.5px; }
 html.nl .nl-side .nly-field .lb { color:var(--nl-detail); }
 html.nl .nl-side .nly-field .nl-num-in { width:110px; border:0; border-bottom:1px solid var(--nl-accent); background:transparent; font:500 15px var(--nl-sans); text-align:right; font-variant-numeric:tabular-nums; outline:0; color:var(--nl-ink); }

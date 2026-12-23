@@ -1,9 +1,11 @@
-/* ══ NEW LOOK (L+S) · Future page ══════════════════════════════════════════
-   Tabs: Runway · Accounts · Life wall. Every number comes from the app's own
-   engine: FE.retirement.numbers() (and its _simResult), getProjection(),
-   getLifeWallData(gran), FE.display (today's money / future money).
-   Nothing here shows or styles anything when the new look is off.
-   Design rules: docs/LS-DESIGN.md.                                          */
+/* ══ NEW LOOK (L+S) · Future: Retirement and Accounts ══════════════════════
+   Retirement (Line · Life wall), Accounts, and Net worth behind a link under
+   Accounts. Every number comes from the app's own engine:
+   FE.retirement.numbers(), getProjection(), getLifeWallData(2), the 1,000
+   futures (FE.retirement.monteCarlo) and FE.display (today's / future money).
+   "Try a change" is nl/x-compare.js. Also here: the "if one of us dies"
+   answer in the assistant, and preparing a pension.
+   Nothing here shows when the new look is off. Design rules: docs/LS-DESIGN.md. */
 (function(){
   'use strict';
   if(!window.NLP) return;
@@ -102,27 +104,15 @@
     return true;
   }
 
-  // ── What-ifs: drawn on a copy of the plan, never saved ──────────────────
+  // ── What would make it surer: three small changes, tried on a copy ───────
   function wifDefs(){
-    const ra = state.retirementAge, sc = state.retirementScenario || 'baseline', le = state.lifeExp || 90, list = [];
-    if(ra - 3 > (state.currentAge || 0)) list.push({ key:'earlier', label:`Retire at ${ra - 3}`, long:`Retire 3 years earlier, at ${ra - 3}`, fields:['retirementAge'], mut:s => { s.retirementAge = ra - 3; } });
-    if(sc !== 'comfortable') list.push({ key:'comfy', label:'Comfortable lifestyle', long:'Comfortable lifestyle (×1.3)', fields:['retirementScenario'], mut:s => { s.retirementScenario = 'comfortable'; } });
-    list.push({ key:'weak', label:'Markets 2% weaker', long:'Markets grow 2% a year less', fields:['growthRate','retirementPostGrowth','externalAssets'], mut:s => {
-      s.growthRate = Math.max(0, (s.growthRate || 0) - 2);
-      s.retirementPostGrowth = (s.retirementPostGrowth ?? 4) - 2;
-      (s.externalAssets || []).forEach(a => { if((a.assetType || 'investment') === 'investment' && a.growthRate != null) a.growthRate = Math.max(0, a.growthRate - 2); });
-    } });
-    if(le < 95) list.push({ key:'live95', label:'Live to 95', long:'Live to 95', fields:['lifeExp'], mut:s => { s.lifeExp = 95; } });
-    // "What would make it surer" (How sure are we): drawn dashed like the others, not shown as chips.
-    list.push({ key:'save3k', mc:true, label:`Save ${M(3000)} more a month`, long:`Save ${M(3000)} more a month`, fields:['baseSavings','yearlyBases','monthlyOverrides'], mut:s => {
-      s.baseSavings = (Number(s.baseSavings) || 0) + 3000;
-      Object.values(s.yearlyBases || {}).forEach(b => { if(b && b.savings != null) b.savings = (Number(b.savings) || 0) + 3000; });
-      Object.values(s.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = (Number(o.savings) || 0) + 3000; });
-    } });
-    if(ra + 1 < le) list.push({ key:'later1', mc:true, label:'Retire one year later', long:`Retire one year later, at ${ra + 1}`, fields:['retirementAge'], mut:s => { s.retirementAge = (s.retirementAge || 65) + 1; } });
-    list.push({ key:'spend5', mc:true, label:'Spend 5% less in retirement', long:'Spend 5% less in retirement', fields:['retirementExpenses'], mut:s => { s.retirementExpenses = (s.retirementExpenses || []).map(x => Object.assign({}, x, { amount:Math.round((Number(x.amount) || 0) * 0.95) })); } });
+    const ra = state.retirementAge, le = state.lifeExp || 90, list = [];
+    if(ra + 1 < le) list.push({ key:'late', label:'Retire one year later', mut:s => { s.retirementAge = ra + 1; } });
+    list.push({ key:'spend5', label:'Spend 5% less when retired', mut:NLF.spendLess });
+    list.push({ key:'save', label:`Save ${M(3000)} more a month`, mut:s => NLX.addSaving(s, 3000) });
     return list;
   }
+  NLF.spendLess = s => { s.retirementExpenses = (s.retirementExpenses || []).map(x => Object.assign({}, x, { amount:Math.round((Number(x.amount) || 0) * 0.95) })); };
   // ── How sure are we: the 1,000 futures (engine: getMonteCarlo) ──────
   // Cached by the plan's numbers, because what-ifs reset the engine's memo.
   const mcCache = new Map();
@@ -130,9 +120,8 @@
   function mcNow(){ if(!FE.retirement.monteCarlo) return null; const k = mcKey(); if(!mcCache.has(k)){ if(mcCache.size > 30) mcCache.clear(); mcCache.set(k, FE.retirement.monteCarlo()); } return mcCache.get(k); }
   function mcSurer(){
     const base = mcNow(); if(!base) return [];
-    return wifDefs().filter(d => d.mc).map(d => { const r = NLP.whatIf(st => d.mut(st), () => mcNow()); return { d, pct:r ? r.pct : null }; }).filter(x => x.pct != null);
+    return wifDefs().map(d => { const r = NLP.whatIf(st => d.mut(st), () => mcNow()); return { d, pct:r ? r.pct : null }; }).filter(x => x.pct != null).sort((a, b) => b.pct - a.pct);
   }
-  const activeWifs = () => { const on = U().wif || []; return wifDefs().filter(d => on.includes(d.key)); };
   // NLP.whatIf restores its own list of fields; lifeExp and
   // retirementPostGrowth are kept and put back here as well.
   function whatIf(mutate){
@@ -148,36 +137,10 @@
     }
   }
   window.NLF = window.NLF || {};
-  NLF.wif = key => {
-    const st = U(); const on = new Set(st.wif || []);
-    if(on.has(key)) on.delete(key); else on.add(key);
-    st.wif = [...on]; NLP.renderPage(P);
-  };
-  // Prepared, not saved: the person presses Apply in the conversation.
-  // The saving it would prepare: today's saving plus 3 000 kr (in the plan's currency).
-  const saveMoreTo = () => Math.round((Number(state.baseSavings) || 0) + 3000);
-  // Not offered again as the main step while a saving change is waiting or was just made:
-  // pressing it again would add 3 000 kr on top, again and again.
-  const savingMoved = () => !!(window.NLX && NLX.beforeOf && NLX.beforeOf('baseSavings'));
-  const savingWaiting = () => NLP.pendingChanges().some(c => c.kind === 'set_savings');
-  NLF.prepareSaveMore = () => {
-    if(savingWaiting()){ if(typeof window.nlFlip === 'function') window.nlFlip('chat'); return; }
-    const cur = Math.round(Number(state.baseSavings) || 0), to = saveMoreTo();
-    const r = NLP.propose(`Save ${M(to)} a month instead of ${M(cur)}`, [{ kind:'set_savings', where:'plan', amount:to, why:'From Future › Runway: “What would make it surer”. Years or months with their own savings amount keep it.' }]);
-    if(r && r.error) NLP.toast('That couldn’t be prepared: ' + r.error, 'warn'); else { NLP.toast('Prepared. Nothing is saved until you press Apply.'); NLP.refreshPanel(); }
-  };
-  NLF.wifClear = () => { U().wif = []; NLP.renderPage(P); };
-  NLF.wifKeep = () => {
-    const defs = activeWifs(); if(!defs.length) return;
-    const fields = [...new Set(defs.flatMap(d => d.fields))];
-    markTried(fields);
-    if(change('Now using: ' + defs.map(d => d.label).join(' + '), fields, s => defs.forEach(d => d.mut(s)))) U().wif = [];
-  };
   NLF.scen = sc => {
     if(!SC[sc] || (state.retirementScenario || 'baseline') === sc) return;
     markTried(['retirementScenario']);
     state.retirementScenario = sc;               // same path as the classic Retirement Plan page
-    U().wif = (U().wif || []).filter(k => k !== 'comfy');
     save();
   };
 
@@ -568,113 +531,64 @@
   }
   const yrLabel = b => b.startYear === b.endYear ? String(b.startYear) : `${b.startYear}–${String(b.endYear).slice(2)}`;
   const ageLabel = b => b.startAge === b.endAge ? `Age ${b.startAge}` : `Age ${b.startAge}–${b.endAge}`;
-  const gran = () => U().gran || 2;
+  const WALL = 2;   // each part of the life wall is 2 years
+  const wallData = () => getLifeWallData(WALL) || [];
 
   // ── Drawing ─────────────────────────────────────────────────────────────
   function render(host){
     ensurePlan();
-    const tab = NLP.tabOf(P, 'runway');
-    const inv = investments(), pens = pensions();
-    const bricks = getLifeWallData(gran());
-    const sc = state.retirementScenario || 'baseline';
-    let actions = '';
-    if(tab === 'runway') actions = `<div class="nl-seg" role="group" aria-label="Lifestyle">${Object.keys(SC).map(k => `<button type="button" aria-pressed="${k === sc}" onclick="NLF.scen('${k}')">${SC[k]}</button>`).join('')}</div>`;
-    else if(tab === 'accounts') actions = NLP.pill('+ Account that grows', 'NLF.accAdd()') + NLP.pill('+ Pension that pays', 'NLF.penOpen()') + (window.NLMP ? NLP.pill('Bring in from minPension', 'NLMP.start()', 'id="nlf-minpension"') : '');
-    else actions = `<div class="nl-seg" role="group" aria-label="Years in a brick">${[1,2,5].map(g => `<button type="button" aria-pressed="${g === gran()}" onclick="NLF.gran(${g})">${g} yr</button>`).join('')}</div>`;
-    const head = NLP.head({ title:'Future', panel:P, actions, tabs:[
-      { key:'runway', label:'Runway', on:tab === 'runway' },
-      { key:'accounts', label:'Accounts', count:inv.length + 1 + pens.length, on:tab === 'accounts', keep:true },
-      { key:'wall', label:'Life wall', count:bricks.length, on:tab === 'wall', keep:true },
-    ] });
-    let body = '';
-    if(tab === 'accounts') body = accountsHtml();
-    else if(tab === 'wall') body = wallHtml(bricks);
-    else body = planBar() + runwayHtml();
-    host.innerHTML = `<div class="nl-wrap nlf">${head}${body}</div>`;
+    let tab = NLP.tabOf(P, 'runway'); if(!['runway','wall','accounts','networth'].includes(tab)) tab = 'runway';
+    const actions = tab === 'accounts' ? NLP.addMenu('+ Add', [
+        { icon:'bar-chart', label:'An account that grows', sub:'What it holds, what you add, growth a year', go:'NLF.accAdd()' },
+        { icon:'shield', label:'A pension that pays', sub:'A set amount each month from an age', go:'NLF.penOpen()' },
+        { icon:'inbox-tray', label:'A minPension file', sub:'The PDF is read on this device', go:'NLMP.start()' }])
+      : tab === 'networth' ? ''
+      : `<div class="nl-seg" role="group" aria-label="How to show it"><button type="button" aria-pressed="${tab === 'runway'}" onclick="NLP.view('nl-future','runway')">Line</button><button type="button" aria-pressed="${tab === 'wall'}" onclick="NLP.view('nl-future','wall')">Life wall</button></div>`;
+    host.innerHTML = `<div class="nl-wrap nlf">${NLP.head({ title:'Future', panel:P, actions, tabs:[{ key:tab, on:true }] })}${tab === 'accounts' ? accountsHtml() : tab === 'networth' ? networthHtml() : tab === 'wall' ? wallHtml() : retireHtml()}</div>`;
     const tb = host.querySelector('#nlf-tbl'), wall = host.querySelector('#nlf-wall');
-    if(tab === 'runway' && tb) NLP.rows(tb, P, id => { const st = U(); if(id === 'spend'){ st.open = st.open === 'spend' ? null : 'spend'; NLP.renderPage(P); } else if(id === 'pension'){ NLP.tab(P, 'accounts'); NLP.ui(P).chosen = pens.length ? pens[0].id : 'pen-none'; NLP.renderPage(P); } });
-    if(tab === 'accounts' && tb) NLP.rows(tb, P, id => {
-      const st = U();
-      if(id === 'sav'){ st.open = st.open === 'sav' ? null : 'sav'; NLP.renderPage(P); if(st.open) setTimeout(() => document.getElementById('nlf-sv-g')?.focus(), 60); return; }
-      if(id === 'pen-sug' || /^mp-/.test(String(id))) return;
-      if(id === 'pen-none'){ st.penForm = !st.penForm; st.open = st.penForm ? id : null; NLP.renderPage(P); return; }
+    if(tb) NLP.rows(tb, P, id => {
+      const st = U(); id = String(id);
+      if(id === 'spend' || id === 'sav' || tab === 'networth'){ st.open = st.open === id ? null : id; NLP.renderPage(P); if(st.open === 'sav') setTimeout(() => document.getElementById('nlf-sv-g')?.focus(), 60); return; }
+      if(id === 'pension'){ NLP.view(P, 'accounts'); return; }
+      if(id === 'gross' || id === 'draw' || id === 'pen-sug' || /^mp-/.test(id)) return;
       st.open = st.open === id ? null : id; NLP.renderPage(P);
     });
-    if(tab === 'wall' && wall) NLP.rows(wall, P, id => openBrick(id));
+    if(wall) NLP.rows(wall, P, id => openBrick(id));
   }
 
-  function planBar(){
-    const d = planDiffs(); if(!d.length) return '';
-    const txt = d.join(', ');
-    return `<div class="nlf-planbar" role="status"><div><b>You’ve moved away from your plan</b><span>Now: ${H(txt.charAt(0).toUpperCase() + txt.slice(1))}.</span></div><div class="nl-inrow"><button type="button" class="nl-black nlf-pb" onclick="NLF.planBack()">Back to my plan</button>${NLP.link('Make this my plan', 'NLF.planKeep()')}</div></div>`;
+  // ── Retirement: the line ────────────────────────────────────────────────
+  NLP.kpiRow('nl-future/runway', () => retireKpis()); NLP.kpiRow('nl-future/wall', () => retireKpis());
+  function retireKpis(){
+    const cur = Number(state.currentAge) || 0, ra = Number(state.retirementAge) || 0, left = Math.max(0, ra - cur);
+    return [NLP.kpis.odds("NLP.view('nl-future','change')"), NLP.kpis.lasts("NLP.view('nl-future','runway')"),
+      NLP.kpi({ icon:'footprints', tone:'steel', label:'Work left', value:left ? `${left} ${left === 1 ? 'year' : 'years'}` : 'None', note:left ? `from age ${cur}` : 'you have retired', graphic:NLP.track([ra ? cur / ra * 100 : 0, NLP.C.s]) }),
+      NLP.kpis.wall("NLP.view('nl-future','wall')")];
   }
-
-  // ── Runway ──────────────────────────────────────────────────────────────
-  function runwayHtml(){
-    const n = FE.retirement.numbers(), s = n._simResult, st = U();
-    const ra = state.retirementAge, le = state.lifeExp || 90;
-    const { rx, mult, taxPct, drawPct, pens } = runwayRows(n);
-    const defs = wifDefs().filter(d => !d.mc), on = activeWifs();
-    st.wif = on.map(d => d.key);
-    const wif = on.length ? whatIf(stt => on.forEach(d => d.mut(stt))) : null;
-    const sug = st.penSug;
-    const sugRes = sug ? whatIf(stt => { stt.externalAssets = (stt.externalAssets || []).concat([{ id:'nlf-sug', name:sug.name, monthlyPayout:sug.monthlyPayout, startAge:sug.startAge, endAge:sug.endAge, assetType:'pension' }]); }) : null;
-    st.wifRes = wif ? { runoutAge:wif.n.runoutAge, lifeExp:wif.lifeExp } : null;
-    const last = s.balData.length ? s.balData[s.balData.length - 1] : 0;
-    let title;
-    if(!rx.length || !n.totalExp) title = 'Add what you’ll spend in retirement to see how long your money lasts.';
-    else if(!n.runoutAge) title = `On ${scName()} your money never runs out: ${MS(atAge(last, le))} left at ${le}.`;
-    else if(n.runoutAge >= le) title = `On ${scName()} your money lasts to ${le}, with nothing to spare.`;
-    else title = `On ${scName()} your money runs out at ${n.runoutAge}, ${le - n.runoutAge} year${le - n.runoutAge === 1 ? '' : 's'} before ${le}.`;
-    if(sug && !pens.length) title = n.runoutAge && n.runoutAge < le ? title + ' Your pension would change that.' : `Your money lasts past ${le} already. Your pension would mean taking out less each year.`;
-    const mc = (rx.length && n.totalExp) ? mcNow() : null;
-    if(mc) title = `${mc.pct}% sure: in ${mc.lasts.toLocaleString('en-GB')} of ${mc.runs.toLocaleString('en-GB')} futures your money lasts to ${le}.`;
-    let wifLine = '';
-    if(wif){
-      const w = wif.n, wl = wif.sim.balData.length ? wif.sim.balData[wif.sim.balData.length - 1] : 0;
-      const what = on.map(d => d.label.toLowerCase()).join(' + ');
-      const res = !w.runoutAge ? `money never runs out, ${MS(atAge(wl, wif.lifeExp))} left at ${wif.lifeExp}` : (w.runoutAge >= wif.lifeExp ? `money lasts to ${wif.lifeExp}, with nothing to spare` : `money runs out at ${w.runoutAge}`);
-      wifLine = `<p class="nlf-wifres"><i class="dash"></i>With ${H(what)}: ${H(res)}. Prepared, not saved. ${NLP.link('Use this in my plan', 'NLF.wifKeep()')} ${NLP.link('Take it off', 'NLF.wifClear()')}</p>`;
-    }
-    const chips = `<div class="nl-chips nlf-wif"><span class="nlf-wl">What if:</span>${defs.map(d => `<button type="button" class="nl-chip${st.wif.includes(d.key) ? ' on' : ''}" aria-pressed="${st.wif.includes(d.key)}" onclick="NLF.wif('${d.key}')">${st.wif.includes(d.key) ? '✓ ' : '+ '}${H(d.label)}</button>`).join('')}</div>`;
-    const hasPenBars = s.pensionData.some(v => v > 0);
-    const legend = mc ? NLP.legend([{ label:'Likely', color:'var(--nl-accent)' }, { label:'Good to bad markets (middle 80%)', color:'#CFEAE2' }, { label:'Single estimate', dash:true }, { label:'Taken from savings a year (right scale)', color:'var(--nlf-amber)' }].concat(hasPenBars ? [{ label:'From pensions', color:'var(--nlf-steel)' }] : []).concat(wif ? [{ label:'What-if', dash:true }] : [])) : NLP.legend([{ label:'Money left', color:'var(--nl-accent)' }, { label:'Taken out each year', color:'var(--nlf-amber)' }].concat(hasPenBars ? [{ label:'From pensions', color:'var(--nlf-steel)' }] : []).concat(wif ? [{ label:'What-if', dash:true }] : []).concat(sug && !wif ? [{ label:'With the pension', dash:true }] : []));
-    const chartBox = (rx.length && n.totalExp) ? NLP.chartBox((w, h) => runwayChart(w, h, n, wif, sugRes, mc), 250, 'Money in retirement, by age') : NLP.empty('No retirement spending yet.', NLP.link('Add your first spending line', "NLF.rxOpen()"));
-    const card = NLP.card(null, null, `<h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">${mc ? `Your plan run ${mc.runs.toLocaleString('en-GB')} times with good and bad market years. Shaded: the middle 80% of futures. Line: the likely one. Dashed: the single estimate. From retirement at ${ra}, ${lens()}.` : `Everything you own from retirement at ${ra}, ${lens()}. Amber bars: what you take out each year.`}</p>${chartBox}${(rx.length && n.totalExp) ? legend : ''}${chips}${wifLine}`);
-
-    // The sum, step by step (each month, at retirement).
-    const sv = v => atAge(v, ra);
-    const lines = rx.map(e => `${H(e.name)} ${H(MS(e.amount * mult))}`).join(' · ');
-    const open = st.open === 'spend';
-    const editor = open ? rxEditor(rx, mult) : '';
-    const penNow = n.pensionAvgMonthly || 0;
-    const sugRow = sug ? sugRes.n : null;
-    const drawBadge = drawPct == null ? '' : drawPct <= 4 ? NLP.badge('Under 4%', 'green') : drawPct <= 5 ? NLP.badge('Above 4%', 'amber') : NLP.badge('Well above 4%', 'ruby');
+  function retireHtml(){
+    const L = NLP.life.now(), st = U(), n = FE.retirement.numbers(), ra = state.retirementAge;
+    const { rx, mult, taxPct, drawPct, pens } = runwayRows(n), empty = !rx.length || !n.totalExp;
+    const alt = L.alt ? `<p class="nlf-wifres"><i class="dash"></i>Dashed: ${H(NLP.life.chip(L.alt.w))}. A trial, not saved. ${NLP.link('Take it off', 'NLP.today.wi()')}</p>` : '';
+    let h = `<h2 class="nl-h2">${H(NLP.life.title(L.life))}</h2><span class="nl-sub2">Everything you own, in ${lens()}. An estimate.</span>${NLP.chartBox(NLP.life.chart(L, L.alt), 270, 'Everything you own, by age')}${alt}`;
+    // What you live on then: the one table where the retirement spending is changed.
+    const sv = v => atAge(v, ra), sug = st.penSug, sugN = sug ? whatIf(stt => { stt.externalAssets = (stt.externalAssets || []).concat([{ id:'nlf-sug', name:sug.name, monthlyPayout:sug.monthlyPayout, startAge:sug.startAge, endAge:sug.endAge, assetType:'pension' }]); }).n : null;
+    const open = st.open === 'spend', sc = state.retirementScenario || 'baseline';
+    const row = (id, icon, tone, name, sub, val, more, cls) => `<tr data-nl-row="${id}" class="${cls || ''}"><td>${NLP.cell(NLP.mk(icon, tone), name, sub, more)}</td><td class="r">${val}</td></tr>`;
     const rows = [
-      `<tr data-nl-row="spend"><td class="mk">1</td><td><span class="nm">What you’ll spend, after tax</span><span class="sub">${lines || 'No lines yet'}${mult !== 1 ? ` · ${scName()} is Baseline ×${String(mult).replace('.', '.')}` : ''}</span>${open ? '' : `<span class="nl-inrow">${NLP.link(rx.length ? `Change ${rx.length} line${rx.length > 1 ? 's' : ''}` : 'Add spending lines', 'NLF.rxOpen()')}</span>`}${editor}</td><td></td><td class="r">${M(sv(n.totalExp))}</td></tr>`,
-      `<tr data-nl-row="gross"><td class="mk">2</td><td><span class="nm">Before tax</span><span class="sub">${H(MS(sv(n.totalExp)))} ÷ ${(1 - (n.taxRate || 0)).toFixed(2)}, about ${taxPct}% tax on what you take out</span></td><td></td><td class="r">${M(sv(n.totalGross))}</td></tr>`,
-      sug
-        ? `<tr data-nl-row="pension" class="sug"><td class="mk">3</td><td><span class="nm">From pensions</span><span class="sub">${sug.quote ? `${NLP.quote(sug.quote)}${sug.source ? ' · ' + H(sug.source) : ''}` : `${H(sug.name)}, from age ${sug.startAge}`}</span><span class="nl-inrow">${NLP.link('Add this pension', 'NLF.penSugAdd()')}${NLP.link('Drop', 'NLF.penSugDrop()')}</span></td><td>${NLP.badge('Suggested', 'amber')}</td><td class="r"><span class="nl-was">${M(sv(penNow))}</span>${M(sv(sugRow.pensionAvgMonthly))}</td></tr>`
-        : `<tr data-nl-row="pension"><td class="mk">3</td><td><span class="nm">From pensions</span><span class="sub">${pens.length ? `${pens.length} pension${pens.length > 1 ? 's' : ''}, averaged over your retirement` : 'None added yet'}</span>${pens.length ? '' : `<span class="nl-inrow">${NLP.link('Tell Horizon about your pension', 'NLF.askPension()')}</span>`}</td><td>${pens.length ? '' : NLP.badge('Missing', 'amber')}</td><td class="r">${M(sv(penNow))}</td></tr>`,
-      sug
-        ? `<tr data-nl-row="draw" class="sug"><td class="mk">4</td><td><span class="nm">Taken from your savings</span><span class="sub">Less needed once the pension pays</span></td><td>${NLP.badge('Suggested', 'amber')}</td><td class="r"><span class="nl-was">${M(sv(n.grossNeeded))}</span>${M(sv(sugRow.grossNeeded))}</td></tr>`
-        : `<tr data-nl-row="draw"><td class="mk">4</td><td><span class="nm">Taken from your savings</span><span class="sub">${drawPct == null ? 'No savings counted yet' : `${pct(drawPct)} of ${H(MS(sv(n.nestEgg)))} a year, ${drawPct <= 4 ? 'under' : 'over'} the 4% rule of thumb`}</span></td><td>${drawBadge}</td><td class="r">${M(sv(n.grossNeeded))}</td></tr>`,
+      row('spend', 'receipt', 'amber', 'What you’ll spend, after tax', rx.length ? `${rx.length} ${rx.length === 1 ? 'line' : 'lines'} on ${scName()}, press again to ${open ? 'close' : 'open'}` : 'No lines yet, press again to add one', M(sv(n.totalExp))),
+      open ? `<tr class="nlf-openrow"><td colspan="2">${rxEditor(rx, mult)}</td></tr>` : '',
+      row('gross', 'balance-scale', 'steel', 'Before tax', `About ${taxPct}% tax on what you take out`, M(sv(n.totalGross))),
+      sug ? row('pension', 'shield', 'amber', 'From pensions', sug.quote ? `“${sug.quote}”` : `${sug.name}, from age ${sug.startAge}`, M(sv(sugN.pensionAvgMonthly)), `<span class="nl-inrow">${NLP.badge('Suggested', 'amber')} ${NLP.link('Add this pension', 'NLF.penSugAdd()')} ${NLP.link('Drop it', 'NLF.penSugDrop()')}</span>`, 'sug')
+        : row('pension', 'shield', pens.length ? 'green' : 'amber', 'From pensions', pens.length ? `${pens.length} ${pens.length === 1 ? 'pension' : 'pensions'}, averaged over your retirement` : 'None added yet', M(sv(n.pensionAvgMonthly || 0))),
+      row('draw', 'dollar-banknote', 'green', 'Taken from your savings', drawPct == null ? 'No savings counted yet' : `${pct(drawPct)} of your savings a year, ${drawPct <= 4 ? 'under' : 'over'} the 4% rule of thumb`, (sug ? `<span class="nl-was">${M(sv(n.grossNeeded))}</span> ` : '') + M(sv(sug ? sugN.grossNeeded : n.grossNeeded)), '', 'tot'),
     ];
-    const table = `<div class="nl-tbl-wrap"><table class="nl-tbl" id="nlf-tbl"><thead><tr><th></th><th>The sum, step by step</th><th></th><th class="r">Each month</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
-    const fut = mc ? (() => {
-      const rr = (name, sub, a, b, lasts) => `<tr><td><span class="nm">${name}</span><span class="sub">${sub}</span></td><td class="r">${M(atAge(a, ra))}</td><td class="r">${M(atAge(b, le))}</td><td>${lasts}</td></tr>`;
-      return `<div class="nl-tbl-wrap nlf-fut"><table class="nl-tbl"><thead><tr><th>If markets are…</th><th class="r">Money at ${ra}</th><th class="r">Money at ${le}</th><th>Lasts?</th></tr></thead><tbody>
-        ${rr('Kind', 'Better than 9 in 10 futures', mc.atRet.p90, mc.atEnd.p90, mc.kindRunout ? NLP.badge(`Runs out at ${mc.kindRunout}`, 'amber') : NLP.badge('Yes', 'green'))}
-        ${rr('Likely', 'The middle future', mc.atRet.p50, mc.atEnd.p50, mc.likelyRunout ? NLP.badge(`Runs out at ${mc.likelyRunout}`, 'ruby') : NLP.badge('Yes', 'green'))}
-        ${rr('Unkind', 'Worse than 9 in 10 futures', mc.atRet.p10, mc.atEnd.p10, mc.badRunout ? NLP.badge(`Runs out at ${mc.badRunout}`, 'amber') : NLP.badge('Yes', 'green'))}
-      </tbody></table></div>`; })() : '';
-    return card + fut + table;
+    h += `<section class="nl-block"><div class="nlf-hrow"><h2 class="nl-h2">${empty ? 'Add what you’ll spend when retired' : 'What you’ll live on, each month'}</h2><div class="nl-seg" role="group" aria-label="Lifestyle in retirement">${Object.keys(SC).map(k => `<button type="button" aria-pressed="${k === sc}" onclick="NLF.scen('${k}')">${SC[k]}</button>`).join('')}</div></div><div class="nl-tbl-wrap"><table class="nl-tbl" id="nlf-tbl"><thead><tr><th>From age ${ra}</th><th class="r">Each month</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></section>`;
+    return h;
   }
   function rxEditor(rx, mult){
     const r = rx.map((e, i) => `<div class="nlf-rx"><input type="text" id="nlf-rx-n-${i}" value="${H(e.name)}" aria-label="Line name" onchange="NLF.rxSet(${i},'name',this.value)"><input type="text" inputmode="decimal" class="nl-num-in" id="nlf-rx-a-${i}" value="${toDisp(e.amount)}" aria-label="${H(e.name)}, ${H(sym())} a month" onchange="NLF.rxSet(${i},'amount',this.value)"><span class="nlf-u">${H(sym())} a month</span>${NLP.link('Remove', `NLF.rxDel(${i})`)}</div>`).join('');
     return `<div class="nlf-ed"><p class="nlf-edh">Baseline amounts, after tax, in today’s money.${mult !== 1 ? ` ${scName()} uses them ×${mult}.` : ''}</p>${r}<div class="nl-inrow">${NLP.link('+ Add a line', 'NLF.rxAdd()')}${NLP.link('Done', 'NLF.rxClose()')}</div></div>`;
   }
-  NLF.rxOpen = () => { const st = U(); NLP.tab(P, 'runway'); st.chosen = 'spend'; st.open = 'spend'; NLP.renderPage(P); };
+  NLF.rxOpen = () => { const st = U(); if(state.activePanel !== P || st.tab !== 'runway') NLP.view(P, 'runway'); st.chosen = 'spend'; st.open = 'spend'; NLP.renderPage(P); };
   NLF.rxClose = () => { U().open = null; NLP.renderPage(P); };
   NLF.rxSet = (i, f, v) => {
     const e = (state.retirementExpenses || [])[i]; if(!e) return;
@@ -690,75 +604,6 @@
     const st = U(); st.chosen = 'spend'; st.open = 'spend';
     setTimeout(() => { const i = (state.retirementExpenses || []).length - 1; const el = document.getElementById('nlf-rx-n-' + i); if(el){ el.focus(); el.select(); } }, 120);
   };
-
-  function runwayChart(w, h, n, wif, sugRes, mc){
-    const s = n._simResult, ages = s.labels;
-    if(!ages.length) return '';
-    const sc = (v, a) => atAge(v, a);
-    const bal = ages.map((a, i) => [a, sc(s.balData[i], a)]);
-    const wd = ages.map((a, i) => [a, sc(s.portWithdrawal[i], a)]);
-    const pen = ages.map((a, i) => [a, sc(s.pensionData[i], a)]);
-    const wb = wif ? wif.sim.labels.map((a, i) => [a, sc(wif.sim.balData[i], a)]) : null;
-    const sb = sugRes ? sugRes.sim.labels.map((a, i) => [a, sc(sugRes.sim.balData[i], a)]) : null;
-    const x0 = Math.min(ages[0], wb ? wb[0][0] : Infinity), x1 = Math.max(ages[ages.length - 1], wb ? wb[wb.length - 1][0] : -Infinity);
-    const band = mc ? { lo:mc.ages.map((a, i) => [a, sc(mc.p10[i], a)]), mid:mc.ages.map((a, i) => [a, sc(mc.p50[i], a)]), hi:mc.ages.map((a, i) => [a, sc(mc.p90[i], a)]) } : null;
-    // With the futures band the yearly money taken out gets its own scale on
-    // the right (stacked bars in the lower third), so it can be read.
-    const twoAx = !!band;
-    const ymax = Math.max(1, ...bal.map(q => q[1]), ...(wb || []).map(q => q[1]), ...(sb || []).map(q => q[1]), ...(twoAx ? [] : wd.map((q, i) => q[1] + pen[i][1])), ...(band ? band.hi.map(q => q[1]) : []));
-    const tkR = twoAx ? NLP.ticks(0, Math.max(1, ...wd.map((q, i) => q[1] + pen[i][1])) * 1.05, 2, v => v ? MS(v) : '0') : null;
-    const tk = NLP.ticks(0, ymax * 1.08, 4, v => v ? MS(v) : '0');
-    const span = x1 - x0, step = span > 30 ? 5 : span > 14 ? (w < 520 ? 4 : 2) : (w < 420 ? 2 : 1);
-    const xt = []; for(let a = x0; a <= x1; a++) if((a - x0) % step === 0 || a === x1) xt.push([a, String(a)]);
-    if(xt.length > 1 && xt[xt.length - 1][0] - xt[xt.length - 2][0] < step / 2) xt.splice(xt.length - 2, 1);
-    const padR = twoAx ? 62 : 14;
-    return NLP.chart({ w, h, x:[x0 - 0.6, x1 + 0.6], y:[tk.min, tk.max], yt:tk.ticks, xt, pad:{ l:58, r:padR, t:16, b:24 }, label:'Money in retirement, by age',
-      hover:{ n:ages.length, x:i => ages[i], title:i => `Age ${ages[i]}`,
-        rows:i => band ? [{ name:'Likely', value:M(band.mid[i][1]), color:'var(--nl-accent)' }, { name:'Good markets', value:M(band.hi[i][1]), color:'#9ED3C4' }, { name:'Bad markets', value:M(band.lo[i][1]), color:'#E8C98F' }, { name:'Single estimate', value:M(bal[i][1]), color:'var(--nl-ink)', dash:true },
-          { name:'Taken from savings', value:M(wd[i][1]), color:'var(--nlf-amber)', sum:true }].concat(pen[i][1] > 0 ? [{ name:'From pensions', value:M(pen[i][1]), color:'var(--nlf-steel)' }] : []).concat([{ name:'Taken out in all', value:M(wd[i][1] + pen[i][1]) }]).concat(wb && wb[i] ? [{ name:'What if (not saved)', value:M(wb[i][1]), color:'var(--nlf-steel)', dash:true }] : []) : [].concat([{ name:'Money left', value:M(bal[i][1]), color:'var(--nl-accent)' }, { name:'Taken out this year', value:M(wd[i][1]), color:'var(--nlf-amber)' }].concat(pen[i][1] > 0 ? [{ name:'From pensions this year', value:M(pen[i][1]), color:'var(--nlf-steel)' }] : []).concat(wb && wb[i] ? [{ name:'What if (not saved)', value:M(wb[i][1]), color:'var(--nlf-steel)' }] : []).concat(sb && sb[i] ? [{ name:'With the suggested pension', value:M(sb[i][1]), color:'var(--nlf-steel)' }] : [])),
-        y:i => [{ v:bal[i][1], color:'var(--nl-accent)' }].concat(wb && wb[i] ? [{ v:wb[i][1], color:'var(--nlf-steel)' }] : []) },
-      draw:({ sx, sy, line, area }) => {
-        const bw = Math.max(2, Math.min(12, (sx(1) - sx(0)) * 0.55));
-        let g = band ? `<path d="${line(band.hi)}${band.lo.slice().reverse().map(q => `L${sx(q[0]).toFixed(1)} ${sy(q[1]).toFixed(1)}`).join('')}Z" fill="#CFEAE2" opacity=".85"/>` : `<path d="${area(bal, 0)}" fill="var(--nl-accent)" opacity=".13"/>`;
-        // Bars: on the left scale normally; with the futures band, on their own
-        // right-hand scale in the lower third, stacked (savings, then pensions).
-        const base = sy(0), barTop = twoAx ? sy(tk.max) + (base - sy(tk.max)) * 0.62 : 0;
-        const yb = twoAx ? (v => base - v / tkR.max * (base - barTop)) : sy;
-        if(twoAx){
-          g += `<line x1="${sx(x0 - 0.6).toFixed(1)}" x2="${(w - padR).toFixed(1)}" y1="${barTop.toFixed(1)}" y2="${barTop.toFixed(1)}" stroke="var(--nl-line)" stroke-dasharray="2 4"/>`;
-          g += tkR.ticks.map(t => `<text class="lab" x="${(w - padR + 8).toFixed(1)}" y="${(yb(t[0]) + 4).toFixed(1)}">${H(t[1])}</text>`).join('');
-          g += `<text class="lab" x="${(w - padR + 8).toFixed(1)}" y="${(barTop - 8).toFixed(1)}" style="fill:var(--nlf-amber)">a year</text>`;
-        }
-        g += wd.map((q, i) => { const p = pen[i][1], x = sx(q[0]) - bw / 2; let r = '';
-          if(q[1] > 0) r += `<rect x="${x.toFixed(1)}" y="${yb(q[1]).toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - yb(q[1])).toFixed(1)}" fill="var(--nlf-amber)" opacity="${twoAx ? '.85' : '.6'}"/>`;
-          if(p > 0) r += `<rect x="${x.toFixed(1)}" y="${yb(q[1] + p).toFixed(1)}" width="${bw.toFixed(1)}" height="${(yb(q[1]) - yb(q[1] + p)).toFixed(1)}" fill="var(--nlf-steel)" opacity="${twoAx ? '.8' : '.55'}"/>`;
-          return r; }).join('');
-        if(band){
-          g += `<path d="${line(band.mid)}" fill="none" stroke="var(--nl-accent)" stroke-width="2.6"/>`;
-          g += `<path d="${line(bal)}" fill="none" stroke="var(--nl-ink)" stroke-width="1.4" stroke-dasharray="5 5" opacity=".7"/>`;
-        } else g += `<path d="${line(bal)}" fill="none" stroke="var(--nl-accent)" stroke-width="2.5"/>`;
-        if(sb) g += `<path d="${line(sb)}" fill="none" stroke="var(--nlf-steel)" stroke-width="2" stroke-dasharray="5 4"/>`;
-        if(wb) g += `<path d="${line(wb)}" fill="none" stroke="var(--nlf-steel)" stroke-width="2" stroke-dasharray="5 4"/>`;
-        // Labels: start, end (or run-out), and the yearly draw.
-        const first = bal[0], lastP = bal[bal.length - 1];
-        g += `<circle cx="${sx(first[0]).toFixed(1)}" cy="${sy(first[1]).toFixed(1)}" r="4" fill="var(--nl-accent)"/>`;
-        g += `<text class="lab" x="${(sx(first[0]) + 8).toFixed(1)}" y="${Math.max(14, sy(first[1]) - 9).toFixed(1)}">${H(MS(first[1]))} at ${first[0]}</text>`;
-        if(n.runoutAge){
-          const xr = sx(n.runoutAge);
-          g += `<line x1="${xr.toFixed(1)}" x2="${xr.toFixed(1)}" y1="${sy(tk.max).toFixed(1)}" y2="${sy(0).toFixed(1)}" stroke="var(--nlf-ruby)" stroke-width="1.5" stroke-dasharray="3 3"/>`;
-          g += `<text class="lab" x="${(xr + (xr > w * 0.7 ? -6 : 6)).toFixed(1)}" y="${(sy(tk.max) + 12).toFixed(1)}" text-anchor="${xr > w * 0.7 ? 'end' : 'start'}" style="fill:var(--nlf-ruby)">Runs out at ${n.runoutAge}</text>`;
-        } else if(w > 360){
-          g += `<text class="lab" x="${sx(lastP[0]).toFixed(1)}" y="${Math.max(28, sy(lastP[1]) - 10).toFixed(1)}" text-anchor="end">${H(MS(lastP[1]))} at ${lastP[0]}, never runs out</text>`;
-        }
-        const avgW = wd.filter(q => q[1] > 0);
-        if(avgW.length && w > 420 && !twoAx){
-          const top = Math.max(...wd.map((q, i) => q[1] + pen[i][1]));
-          const yy = sy(top) - 7;
-          if(sy(0) - yy < (sy(0) - sy(tk.max)) * 0.6) g += `<text class="lab" x="${(sx(ages[0]) + 14).toFixed(1)}" y="${yy.toFixed(1)}" style="fill:var(--nlf-amber)">Taken out each year: about ${H(MS(avgW[0][1]))} before tax</text>`;
-        }
-        return g;
-      } });
-  }
 
   // ── Accounts ────────────────────────────────────────────────────────────
 
@@ -836,83 +681,72 @@
     return NLP.card(null, null, `<h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">${H(what)}, kept each month. ${hist.length ? `${hist.length} month${hist.length > 1 ? 's' : ''} so far.` : ''}</p>${hist.length ? NLP.chartBox((w, hh) => nwChart(w, hh, hist), 240, 'Net worth, month by month') : NLP.empty('The first month is kept a few seconds after Horizon opens.')}<div class="nl-inrow nlf-nw-links">${st.nwAdd ? '' : NLP.link('Add an earlier month', 'NLF.nwForm()')}</div>${form}`);
   }
 
+  // Every pot, biggest at retirement first. Colours follow the order, as in the number card.
+  const AC = ['#1F4D3B','#3A8A62','#6F86BF','#D9982F','#9DB0D3','#B7892F','#A9D3C4','#7C8FB8'];
+  function pots(){
+    const proj = getProjection(), y = proj.length - 1, last = proj[y] || null, at = v => last ? fromNom(v, y) : 0;
+    const add = (FE.months && FE.months.current && FE.months.current() && FE.months.current().savings) || state.baseSavings || 0;
+    const list = [{ id:'sav', name:'Savings from Money', sub:`Saving each month, ${pct(state.growthRate || 0)} growth`, now:0, add, then:last ? at(last.appSavings) : 0 }]
+      .concat(investments().map(a => ({ id:a.id, a, name:a.name, sub:`${a.accountType === 'isk' ? 'ISK' : 'Investment'}, ${pct(a.growthRate ?? state.growthRate ?? 0)} growth${a.owner === 'spouse' ? ', your partner’s' : a.owner === 'joint' ? ', both of yours' : ''}`, now:Number(a.balance) || 0, add:Number(a.monthlyContribution) || 0, then:last ? at((last.perAccount || {})[a.id] || 0) : Number(a.balance) || 0 })));
+    list.sort((a, b) => b.then - a.then).forEach((x, i) => { x.col = AC[i % AC.length]; });
+    const sum = list.reduce((t, x) => t + Math.max(0, x.then), 0); list.forEach(x => { x.share = sum > 0 ? Math.round(x.then / sum * 100) : 0; });
+    return list;
+  }
+  NLP.kpiRow('nl-future/accounts', () => {
+    const list = pots(), big = list[0], fed = list.filter(x => x.add > 0).length, pens = pensions(), ra = state.retirementAge, C = NLP.C;
+    const pay = pens.reduce((t, p) => t + (Number(p.monthlyPayout) || 0), 0);
+    return [
+      NLP.kpi({ icon:'star', tone:'green', label:`Biggest at ${ra}`, value:big.then > 0 ? big.share + '%' : 'None yet', note:big.then > 0 ? big.name : 'add an account', noteTone:big.then > 0 ? 'green' : 'amber', graphic:NLP.track(...list.map(x => [x.share, x.col])), go:`NLF.pickAcc('${NLX.js(big.id)}')` }),
+      NLP.kpi({ icon:'bar-chart', tone:'steel', label:'Being added to', value:`${fed} of ${list.length}`, note:'accounts get money each month', graphic:NLP.cells(list.slice().sort((a, b) => (b.add > 0) - (a.add > 0)).map(x => x.add > 0 ? C.s : C.n)), go:`NLF.pickAcc('${NLX.js((list.find(x => x.add > 0) || big).id)}')` }),
+      NLP.kpi({ icon:'shield', tone:pens.length ? 'green' : 'amber', label:'Pensions counted', value:pens.length ? String(pens.length) : 'None', note:pens.length ? `${MS(pay)} a month before tax` : 'your odds are likely too low', noteTone:pens.length ? 'green' : 'amber', graphic:NLP.track([pens.length ? 100 : 0, pens.length ? C.g : C.a]), go:pens.length ? `NLF.pickAcc('${NLX.js(pens[0].id)}')` : 'NLMP.start()' }),
+    ];
+  });
   function accountsHtml(){
-    const st = U(), inv = investments(), pens = pensions(), proj = getProjection();
-    const base = nwBase(), nowNw = nwNow();
-    const chg = id => { if(!base) return ''; const was = base.parts && base.parts[id]; if(was == null) return '<td class="r nlf-chg">—</td>'; const d = (nowNw.parts[id] || 0) - was; return `<td class="r nlf-chg ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '+' : '−'}${M(Math.abs(d))}<span class="sub">since ${H(monthWords(base.m))}</span></td>`; };
-    const ra = state.retirementAge, last = proj[proj.length - 1] || null, ytr = proj.length ? proj.length - 1 : 0;
-    const colours = ['var(--nlf-c1)','var(--nlf-c2)','var(--nlf-c3)','var(--nlf-c4)','var(--nlf-c5)','var(--nlf-c6)','var(--nlf-c7)'];
-    const series = [{ id:'sav', name:'Savings', col:colours[1], vals:proj.map((p, y) => fromNom(p.appSavings, y)) }]
-      .concat(inv.map((a, i) => ({ id:a.id, name:a.name, col:colours[i === 0 ? 0 : (i + 1) % colours.length], vals:proj.map((p, y) => fromNom((p.perAccount || {})[a.id] || 0, y)) })));
-    const atRet = id => { const s = series.find(x => x.id === id); return s && s.vals.length ? s.vals[s.vals.length - 1] : 0; };
-    const ranked = series.slice().sort((a, b) => atRet(b.id) - atRet(a.id)).filter(s => atRet(s.id) > 0);
-    let title = 'Add an account to see how your money grows to retirement.';
-    if(ranked.length >= 2) title = `Your ${ranked[0].name === 'Savings' ? 'savings' : ranked[0].name} and ${ranked[1].name === 'Savings' ? 'savings' : ranked[1].name} grow into the two biggest pots by ${ra}.`;
-    else if(ranked.length === 1) title = `${ranked[0].name === 'Savings' ? 'Your savings are' : ranked[0].name + ' is'} your one pot, growing to ${MS(atRet(ranked[0].id))} by ${ra}.`;
-    const chart = proj.length > 1 ? NLP.chartBox((w, h) => accChart(w, h, proj, series), 240, 'Accounts growing to retirement') : '';
-    const card = NLP.card(null, null, `<h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">Each account from today to ${ra}, stacked. ${lens().charAt(0).toUpperCase() + lens().slice(1)}, estimate.</p>${chart || NLP.empty('You are at your retirement age already, so nothing grows here.')}`);
-    const sw = c => `<i class="nlf-sw" style="background:${c}"></i>`;
-    const kindOf = a => a.accountType === 'isk' ? 'ISK' : a.accountType === 'notax' ? 'No tax' : 'Investment';
-    const savMonthly = (FE.months && FE.months.current && FE.months.current() && FE.months.current().savings) || state.baseSavings || 0;
-    const rows = [];
-    series.forEach((s, i) => {
-      if(s.id === 'sav'){
-        const edS = st.open === 'sav' ? `<div class="nlf-ed nlf-acc">
+    const st = U(), pens = pensions(), ra = state.retirementAge, list = pots();
+    if(!st.penForm && !(window.NLMP && NLMP.active())) NLP.firstRow(P, list.map(x => x.id).concat(pens.map(p => p.id)));
+    const sw = c => `<span class="nlf-sw" style="background:${c}"></span>`, ed = html => `<tr class="nlf-openrow"><td colspan="4">${html}</td></tr>`;
+    const edSav = () => `<div class="nlf-ed nlf-acc">
         <label>Growth<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-sv-g" value="${state.growthRate ?? 0}" onchange="NLF.savGrowth(this.value)"><span class="nlf-u">% a year</span></label>
         <p class="nlf-sv-note">What you save each month comes from your Money plan.</p>
-        <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div>` : '';
-        rows.push(`<tr data-nl-row="sav"><td class="mk">${sw(s.col)}</td><td><span class="nm">Savings from Money plan</span><span class="sub">Still to come, from your Money plan savings target. Money already saved belongs in an account.</span>${edS}</td><td class="k">Savings</td><td class="r">${M(0)}</td><td class="r">${M(savMonthly)}</td><td class="r">${pct(state.growthRate || 0)}</td>${chg('sav')}<td class="r">${M(atRet('sav'))}</td></tr>`);
-        return;
-      }
-      const a = inv.find(x => x.id === s.id); if(!a) return;
-      const open = st.open === a.id;
-      const ed = open ? `<div class="nlf-ed nlf-acc">
+        <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div>`;
+    const edAcc = a => `<div class="nlf-ed nlf-acc">
         <label class="nlf-wide">Name<input type="text" id="nlf-ac-n-${H(a.id)}" value="${H(a.name)}" onchange="NLF.accSet('${H(a.id)}','name',this.value)"></label>
         <label>Balance now<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-ac-b-${H(a.id)}" value="${toDisp(a.balance)}" onchange="NLF.accSet('${H(a.id)}','balance',this.value)"><span class="nlf-u">${H(sym())}</span></label>
         <label>Added a month<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-ac-c-${H(a.id)}" value="${toDisp(a.monthlyContribution)}" onchange="NLF.accSet('${H(a.id)}','monthlyContribution',this.value)"><span class="nlf-u">${H(sym())}</span></label>
         <label>Growth<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-ac-g-${H(a.id)}" value="${a.growthRate ?? state.growthRate}" onchange="NLF.accSet('${H(a.id)}','growthRate',this.value)"><span class="nlf-u">% a year</span></label>
         ${whoRow(a, true)}
-        <div class="nl-inrow">${NLP.link('Remove this account', `NLF.accDel('${H(a.id)}')`)}${NLP.link('Done', 'NLF.accClose()')}</div></div>` : '';
-      rows.push(`<tr data-nl-row="${H(a.id)}"><td class="mk">${sw(s.col)}</td><td><span class="nm">${H(a.name)}</span><span class="sub">${a.accountType === 'isk' ? 'Investment, taxed each year as ISK' : `Investment, ${Math.round(a.taxRate ?? 30)}% tax when taken out`}</span>${ed}</td><td class="k">${kindOf(a)}</td><td class="r">${M(a.balance)}</td><td class="r">${M(a.monthlyContribution)}</td><td class="r">${pct(a.growthRate ?? state.growthRate)}</td>${chg(a.id)}<td class="r">${M(atRet(a.id))}</td></tr>`);
-    });
-    // Home and mortgage: part of net worth, not of the money for retirement.
-    const hm = homeOf(), blank = base ? '<td class="r"></td>' : '';
-    [['home', 'Home', 'What it is worth today', hm.value, 'Home', 'value'], ['mortgage', 'Mortgage', 'Still owed', hm.mortgage, 'Debt', 'mortgage']].forEach(([id, name, label, v, kind, field]) => {
-      const open = st.open === id;
-      const ed = open ? `<div class="nlf-ed nlf-acc">
-        <label>${label}<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-hm-${id}" value="${v ? toDisp(v) : ''}" onchange="NLF.homeSet('${field}',this.value)"><span class="nlf-u">${H(sym())}</span></label>
-        <p class="nlf-sv-note">${id === 'home' ? 'Counts in net worth only, not in the money for retirement.' : 'What is left to pay on the loan, from your bank.'}</p>
-        <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div>` : '';
-      const now = v ? (id === 'mortgage' ? '−' : '') + M(v) : '<span class="nlf-na">Not set</span>';
-      rows.push(`<tr data-nl-row="${id}"><td class="mk">${sw(id === 'home' ? '#B9A77E' : '#C77B70')}</td><td><span class="nm">${name}</span><span class="sub">${id === 'home' ? 'Net worth only' : 'Taken off net worth'}</span>${v || open ? '' : `<span class="nl-inrow">${NLP.link(id === 'home' ? 'Add what your home is worth' : 'Add what is still owed', `NLF.accOpen('${id}')`)}</span>`}${ed}</td><td class="k">${kind}</td><td class="r">${now}</td><td class="r">—</td><td class="r">—</td>${base ? chg(id).replace('<td class="r nlf-chg', '<td class="r nlf-chg' + (id === 'mortgage' ? ' inv' : '')) || blank : ''}<td class="r">—</td></tr>`);
-    });
-    pens.forEach(p => {
-      const open = st.open === p.id;
-      const ed = open ? `<div class="nlf-ed nlf-acc">
+        <div class="nl-inrow">${NLP.link('Remove this account', `NLF.accDel('${H(a.id)}')`)}${NLP.link('Done', 'NLF.accClose()')}</div></div>`;
+    const edPen = p => `<div class="nlf-ed nlf-acc">
         <label class="nlf-wide">Name<input type="text" id="nlf-pe-n-${H(p.id)}" value="${H(p.name)}" onchange="NLF.accSet('${H(p.id)}','name',this.value)"></label>
         <label>Pays a month<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-pe-p-${H(p.id)}" value="${toDisp(p.monthlyPayout)}" onchange="NLF.accSet('${H(p.id)}','monthlyPayout',this.value)"><span class="nlf-u">${H(sym())} before tax</span></label>
         <label>From age<input type="text" inputmode="numeric" class="nl-num-in nlf-short" id="nlf-pe-a-${H(p.id)}" value="${p.startAge ?? ra}" onchange="NLF.accSet('${H(p.id)}','startAge',this.value)"></label>
         <label>Income tax<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-pe-t-${H(p.id)}" value="${state.pensionTaxRate ?? 25}" onchange="NLF.penTax(this.value)"><span class="nlf-u">% on all pensions</span></label>
         ${whoRow(p, false)}
-        <div class="nl-inrow">${NLP.link('Remove this pension', `NLF.accDel('${H(p.id)}')`)}${NLP.link('Done', 'NLF.accClose()')}</div></div>` : '';
-      rows.push(`<tr data-nl-row="${H(p.id)}"><td class="mk">${sw('var(--nlf-amber)')}</td><td><span class="nm">${H(p.name)}</span><span class="sub">Pays from age ${p.startAge ?? ra}${p.endAge ? ` to ${p.endAge}` : ', for life'}${p.owner === 'spouse' ? ` (${H((state.partner && state.partner.name) || 'your partner')}’s age)` : ''}, about ${pct(state.pensionTaxRate ?? 25)} income tax</span>${ed}</td><td class="k">Pension</td><td class="r">—</td><td class="r">—</td><td class="r">—</td>${base ? '<td class="r"></td>' : ''}<td class="r">${M(p.monthlyPayout)}<span class="sub">a month</span></td></tr>`);
-    });
-    if(st.penSug){
-      const s = st.penSug;
-      rows.push(`<tr data-nl-row="pen-sug" class="sug"><td class="mk">·</td><td><span class="nm">${H(s.name)}</span><span class="sub">${s.quote ? NLP.quote(s.quote) + (s.source ? ' · ' + H(s.source) : '') : `Pays from age ${s.startAge}`}</span><span class="nl-inrow">${NLP.link('Add this pension', 'NLF.penSugAdd()')}${NLP.link('Drop', 'NLF.penSugDrop()')}</span></td><td class="k">${NLP.badge('Suggested', 'amber')}</td><td class="r">—</td><td class="r">—</td><td class="r">—</td>${base ? '<td class="r"></td>' : ''}<td class="r">${M(s.monthlyPayout)}<span class="sub">a month</span></td></tr>`);
-    }
-    if((!pens.length && !st.penSug) || st.penForm){
-      const form = st.penForm ? `<div class="nlf-ed nlf-acc">
+        <div class="nl-inrow">${NLP.link('Remove this pension', `NLF.accDel('${H(p.id)}')`)}${NLP.link('Done', 'NLF.accClose()')}</div></div>`;
+    const edNew = () => `<div class="nlf-ed nlf-acc">
         <label class="nlf-wide">Name<input type="text" id="nlf-pn-name" placeholder="e.g. Allmän pension" value=""></label>
         <label>Pays a month<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-pn-pay" value=""><span class="nlf-u">${H(sym())} before tax</span></label>
         <label>From age<input type="text" inputmode="numeric" class="nl-num-in nlf-short" id="nlf-pn-age" value="${ra}"></label>
-        <div class="nl-inrow">${NLP.pill('Add this pension', 'NLF.penAddForm()')}${NLP.link('Cancel', 'NLF.penShowForm()')}</div></div>` : '';
-      rows.push(`<tr data-nl-row="pen-none"><td class="mk">·</td><td><span class="nm">${pens.length ? 'New pension' : 'Pensions'}</span><span class="sub">${pens.length ? 'Type what it pays you each month once you retire' : 'None added yet'}</span>${form}${st.penForm ? '' : `<span class="nl-inrow">${NLP.link('Add a pension', 'NLF.penShowForm()')}${NLP.link('Tell Horizon about your pension', 'NLF.askPension()')}</span>`}</td><td class="k">${pens.length ? 'Pension' : NLP.badge('Missing', 'amber')}</td><td class="r"></td><td class="r"></td><td class="r"></td>${base ? '<td class="r"></td>' : ''}<td class="r"></td></tr>`);
-    }
+        <div class="nl-inrow">${NLP.pill('Add this pension', 'NLF.penAddForm()')}${NLP.link('Cancel', 'NLF.penShowForm()')}</div></div>`;
+    let rows = list.map(x => `<tr data-nl-row="${H(x.id)}"><td>${NLP.cell(sw(x.col), x.name, x.sub)}</td><td class="r nl-hide">${H(M(x.now))}</td><td class="r nl-hide">${H(M(x.add))}</td><td class="r">${H(M(x.then))}</td></tr>` + (String(st.open) === String(x.id) ? ed(x.a ? edAcc(x.a) : edSav()) : '')).join('');
+    rows += pens.map(p => `<tr data-nl-row="${H(p.id)}"><td>${NLP.cell(sw('var(--nlf-amber)'), p.name, `Pension, from age ${p.startAge ?? ra}${p.endAge ? ` to ${p.endAge}` : ', for life'}${p.owner === 'spouse' ? ', your partner’s' : ''}`)}</td><td class="r nl-hide"></td><td class="r nl-hide"></td><td class="r">${H(M(p.monthlyPayout))}<span class="sub">a month</span></td></tr>` + (String(st.open) === String(p.id) ? ed(edPen(p)) : '')).join('');
+    if(st.penSug){ const g = st.penSug; rows += `<tr data-nl-row="pen-sug" class="sug"><td>${NLP.cell(sw('var(--nlf-amber)'), g.name, g.quote ? `“${g.quote}”` : `Pays from age ${g.startAge}`, `<span class="nl-inrow">${NLP.badge('Suggested', 'amber')} ${NLP.link('Add this pension', 'NLF.penSugAdd()')} ${NLP.link('Drop it', 'NLF.penSugDrop()')}</span>`)}</td><td class="r nl-hide"></td><td class="r nl-hide"></td><td class="r">${H(M(g.monthlyPayout))}<span class="sub">a month</span></td></tr>`; }
+    if(st.penForm) rows += `<tr data-nl-row="pen-none"><td>${NLP.cell(sw('var(--nlf-amber)'), 'New pension', 'What it pays you each month, before tax')}</td><td class="r nl-hide"></td><td class="r nl-hide"></td><td></td></tr>` + ed(edNew());
     // Pensions read from a minPension file, highlighted until saved (nl/x-minpension.js).
-    if(window.NLMP && NLMP.active()) rows.unshift(NLMP.rows(base));
-    const table = `<div class="nl-tbl-wrap"><table class="nl-tbl nlf-acct" id="nlf-tbl"><thead><tr><th></th><th>Account</th><th>Kind</th><th class="r">Now</th><th class="r">Added a month</th><th class="r">Growth</th>${base ? `<th class="r" title="Since ${H(monthWords(base.m))}">Change</th>` : ''}<th class="r">At ${ra}</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
-    return `<div class="nl-two nlf-two">${nwCard()}${card}</div>` + table;
+    if(window.NLMP && NLMP.active()) rows = NLMP.rows() + rows;
+    return `<div class="nl-tbl-wrap"><table class="nl-tbl nlf-acct" id="nlf-tbl"><thead><tr><th>Account, biggest at ${ra} first</th><th class="r nl-hide">Now</th><th class="r nl-hide">Added a month</th><th class="r">At ${ra}</th></tr></thead><tbody>${rows}</tbody></table></div><p class="nl-flinks">${NLP.link('Net worth, with your home and mortgage', "NLP.view('nl-future','networth')")}</p>`;
+  }
+  // ── Net worth (behind a link under Accounts): where you have been, and the home ──
+  function networthHtml(){
+    const st = U(), proj = getProjection(), list = pots(), ra = state.retirementAge, hm = homeOf();
+    const series = list.map(x => ({ id:x.id, name:x.name, col:x.col, vals:proj.map((p, y) => fromNom(x.id === 'sav' ? p.appSavings : (p.perAccount || {})[x.id] || 0, y)) }));
+    const grow = proj.length > 1 ? NLP.card(null, null, `<h2 class="nl-ct">Where you’re going, to ${ra}</h2><p class="nl-cs">Each account, stacked, in ${lens()}. An estimate.</p>${NLP.chartBox((w, h) => accChart(w, h, proj, series), 240, 'Accounts growing to retirement')}`) : '';
+    const rows = [['home', 'Home', 'What it is worth today', hm.value, 'value'], ['mortgage', 'Mortgage', 'Still owed', hm.mortgage, 'mortgage']].map(([id, name, label, v, field]) =>
+      `<tr data-nl-row="${id}"><td>${NLP.cell(NLP.mk(id === 'home' ? 'office-building' : 'balance-scale', id === 'home' ? 'steel' : 'amber'), name, id === 'home' ? 'Counts in net worth only, not in the money for retirement' : 'Taken off your net worth')}</td><td class="r">${v ? (id === 'mortgage' ? '−' : '') + H(M(v)) : 'Not set'}</td></tr>` + (st.open === id ? `<tr class="nlf-openrow"><td colspan="2"><div class="nlf-ed nlf-acc">
+        <label>${label}<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-hm-${id}" value="${v ? toDisp(v) : ''}" onchange="NLF.homeSet('${field}',this.value)"><span class="nlf-u">${H(sym())}</span></label>
+        <p class="nlf-sv-note">${id === 'home' ? 'Counts in net worth only, not in the money for retirement.' : 'What is left to pay on the loan, from your bank.'}</p>
+        <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div></td></tr>` : '')).join('');
+    return `<div class="nl-two nlf-two">${nwCard()}${grow}</div><div class="nl-tbl-wrap"><table class="nl-tbl" id="nlf-tbl"><thead><tr><th>Your home</th><th class="r">Now</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function accChart(w, h, proj, series){
     const n = proj.length, ages = proj.map(p => p.age);
@@ -946,7 +780,9 @@
         return g;
       } });
   }
+  NLF.pickAcc = id => NLP.choose(P, id);
   NLF.accAdd = () => {
+    if(state.activePanel !== P || U().tab !== 'accounts') NLP.view(P, 'accounts');
     const id = genId();
     if(change('New account added', ['externalAssets'], s => { if(!Array.isArray(s.externalAssets)) s.externalAssets = []; s.externalAssets.push({ id, name:'New account', balance:0, monthlyContribution:0, growthRate:7, accountType:'standard', taxRate:30, assetType:'investment' }); })){
       const st = U(); st.chosen = id; st.open = id;
@@ -1000,149 +836,68 @@
   };
 
   // ── Life wall ───────────────────────────────────────────────────────────
-  function wallHtml(bricks){
-    const g = gran();
-    const cnt = { green:0, amber:0, red:0 }; bricks.forEach(b => { cnt[b.verdict] = (cnt[b.verdict] || 0) + 1; });
-    const firstRed = bricks.find(b => b.verdict === 'red');
-    const title = !bricks.length ? 'Nothing to show yet.' : `${cnt.green} of ${bricks.length} bricks hold. ${cnt.red ? `${cnt.red} crack${cnt.red === 1 ? 's' : ''}, from age ${firstRed.startAge}.` : 'None crack.'}`;
-    const cells = bricks.map(b => {
-      const v = FE.display.pick(b.realEndNetWorth, b.endNetWorth);
-      const tag = b.isCurrent ? '<em>Now</em>' : (brickWhy(b).isRet ? '<em>Retire</em>' : '');
-      return `<div class="nlf-brick ${b.verdict}" data-nl-row="${b.startYear}" aria-label="${H(yrLabel(b))}, ${H(b.verdict)}"><b>${H(yrLabel(b))}${tag}</b><span>${H(ageLabel(b))}</span><span class="v">${H(MS(v))}</span></div>`;
-    }).join('');
-    return NLP.card(null, null, `<h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">Each brick is ${g === 1 ? 'one year' : g + ' years'} of your life: green holds, amber wobbles, red would mean a shortfall. Money at the end of each brick, ${lens()}.</p><div class="nlf-wall g${g}" id="nlf-wall">${cells}</div>`);
+  function wallHtml(){
+    const bricks = wallData(), ok = bricks.filter(b => b.verdict === 'green').length;
+    const cells = bricks.map(b => { const isRet = brickWhy(b).isRet, v = FE.display.pick(b.realEndNetWorth, b.endNetWorth);
+      return `<div class="nlf-brick ${b.verdict}" data-nl-row="${b.startYear}" aria-label="${H(ageLabel(b))}, ${H(yrLabel(b))}, ${H(MS(v))}, ${H({ green:'holds', amber:'to watch', red:'runs short' }[b.verdict] || '')}"><b>${b.startAge === b.endAge ? b.startAge : `${b.startAge}–${b.endAge}`}</b><span class="v">${H(MS(v).replace(/ ?kr$/, ''))}</span>${isRet ? '<em>You retire</em>' : b.isCurrent ? '<em>Now</em>' : ''}</div>`; }).join('');
+    return `<h2 class="nl-h2">${bricks.length ? `${ok} of ${bricks.length} parts of your life hold` : 'Nothing to show yet'}</h2><span class="nl-sub2">Each part is ${WALL} years, with your money at its end, in ${lens()}</span><div class="nlf-wall" id="nlf-wall">${cells}</div>`;
   }
-  NLF.gran = g => { const st = U(); if(st.gran === g) return; st.gran = g; st.chosen = null; NLP.renderPage(P); };
-  NLF.chooseBrick = id => { NLP.ui(P).tab = 'wall'; NLP.choose(P, String(id)); };
+  NLF.chooseBrick = id => { const u = NLP.ui(P); if(state.activePanel !== P || u.tab !== 'wall') NLP.view(P, 'wall'); NLP.choose(P, String(id)); };
   function openBrick(id){
-    const b = getLifeWallData(gran()).find(x => String(x.startYear) === String(id)); if(!b) return;
-    if(b.inRetirement || brickWhy(b).isRet){ NLP.tab(P, 'runway'); return; }
-    // Amber because of trip spending: the trips are on Plans › Trips.
-    const tripCause = b.verdict === 'amber' && brickWhy(b).key === 'spend' && brickWhy(b).trips.length > 0;
-    if(tripCause){ const u = NLP.ui('nl-plans'); u.tab = 'trips'; u.chosen = null; u.open = null; NLP.go('nl-plans'); return; }
-    NLP.go('nl-money');
+    const b = wallData().find(x => String(x.startYear) === String(id)); if(!b) return;
+    if(b.inRetirement || brickWhy(b).isRet) NLP.view(P, 'runway');
+    else if(b.verdict === 'amber' && brickWhy(b).key === 'spend' && brickWhy(b).trips.length) NLP.view('nl-plans', 'trips');
+    else NLP.view('nl-money', 'years');
   }
   NLF.openBrick = openBrick;
 
   // ── Overview (side panel): words, counts and small graphics, no money ──
-  function capbar(pctv, label, note){
-    const p = Math.max(0, Math.min(100, Math.round(pctv)));
-    const col = p >= 100 ? 'var(--nl-accent)' : p >= 80 ? 'var(--nlf-amber)' : 'var(--nlf-ruby)';
-    return `<div class="nlf-cap-l">${H(label)}</div><div class="nlf-cap"><i style="width:${p}%;background:${col}"></i></div><p class="nlf-cap-s">${H(note)}</p>`;
-  }
-  const steps = items => `<div class="nl-counts nlf-steps">${items.map(i => `<div class="${i.kind || ''}">${H(i.label)}</div>`).join('')}</div>`;
-  const pageLinks = extra => (extra || []);
-
+  const say = t => `<p class="nl-say">${H(t)}</p>`;
   function overview(){
     const tab = NLP.tabOf(P, 'runway');
-    if(tab === 'accounts'){ const o = window.NLMP && NLMP.active() ? NLMP.overview() : null; return o || ovAccounts(); }
-    if(tab === 'wall') return ovWall();
-    return ovRunway();
+    if(tab === 'accounts') return (window.NLMP && NLMP.active() ? NLMP.overview() : null) || ovAccounts();
+    if(tab === 'networth') return ovNetworth();
+    return (tab === 'wall' ? ovBrick() : null) || ovRetire();
   }
-  function ovRunway(){
-    const n = FE.retirement.numbers(), st = U(), le = state.lifeExp || 90, ra = state.retirementAge;
-    const { rx, taxPct, drawPct, pens } = runwayRows(n);
-    const sug = st.penSug;
-    if(sug){
-      return {
-        headline: sug.quote ? 'Your pension statement fills the gap on this page.' : 'A pension is ready to add to your plan.',
-        graphic: steps([{ label:sug.quote ? 'In your files' : 'Told to Horizon', kind:'ok' }, { label:'Suggested', kind:'on' }, { label:'Added' }]),
-        groups:[{ title:'Waiting for you', rows:[{ text:`${H(sug.name)}, from age ${sug.startAge}`, badge:{ text:'Suggested', kind:'amber' }, why:sug.quote ? NLP.quote(sug.quote) + (sug.source ? ' · ' + H(sug.source) : '') : '', link:{ label:'Drop it', onclick:'NLF.penSugDrop()' } }] }],
-        button:{ label:'Add this pension to my plan', onclick:'NLF.penSugAdd()' },
-        links:pageLinks([{ label:'Accounts', short:'Accounts', onclick:"NLP.tab('nl-future','accounts')" }]),
-      };
-    }
-    let headline;
-    if(!rx.length || !n.totalExp) headline = 'Add what you’ll spend in retirement to see your runway.';
-    else if(!n.runoutAge) headline = n.coveragePct >= 100 && (n.gap || 0) > 0 ? 'Well funded, with plenty of room to spare.' : 'Well funded: your money never runs out.';
-    else if(n.runoutAge >= le) headline = `Funded to ${le}, with nothing to spare.`;
-    else headline = `Your money runs out at ${n.runoutAge}, ${le - n.runoutAge} years early.`;
-    let graphic = capbar(n.coveragePct, 'Covered', `${Math.round(n.coveragePct)}% of ${scName()} years, to age ${le}`);
-    const groups = [];
-    const chosen = NLP.chosen(P);
-    // How sure are we: 100 dots, the bad case, and what would make it surer.
-    const mc = (rx.length && n.totalExp) ? mcNow() : null;
-    if(mc && !chosen){
-      headline = `${mc.pct} of 100 futures last to ${le}. In a bad run of markets the money ${mc.badRunout ? `runs out at about ${mc.badRunout}` : 'still lasts'}.`;
-      graphic = `<div class="nlf-dots" aria-label="${mc.pct} of 100 futures last">${Array.from({ length:100 }, (_, i) => `<i class="${i >= mc.pct ? 's' : ''}"></i>`).join('')}</div><div class="nlp-small">Each dot is ${mc.runs / 100} of the ${mc.runs.toLocaleString('en-GB')} futures. Amber: the money runs out before ${le}.</div>`;
-      const on = U().wif || [];
-      const sure = mcSurer();
-      if(sure.length) groups.push({ title:'What would make it surer', rows:sure.map(x => ({ text:H(x.d.label), badge:{ text:`${x.pct}%`, kind:x.pct > mc.pct ? 'green' : 'grey' }, link:{ label:on.includes(x.d.key) ? 'Take it off the chart' : 'Try it', onclick:`NLF.wif('${x.d.key}')` } })) });
-    }
-    if(chosen){
-      const r = {
-        spend:{ text:`${rx.length} spending line${rx.length === 1 ? '' : 's'} on ${scName()}`, badge:{ text:'After tax', kind:'steel' }, why:'Press the row again to change the lines.', link:{ label:U().open === 'spend' ? 'Close the lines' : 'Change the lines', onclick:U().open === 'spend' ? 'NLF.rxClose()' : 'NLF.rxOpen()' } },
-        gross:{ text:`About ${taxPct}% tax on what you take out`, badge:{ text:'Estimate', kind:'steel' }, why:'A blend of each account’s tax, weighted by size.', link:{ label:'Ask how tax is worked out', onclick:"NLP.ask('How is the tax on my retirement withdrawals worked out?')" } },
-        pension:pens.length ? { text:`${pens.length} pension${pens.length > 1 ? 's' : ''} counted`, badge:{ text:'Counted', kind:'green' }, link:{ label:'Open Accounts', onclick:"NLP.tab('nl-future','accounts')" } } : { text:'No pension added', badge:{ text:'Missing', kind:'amber' }, link:{ label:'Tell Horizon about your pension', onclick:'NLF.askPension()' } },
-        draw:drawPct == null ? { text:'No savings counted yet', badge:{ text:'Missing', kind:'amber' }, link:{ label:'Open Accounts', onclick:"NLP.tab('nl-future','accounts')" } } : { text:`${pct(drawPct)} of your savings a year`, badge:drawPct <= 4 ? { text:'Under 4%', kind:'green' } : { text:'Above 4%', kind:'amber' }, why:'The 4% rule of thumb: taking out up to 4% a year usually lasts 30 years.', link:{ label:'Ask what this means', onclick:"NLP.ask('What does my withdrawal rate mean compared with the 4% rule?')" } },
-      }[chosen];
-      if(r) groups.push({ title:'This line', rows:[r] });
-    }
-    const defs = wifDefs().filter(d => !d.mc), on = U().wif || [];
-    if(!(mc && !chosen)) groups.push({ title:'Try a what-if, prepared not saved', rows:defs.slice(0, chosen ? 2 : 4).map(d => {
-      const isOn = on.includes(d.key);
-      return { text:H(d.long), badge:isOn ? { text:'On the chart', kind:'green' } : { text:'Preview', kind:'steel' }, link:{ label:isOn ? 'Take it off the chart' : 'Draw it on the chart', onclick:`NLF.wif('${d.key}')` } };
-    }) });
-    const miss = [];
-    if(!pens.length) miss.push({ text:'No pension added', badge:{ text:'Missing', kind:'amber' }, link:{ label:'Tell Horizon about your pension', onclick:'NLF.askPension()' } });
-    if(!rx.length) miss.push({ text:'No retirement spending yet', badge:{ text:'Missing', kind:'amber' }, link:{ label:'Add spending lines', onclick:'NLF.rxOpen()' } });
-    if(miss.length && chosen !== 'pension') groups.push({ title:'Missing', rows:miss });
-    // After a change to the saving: what it was, and one press back to it.
-    if(!chosen && window.NLX && NLX.backDoors){ const back = NLX.backDoors(['baseSavings']); if(back.length) groups.unshift({ title:'Before your change', rows:back }); }
-    let button;
-    const act = activeWifs(), moved = planDiffs();
-    if(moved.length) groups.unshift({ title:'Away from your plan', rows:[{ text:`${moved.length} setting${moved.length === 1 ? '' : 's'} changed from your plan`, badge:{ text:'Changed', kind:'amber' }, link:{ label:'Make this my plan', onclick:'NLF.planKeep()' } }] });
-    if(act.length) button = { label:'Use this in my plan', onclick:'NLF.wifKeep()' };
-    else if(moved.length) button = { label:'Back to my plan', onclick:'NLF.planBack()' };
-    else if(mc && !chosen && savingWaiting()) button = { label:'See the prepared saving', onclick:"nlFlip('chat')" };
-    else if(mc && !chosen && !savingMoved()) button = { label:`Save ${M(saveMoreTo())} a month, not ${M(state.baseSavings)}`, onclick:'NLF.prepareSaveMore()' };
-    else if(defs.length) button = { label:`Preview: ${defs[0].label.toLowerCase()}`, onclick:`NLF.wif('${defs[0].key}')` };
-    return { headline, graphic, groups, button,
-      links:pageLinks([{ label:'Change expenses', short:'Expenses', onclick:'NLF.rxOpen()' }]) };
+  NLF.dots = n => `<div class="nlf-dots" role="img" aria-label="${n} of 100 futures last">${Array.from({ length:100 }, (_, i) => `<i class="${i >= n ? 's' : ''}"></i>`).join('')}</div>`;
+  const movedGroup = () => { const d = planDiffs(); if(!d.length) return null; const t = d.join(', ');
+    return { title:'You’ve moved away from your plan', rows:[{ text:`Now: ${H(t.charAt(0).toUpperCase() + t.slice(1))}`, link:{ label:'Back to my plan', onclick:'NLF.planBack()' } }, { text:'Or keep it as it is now', link:{ label:'Make this my plan', onclick:'NLF.planKeep()' } }] }; };
+  function ovRetire(){
+    const n = FE.retirement.numbers(), st = U(), le = state.lifeExp || 90, { rx, taxPct, drawPct, pens } = runwayRows(n), sug = st.penSug;
+    if(sug) return { headline:'A pension is ready to add to your plan.', graphic:say(`${sug.name}: ${M(sug.monthlyPayout)} a month before tax, from age ${sug.startAge}.`) + (sug.quote ? `<p class="nl-say" style="margin-top:8px">${NLP.quote(sug.quote)}${sug.source ? ' · ' + H(sug.source) : ''}</p>` : ''), groups:[], button:{ label:'Add this pension to my plan', onclick:'NLF.penSugAdd()' }, links:[{ label:'Drop it', onclick:'NLF.penSugDrop()' }] };
+    if(!rx.length || !n.totalExp) return { headline:'Add what you’ll spend when retired to see if your money lasts.', graphic:say('Rent or home, food, fun: what a month costs then, in today’s money.'), groups:[], button:{ label:'Add your first line', onclick:'NLF.rxOpen()' } };
+    const c = NLP.tabOf(P, 'runway') === 'runway' ? NLP.chosen(P) : null, mult = n.mult || 1;
+    if(c === 'spend') return { headline:`You plan to spend ${M(atAge(n.totalExp, state.retirementAge))} a month, after tax.`, graphic:NLP.receipt(rx.map(e => [e.name, e.amount * mult]).concat([['Together', n.totalExp]]), true), groups:[], button:st.open === 'spend' ? { label:'Done', onclick:'NLF.rxClose()' } : { label:'Change these lines', onclick:'NLF.rxOpen()' } };
+    if(c === 'gross') return { headline:`About ${taxPct}% goes in tax.`, graphic:say('A blend of each account’s tax, weighted by its size. You take out more than you spend, and the difference is tax.'), groups:[], button:{ label:'Ask how tax is worked out', onclick:"NLP.ask('How is the tax on my retirement money worked out?')" } };
+    if(c === 'pension') return pens.length ? { headline:`${pens.length} ${pens.length === 1 ? 'pension pays' : 'pensions pay'} part of it.`, graphic:NLP.receipt(pens.map(p => [`${p.name}, from ${p.startAge ?? state.retirementAge}`, p.monthlyPayout])), groups:[], button:{ label:'Open Accounts', onclick:"NLP.view('nl-future','accounts')" } }
+      : { headline:'No pension is counted yet.', graphic:say('Your savings pay for everything. State and work pensions usually lift your odds.'), groups:[], button:{ label:'Bring in from minPension', onclick:'NLMP.start()' }, links:[{ label:'Type it instead', onclick:'NLF.penOpen()' }] };
+    if(c === 'draw') return { headline:drawPct == null ? 'No savings are counted yet.' : `You would take ${pct(drawPct)} of your savings a year.`, graphic:say('Taking about 4% a year or less is a common rule of thumb for money that lasts.'), groups:[], button:drawPct == null ? { label:'Open Accounts', onclick:"NLP.view('nl-future','accounts')" } : { label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
+    const mc = mcNow(); if(!mc) return { headline:n.runoutAge ? `Your money runs out at ${n.runoutAge}.` : `Your money lasts past ${le}.`, groups:[], button:{ label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
+    const sure = mcSurer(), moved = movedGroup();
+    return { headline:`In ${mc.pct} of 100 futures, your money lasts to ${le}.`,
+      graphic:`${NLF.dots(mc.pct)}<p class="nl-say" style="margin-top:8px">One dot is one possible future, with good and bad market years. Amber runs out${mc.badRunout ? `, at about ${mc.badRunout} in a bad run` : ''}.</p>`,
+      groups:[moved, sure.length ? { title:'What would make it surer', rows:sure.map(x => ({ text:H(x.d.label), badge:{ text:String(x.pct), kind:x.pct > mc.pct ? 'green' : 'grey' }, link:{ label:'Try it', onclick:`NLC.try('${x.d.key}')` } })) } : null].filter(Boolean),
+      button:{ label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
   }
   function ovAccounts(){
-    const inv = investments(), pens = pensions(), st = U(), ra = state.retirementAge;
-    const nAcc = inv.length + 1;
-    const headline = `${nAcc} account${nAcc > 1 ? 's' : ''} grow${nAcc > 1 ? '' : 's'} steadily to ${ra}. ${pens.length ? `${pens.length} pension${pens.length > 1 ? 's are' : ' is'} counted.` : 'No pension is counted yet.'}`;
-    const top = inv.slice().sort((a, b) => (b.balance || 0) - (a.balance || 0))[0];
-    // Net worth over time leads the panel once there are two months to compare.
-    const hist = nwHist(), first = hist[0], last = hist[hist.length - 1];
-    if(hist.length > 1 && !NLP.chosen(P)){
-      const d = last.total - first.total, pc = first.total ? Math.round(d / Math.abs(first.total) * 100) : null;
-      const ch = hist.slice(-13).map((e, i, a) => i ? e.total - a[i - 1].total : null).slice(1);
-      const mx = Math.max(1, ...ch.map(Math.abs));
-      const bars = `<div class="nlf-nwbars" aria-label="Change each month">${ch.map(c => `<i class="${c < 0 ? 'd' : ''}" style="height:${Math.max(3, Math.round(Math.abs(c) / mx * 52))}px" title="${H((c < 0 ? '−' : '+') + MS(Math.abs(c)))}"></i>`).join('')}</div><div class="nlp-small">Change each month. Red: a month that went down.</div>`;
-      const groups = [{ title:'Going further back', rows:[{ text:`History starts ${H(monthWords(first.m))}`, badge:{ text:`${hist.length} months`, kind:'grey' }, link:{ label:'Add an earlier month', onclick:'NLF.nwForm()' } }] }];
-      const h = homeOf();
-      if(!h.value) groups.push({ title:'Missing', rows:[{ text:'Your home is not counted yet', badge:{ text:'Missing', kind:'amber' }, why:'Add what it is worth and what is still owed, for your full net worth.', link:{ label:'Add your home', onclick:"NLF.accOpen('home')" } }] });
-      return { headline:`Your net worth ${d >= 0 ? 'grew' : 'fell'} by about ${MS(Math.abs(d))}${pc != null ? ` (${d >= 0 ? '+' : '−'}${Math.abs(pc)}%)` : ''} since ${monthWords(first.m)}.`, graphic:bars, groups,
-        button:{ label:'Add an earlier month', onclick:'NLF.nwForm()' }, links:[{ label:'Runway', onclick:"NLP.tab('nl-future','runway')" }] };
-    }
-    const graphic = steps([{ label:top ? ellip(top.name, 14) : 'Accounts', kind:inv.length ? 'ok' : 'on' }, { label:'Savings', kind:'ok' }, { label:pens.length ? 'Pension' : 'Pension', kind:pens.length ? 'ok' : 'on' }]);
-    const groups = [];
-    const chosen = NLP.chosen(P);
-    const a = chosen && (state.externalAssets || []).find(x => x.id === chosen);
-    if(a && (a.assetType || 'investment') === 'investment'){
-      const g = a.growthRate ?? state.growthRate, others = inv.filter(x => x !== a).map(x => x.growthRate ?? state.growthRate);
-      const avg = others.length ? others.reduce((s, x) => s + x, 0) / others.length : g;
-      const rows = [];
-      rows.push({ text:`Grows at ${pct(g)}${others.length ? (g < avg - 0.5 ? ', lower than the others' : g > avg + 0.5 ? ', higher than the others' : ', like the others') : ''}`, badge:{ text:'Info', kind:'steel' }, link:{ label:'Ask why and what it means', onclick:`NLP.ask(${JSON.stringify('Why does ' + a.name + ' grow at ' + g + '% and what does that mean for my retirement?')})` } });
-      rows.push(a.monthlyContribution > 0 ? { text:'Topped up every month', badge:{ text:'Steady', kind:'green' }, link:{ label:'Change contribution', onclick:`NLF.accOpen('${H(a.id)}')` } } : { text:'Nothing added each month', badge:{ text:'Not topped up', kind:'grey' }, link:{ label:'Change contribution', onclick:`NLF.accOpen('${H(a.id)}')` } });
-      groups.push({ title:a.name, rows });
-    } else if(a && a.assetType === 'pension'){
-      groups.push({ title:a.name, rows:[{ text:`Pays from age ${a.startAge ?? ra}${a.endAge ? ' to ' + a.endAge : ', for life'}`, badge:{ text:'Counted', kind:'green' }, link:{ label:'Change it', onclick:`NLF.accOpen('${H(a.id)}')` } }] });
-    } else if(chosen === 'sav'){
-      groups.push({ title:'Savings from Money plan', rows:[
-        { text:`Grows at ${pct(state.growthRate || 0)} a year`, badge:{ text:'Info', kind:'steel' }, why:'Press the row again to change the growth.', link:{ label:'Change growth', onclick:"NLF.accOpen('sav')" } },
-        { text:'What you save each month comes from your Money plan', badge:{ text:'From Money plan', kind:'steel' }, link:{ label:'Open the Money plan', onclick:"NLP.go('nl-money')" } }] });
-    }
-    if(!pens.length && !st.penSug) groups.push({ title:'Missing', rows:[{ text:'No pension added', badge:{ text:'Missing', kind:'amber' }, why:'Your state or work pension lowers what you take from savings.', link:{ label:'Add a pension here', onclick:'NLF.penShowForm()' } }] });
-    if(!st.penSug) groups.push({ title:'Two kinds of account', rows:[
-      { text:'Grows: what it holds now, what you add each month, and a % growth a year', badge:{ text:'Grows', kind:'green' }, link:{ label:'Add one', onclick:'NLF.accAdd()' } },
-      { text:'Pension: pays you a set amount each month from an age', badge:{ text:'Pays', kind:'steel' }, link:{ label:'Add one', onclick:'NLF.penOpen()' } }] });
-    if(st.penSug) groups.push({ title:'Waiting for you', rows:[{ text:`${H(st.penSug.name)}, from age ${st.penSug.startAge}`, badge:{ text:'Suggested', kind:'amber' }, link:{ label:'Drop it', onclick:'NLF.penSugDrop()' } }] });
-    const button = st.penSug ? { label:'Add this pension to my plan', onclick:'NLF.penSugAdd()' } : (!pens.length ? { label:'Add a pension by chat', onclick:'NLF.askPension()' } : { label:'Add an account that grows', onclick:'NLF.accAdd()' });
-    return { headline, graphic, groups, button, links:pageLinks([{ label:'Runway', short:'Runway', onclick:"NLP.tab('nl-future','runway')" }]) };
+    const st = U(), pens = pensions(), ra = state.retirementAge, list = pots(), c = NLP.chosen(P);
+    const start = { label:'Bring in from minPension', onclick:'NLMP.start()' };
+    if(st.penSug) return Object.assign(ovRetire());
+    if(st.penForm) return { headline:'A pension that pays you each month.', graphic:say('Type what your statement says: the amount before tax, and the age it starts.'), groups:[], button:start, links:[{ label:'Tell the assistant instead', onclick:'NLF.askPension()' }] };
+    const p = pens.find(x => String(x.id) === String(c)), x = list.find(y => String(y.id) === String(c)) || list[0];
+    const miss = !pens.length ? [{ title:'Missing', rows:[{ text:'No pension added', badge:{ text:'Missing', kind:'amber' }, why:'It would take pressure off these accounts', link:{ label:'Type one in', onclick:'NLF.penOpen()' } }] }] : [];
+    if(p) return { headline:`${H(p.name)} pays ${M(p.monthlyPayout)} a month from ${p.startAge ?? ra}.`, graphic:say(`Before tax${p.endAge ? `, until ${p.endAge}` : ', for life'}. It takes pressure off your savings.`), groups:[], button:{ label:'Change it', onclick:`NLF.accOpen('${NLX.js(p.id)}')` }, links:[start] };
+    if(!(x.then > 0) && !(x.now > 0)) return { headline:'Add an account to see how your money grows.', graphic:say('An account holds money now and grows. A pension pays you each month from an age.'), groups:miss, button:{ label:'Add an account', onclick:'NLF.accAdd()' } };
+    const change = { label:x.a ? 'Change this account' : 'Change its growth', onclick:`NLF.accOpen('${NLX.js(x.id)}')` };
+    return { headline:`${H(x.name)} is ${x.share}% of your money at ${ra}.`, graphic:NLP.receipt([['Now', x.now], ['Added each month', x.add], [`At ${ra}, estimate`, x.then]], true), groups:miss,
+      button:pens.length ? change : start, links:pens.length ? [start] : [change] };
+  }
+  function ovNetworth(){
+    const hist = nwHist(), first = hist[0], last = hist[hist.length - 1], now = nwNow(), h = homeOf(), d = hist.length > 1 ? last.total - first.total : 0;
+    return { headline:hist.length > 1 ? `Your net worth ${d >= 0 ? 'grew' : 'fell'} by about ${MS(Math.abs(d))} since ${monthWords(first.m)}.` : `You own about ${MS(now.total)} today.`,
+      graphic:NLP.receipt([['Savings and investments', now.savings + now.invest], ['Home', now.home], ['Mortgage', -now.mortgage], ['Net worth', now.total]], true),
+      groups:h.value ? [] : [{ title:'Missing', rows:[{ text:'Your home is not counted', badge:{ text:'Missing', kind:'amber' }, why:'Add what it is worth and what is still owed.' }] }],
+      button:h.value ? { label:'Add an earlier month', onclick:'NLF.nwForm()' } : { label:'Add your home', onclick:"NLF.accOpen('home')" } };
   }
   NLF.homeSet = (field, v) => {
     const nv = Math.max(0, Math.round(fromDisp(v)));
@@ -1160,61 +915,44 @@
     U().nwAdd = false;
     change(`Net worth for ${monthWords(m)}: ${M(total)}`, ['nwHistory'], s => { s.nwHistory = (Array.isArray(s.nwHistory) ? s.nwHistory : []).filter(e => !(e && e.m === m)).concat([{ m, total, manual:true }]).sort((a, b) => a.m.localeCompare(b.m)); });
   };
-  NLF.accOpen = id => { const st = U(); NLP.ui(P).tab = 'accounts'; st.chosen = id; st.open = id; NLP.renderPage(P); };
-  function ovWall(){
-    const bricks = getLifeWallData(gran()), chosen = NLP.chosen(P);
-    const b = chosen && bricks.find(x => String(x.startYear) === String(chosen));
-    const cnt = { green:0, amber:0, red:0 }; bricks.forEach(x => { cnt[x.verdict] = (cnt[x.verdict] || 0) + 1; });
-    const colourWord = v => v === 'red' ? 'red' : v === 'amber' ? 'amber' : 'green';
-    const links = pageLinks([{ label:'How bricks are scored', short:'Scoring', onclick:"NLP.ask('How are the bricks on my life wall scored: green, amber and red?')" }]);
-    if(!b){
-      const look = bricks.filter(x => x.verdict !== 'green');
-      return {
-        headline: !bricks.length ? 'Nothing to show yet.' : `${cnt.green} of ${bricks.length} bricks hold.${cnt.red ? ` ${cnt.red} crack.` : ' None crack.'}`,
-        graphic: NLP.counts([{ value:cnt.green, label:'hold', kind:'ok' }, { value:cnt.amber, label:'wobble', kind:cnt.amber ? 'on' : '' }, { value:cnt.red, label:'crack', kind:cnt.red ? 'on' : '' }]),
-        groups: look.length ? [{ title:'Bricks to look at', rows:look.slice(0, 5).map(x => { const w = brickWhy(x); return { text:`${H(yrLabel(x))}, ${H(whyShort(w, x))}`, badge:badgeFor(w, x), link:{ label:'Choose it', onclick:`NLF.chooseBrick(${x.startYear})` } }; }) }] : [{ title:'All bricks', rows:[{ text:'Every brick holds', badge:{ text:'On track', kind:'green' } }] }],
-        button: look.length ? { label:'See ways to make it green', onclick:"NLP.ask('Some bricks on my life wall are not green. What could I change to make them green?')" } : { label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" },
-        links,
-      };
-    }
-    const w = brickWhy(b), y = yrLabel(b);
+  NLF.accOpen = id => { const st = U(), tab = id === 'home' || id === 'mortgage' ? 'networth' : 'accounts'; if(state.activePanel !== P || st.tab !== tab) NLP.view(P, tab); st.chosen = id; st.open = id; NLP.renderPage(P); };
+  function ovBrick(){   // one chosen part of the life wall; with none chosen the page's own panel shows
+    const bricks = wallData(), chosen = NLP.chosen(P), b = chosen && bricks.find(x => String(x.startYear) === String(chosen)); if(!b) return null;
+    const w = brickWhy(b), y = b.startAge === b.endAge ? `Age ${b.startAge}` : `Age ${b.startAge} to ${b.endAge}`;
     const head = {
       ok:`${y} holds. You are on track.`,
-      spend:`${y} is amber because of high trip spending.`,
-      ret:`${y} is amber: it is the change-over to retirement.`,
-      pension:`${y} is amber: a pension starts.`,
-      penfund:`${y} is amber: savings run out, but pensions cover your spending.`,
-      depleted:`${y} is red: your savings run out.`,
-      short:`${y} is red: your income falls short.`,
+      spend:`${y} is worth watching: trips cost a lot here.`,
+      ret:`${y} is worth watching: you stop working here.`,
+      pension:`${y} is worth watching: a pension starts.`,
+      penfund:`${y} is worth watching: savings run out, but pensions cover your spending.`,
+      depleted:`${y} does not hold: your savings run out.`,
+      short:`${y} does not hold: your income falls short.`,
     }[w.key];
-    const graphic = steps([
-      b.inRetirement ? { label:`Covered ${b.totalCoversPct}%`, kind:b.totalCoversPct >= 100 ? 'ok' : 'on' } : { label:`Saving ${b.savingsRate}%`, kind:b.savingsRate > 0 ? 'ok' : 'on' },
-      { label:w.trips.length ? `${w.trips.length} trip${w.trips.length > 1 ? 's' : ''}` : `${b.events.length} event${b.events.length === 1 ? '' : 's'}`, kind:w.key === 'spend' ? 'on' : 'ok' },
-      { label:ageLabel(b), kind:b.verdict === 'green' ? 'ok' : 'on' },
-    ]);
+    const v = FE.display.pick(b.realEndNetWorth, b.endNetWorth);
+    const graphic = NLP.receipt([['Your money at the end', v]]);
     const rows = [];
-    if(w.key === 'spend' || w.trips.length) rows.push({ text:`Trips: ${H(ellip(w.trips.map(t => t.title).join(', '), 80))}`, badge:{ text:w.key === 'spend' ? 'Wobble' : 'Planned', kind:w.key === 'spend' ? 'amber' : 'grey' }, link:{ label:'Open Plans', onclick:"NLP.go('nl-plans')" } });
-    if(w.isRet) rows.push({ text:'The years you stop working and start taking from savings', badge:{ text:'Change-over', kind:'amber' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });
+    if(w.key === 'spend' || w.trips.length) rows.push({ text:`Trips: ${H(ellip(w.trips.map(t => t.title).join(', '), 80))}`, badge:{ text:w.key === 'spend' ? 'Wobble' : 'Planned', kind:w.key === 'spend' ? 'amber' : 'grey' }, link:{ label:'Open Trips', onclick:"NLP.view('nl-plans','trips')" } });
+    if(w.isRet) rows.push({ text:'The years you stop working and start taking from savings', badge:{ text:'Change-over', kind:'amber' }, link:{ label:'Open Retirement', onclick:"NLP.view('nl-future','runway')" } });
     const kidEv = b.events.filter(e => e.type === 'child');
     if(kidEv.length) rows.push({ text:H(kidEv.map(e => e.title).join(', ')), badge:{ text:'Family', kind:'steel' }, link:{ label:'Open children', onclick:"nlSetupFocus('kids')" } });
-    if(w.pens.length) rows.push({ text:`Pension starts: ${H(w.pens.map(p => p.name).join(', '))}`, badge:{ text:'Info', kind:'steel' }, link:{ label:'Open Accounts', onclick:"NLP.tab('nl-future','accounts')" } });
-    if(w.key === 'depleted' || w.key === 'short') rows.push({ text:'Your savings can’t cover your spending here', badge:{ text:'Shortfall', kind:'ruby' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });
-    if(w.key === 'penfund') rows.push({ text:'Savings run out, pensions cover the spending', badge:{ text:'Pension-funded', kind:'amber' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } });
-    if(w.key === 'ok') rows.push(b.inRetirement ? { text:'Withdrawals stay within what your savings can carry', badge:{ text:'Holds', kind:'green' }, link:{ label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } } : { text:`Saving ${b.savingsRate}% of income, growing about ${pct(state.growthRate || 0)} a year`, badge:{ text:'Steady', kind:'green' }, link:{ label:'Open the Money plan', onclick:"NLP.go('nl-money')" } });
-    if(b.isCurrent) rows.push({ text:'You are in this brick now', badge:{ text:'Now', kind:'steel' } });
-    const groups = [{ title:b.verdict === 'green' ? 'Why it holds' : `Why ${colourWord(b.verdict)}`, rows }];
+    if(w.pens.length) rows.push({ text:`Pension starts: ${H(w.pens.map(p => p.name).join(', '))}`, badge:{ text:'Info', kind:'steel' }, link:{ label:'Open Accounts', onclick:"NLP.view('nl-future','accounts')" } });
+    if(w.key === 'depleted' || w.key === 'short') rows.push({ text:'Your savings can’t cover your spending here', badge:{ text:'Shortfall', kind:'ruby' }, link:{ label:'Open Retirement', onclick:"NLP.view('nl-future','runway')" } });
+    if(w.key === 'penfund') rows.push({ text:'Savings run out, pensions cover the spending', badge:{ text:'Pension-funded', kind:'amber' }, link:{ label:'Open Retirement', onclick:"NLP.view('nl-future','runway')" } });
+    if(w.key === 'ok') rows.push(b.inRetirement ? { text:'Withdrawals stay within what your savings can carry', badge:{ text:'Holds', kind:'green' }, link:{ label:'Open Retirement', onclick:"NLP.view('nl-future','runway')" } } : { text:`Saving ${b.savingsRate}% of income, growing about ${pct(state.growthRate || 0)} a year`, badge:{ text:'Steady', kind:'green' }, link:{ label:'Open This month', onclick:"NLP.view('nl-money','plan')" } });
+    if(b.isCurrent) rows.push({ text:'You are here now', badge:{ text:'Now', kind:'steel' } });
+    const groups = [{ title:b.verdict === 'green' ? 'Why it holds' : 'Why', rows }];
     const other = bricks.filter(x => x !== b && x.verdict !== 'green').slice(0, 2);
-    if(other.length) groups.push({ title:other.length > 1 ? 'Other bricks to look at' : `The other ${colourWord(other[0].verdict)} brick`, rows:other.map(x => { const ww = brickWhy(x); return { text:`${H(yrLabel(x))}, ${H(whyShort(ww, x))}`, badge:badgeFor(ww, x), link:{ label:'Choose it', onclick:`NLF.chooseBrick(${x.startYear})` } }; }) });
+    if(other.length) groups.push({ title:'Also to watch', rows:other.map(x => { const ww = brickWhy(x); return { text:`${H(ageLabel(x))}, ${H(whyShort(ww, x))}`, badge:badgeFor(ww, x), link:{ label:'Choose it', onclick:`NLF.chooseBrick(${x.startYear})` } }; }) });
     const button = b.verdict !== 'green'
-      ? { label:'See ways to make it green', onclick:`NLP.ask(${JSON.stringify('How could I make ' + y + ' green on my life wall? It is ' + b.verdict + '.')})` }
-      : (b.inRetirement || w.isRet ? { label:'Open Runway', onclick:"NLP.tab('nl-future','runway')" } : { label:'Open the Money plan', onclick:"NLP.go('nl-money')" });
-    return { headline:head, graphic, groups, button, links };
+      ? { label:'Try a change', onclick:"NLP.view('nl-future','change')" }
+      : (b.inRetirement || w.isRet ? { label:'Open Retirement', onclick:"NLP.view('nl-future','runway')" } : { label:'Open This month', onclick:"NLP.view('nl-money','plan')" });
+    return { headline:head, graphic, groups, button, links:[{ label:'How parts are scored', short:'Scoring', onclick:"NLP.ask('How are the parts of my life wall scored: holds, to watch and does not hold?')" }] };
   }
   function whyShort(w, b){
     return { spend:'high trip spending', ret:'the year you retire', pension:'a pension starts', penfund:'pensions carry it', depleted:'savings run out', short:'income falls short', ok:'on track' }[w.key];
   }
   function badgeFor(w, b){
-    return { spend:{ text:'Wobble', kind:'amber' }, ret:{ text:'Change-over', kind:'amber' }, pension:{ text:'Pension', kind:'amber' }, penfund:{ text:'Pension-funded', kind:'amber' }, depleted:{ text:'Shortfall', kind:'ruby' }, short:{ text:'Shortfall', kind:'ruby' }, ok:{ text:'Holds', kind:'green' } }[w.key];
+    return { spend:{ text:'Watch', kind:'amber' }, ret:{ text:'Change-over', kind:'amber' }, pension:{ text:'Pension', kind:'amber' }, penfund:{ text:'Pension-funded', kind:'amber' }, depleted:{ text:'Shortfall', kind:'ruby' }, short:{ text:'Shortfall', kind:'ruby' }, ok:{ text:'Holds', kind:'green' } }[w.key];
   }
 
   // ── Styles (new look only, scoped to this page or html.nl) ─────────────
@@ -1222,21 +960,15 @@
 html.nl { --nlf-amber:#8A5A0A; --nlf-steel:#48639A; --nlf-ruby:#8F2A22; --nlf-c1:#087363; --nlf-c2:#5FA898; --nlf-c3:#48639A; --nlf-c4:#9DB0D3; --nlf-c5:#B7892F; --nlf-c6:#7C8FB8; --nlf-c7:#A9D3C4;
   --nlf-green-bg:#DFF2E7; --nlf-green-tx:#1F4D3B; --nlf-amber-bg:#FBEEDB; --nlf-ruby-bg:#FBE5E3; }
 #panel-nl-future .nlf .nl-cc { padding-bottom:12px; }
-#panel-nl-future .nlf-wif { margin:10px 0 0; align-items:center; }
-#panel-nl-future .nlf-wl { font-size:13px; color:var(--nl-detail); }
-#panel-nl-future .nlf-planbar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin:0 0 16px; padding:14px 18px; border:1px solid var(--nl-line); border-left:3px solid var(--nlf-amber); border-radius:12px; background:var(--nl-surface); }
-#panel-nl-future .nlf-planbar b { display:block; font-weight:600; font-size:14px; }
-#panel-nl-future .nlf-planbar span { display:block; font-size:13px; color:var(--nl-quiet); margin-top:2px; }
-#panel-nl-future .nlf-planbar .nl-inrow { display:flex; align-items:center; gap:16px; margin:0; }
-#panel-nl-future .nlf-planbar .nlf-pb { width:auto; padding:9px 18px; margin:0; }
 #panel-nl-future .nlf-sv-note { grid-column:1/-1; margin:6px 0 0; font-size:13px; color:var(--nl-quiet); }
 #panel-nl-future .nlf-wifres { margin:8px 0 0; font-size:13px; color:var(--nl-quiet); }
 #panel-nl-future .nlf-wifres i.dash { display:inline-block; width:14px; height:0; border-top:2px dashed var(--nlf-steel); vertical-align:3px; margin-right:6px; }
 #panel-nl-future .nlf-wifres .nl-link { margin-left:8px; }
 #panel-nl-future table.nl-tbl td .nl-b { white-space:nowrap; }
 #panel-nl-future table.nl-tbl .r .sub { text-align:right; }
-#panel-nl-future table.nl-tbl td.k { color:var(--nl-detail); font-size:13px; white-space:nowrap; }
-#panel-nl-future .nlf-sw { display:inline-block; width:9px; height:9px; border-radius:2px; margin-top:6px; }
+#panel-nl-future .nlf-sw { flex:none; width:11px; height:11px; border-radius:3px; margin-top:5px; }
+#panel-nl-future .nlf-hrow { display:flex; align-items:center; justify-content:space-between; gap:10px 16px; flex-wrap:wrap; margin-bottom:6px; }
+#panel-nl-future .nlf-openrow > td { padding-top:0; cursor:default; } #panel-nl-future .nlf-openrow:hover > td { background:transparent; }
 #panel-nl-future .nlf-ed { margin-top:8px; padding-top:4px; border-top:1px solid var(--nl-line); cursor:default; }
 #panel-nl-future .nlf-edh { margin:0 0 2px; font-size:12.5px; color:var(--nl-detail); }
 #panel-nl-future .nlf-rx { display:grid; grid-template-columns:minmax(0,1fr) 110px auto auto; gap:10px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--nl-line); }
@@ -1250,37 +982,23 @@ html.nl { --nlf-amber:#8A5A0A; --nlf-steel:#48639A; --nlf-ruby:#8F2A22; --nlf-c1
 #panel-nl-future .nlf-who em { font-style:normal; font-size:12px; color:#8A5A0A; }
 #panel-nl-future .nlf-acc label.nlf-wide { grid-template-columns:120px minmax(0,1fr); justify-content:stretch; }
 #panel-nl-future .nlf-acc .nl-num-in.nlf-short { max-width:70px; }
-#panel-nl-future .nlf-chg .sub { display:block; color:var(--nl-detail); font-size:12px; }
-#panel-nl-future .nlf-chg.up { color:#1F4D3B; } #panel-nl-future .nlf-chg.dn { color:#8F2A22; }
-#panel-nl-future .nlf-na { color:var(--nl-detail); }
 #panel-nl-future .nlf-two { margin-bottom:12px; } #panel-nl-future .nlf-two .nl-cc { margin:0; min-width:0; }
-#panel-nl-future .nlf-nw-links { margin-top:6px; }
 #panel-nl-future .nlf-nwadd { margin-top:8px; }
-#panel-nl-future .nlf-fut { margin-bottom:12px; }
 html.nl .nlf-dots { display:grid; grid-template-columns:repeat(20,minmax(0,1fr)); gap:3px; margin:4px 0; }
 html.nl .nlf-dots i { aspect-ratio:1; border-radius:50%; background:var(--nl-accent); }
 html.nl .nlf-dots i.s { background:#D99A2B; }
-html.nl .nlf-nwbars { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:3px; align-items:end; height:56px; margin:4px 0 4px; }
-html.nl .nlf-nwbars i { display:block; border-radius:2px 2px 0 0; background:var(--nl-accent); }
-html.nl .nlf-nwbars i.d { background:#C77B70; }
 #panel-nl-future .nlf-ed .nl-inrow { margin-top:8px; align-items:center; }
-#panel-nl-future .nlf-wall { display:grid; grid-template-columns:repeat(auto-fill,minmax(122px,1fr)); gap:8px; margin-top:8px; }
-#panel-nl-future .nlf-wall.g1 { grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); gap:6px; }
-#panel-nl-future .nlf-brick { border-radius:8px; padding:8px 10px; background:var(--nlf-green-bg); color:var(--nlf-green-tx); cursor:pointer; min-width:0; font-size:12.5px; line-height:1.45; outline:0; }
+#panel-nl-future .nlf-wall { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px; margin-top:14px; } @container (max-width:760px){ #panel-nl-future .nlf-wall { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; } }
+#panel-nl-future .nlf-brick { border-radius:8px; padding:12px 10px; min-height:44px; background:var(--nlf-green-bg); color:var(--nlf-green-tx); cursor:pointer; min-width:0; font-size:13px; line-height:1.45; outline:0; }
 #panel-nl-future .nlf-brick.amber { background:var(--nlf-amber-bg); color:var(--nlf-amber); }
 #panel-nl-future .nlf-brick.red { background:var(--nlf-ruby-bg); color:var(--nlf-ruby); }
-#panel-nl-future .nlf-brick b { display:flex; justify-content:space-between; gap:4px; font-size:13px; font-weight:600; white-space:nowrap; }
-#panel-nl-future .nlf-brick b em { font-style:normal; font-weight:500; font-size:11.5px; opacity:.85; }
+#panel-nl-future .nlf-brick b { display:block; font-size:12.5px; font-weight:500; }
+#panel-nl-future .nlf-brick em { display:block; font-style:normal; font-size:12px; }
 #panel-nl-future .nlf-brick span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#panel-nl-future .nlf-brick .v { font-variant-numeric:tabular-nums; }
+#panel-nl-future .nlf-brick .v { font-weight:600; font-variant-numeric:tabular-nums; }
 #panel-nl-future .nlf-brick:hover { box-shadow:inset 0 0 0 1px currentColor; }
 #panel-nl-future .nlf-brick.on { box-shadow:inset 0 0 0 2px var(--nl-ink); }
 #panel-nl-future .nlf-brick:focus-visible { box-shadow:inset 0 0 0 2px var(--nl-accent); }
-html.nl .nl-side .nlf-cap-l { font-size:12.5px; color:var(--nl-detail); margin-bottom:6px; }
-html.nl .nl-side .nlf-cap { height:8px; border-radius:999px; background:var(--nl-pill); overflow:hidden; }
-html.nl .nl-side .nlf-cap i { display:block; height:100%; border-radius:999px; }
-html.nl .nl-side .nlf-cap-s { font-size:12.5px; color:var(--nl-detail); margin:6px 0 0; }
-html.nl .nl-side .nlf-steps div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 `);
 
   NLP.register({ panel:P, section:'future', label:'Future', render, overview });
