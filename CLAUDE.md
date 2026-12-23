@@ -9,6 +9,24 @@ Where an existing page does not match it, the page is wrong, not the rule.
 
 The owner is not a developer. Explain everything in plain, simple English and keep summaries short.
 
+## BEFORE AND AFTER EVERY BUILD — the survey, the checks and the merge (owner's rules, carried over from HaTi)
+
+- **ONE SURVEY BEFORE APP CODE IS BUILT OR FIXED**, never for questions, drawings, rules or notes. Three questions, asked together:
+  1. **Deep Check**: Run · Skip
+  2. **Shortcut check**: Run · Skip
+  3. **MERGE**: Merge into main · Hold ("Merge into main" is the yes to merge once built and checked)
+- **DEEP CHECK** = a FRESH reviewer (a helper that did not build it) checks (a) BUILT AS AGREED: the request or picked drawing, part by part; (b) every place the change shows (each page and tab, side panel, phone, Ask box and Handbook, Swedish, old look untouched) and loose ends. Each finding is PROVED BY PRESSING it in a browser, not by reading code. All found is fixed before the merge, and reported first. A finding that needs the owner HOLDS the merge.
+- **SHORTCUT CHECK — Claude honest against the request** (also whenever the owner says "Shortcut check"). Done before saying "done" and before the merge:
+  1. The owner's words VERBATIM, every ask marked Done · Partly · Not done · Done differently. Done ONLY once seen working in the running app; every photo looked at.
+  2. Each shortcut confessed: from memory, guessed, tested only by reading code, a place skipped, a test loosened, the ask narrowed.
+  3. A fresh helper given ONLY the owner's words and the change says whether they match. Never skipped.
+  4. Every gap fixed or asked about.
+  5. Reported in **bold**: checklist, shortcuts, fixed, waiting, or "no shortcuts found".
+- **MERGING WAITS FOR THE OWNER**: "merge it", "auto pilot", or "Merge into main" in the survey. Pushing the working branch needs no yes (say so in the summary). A merge = bring `origin/main` into the branch, run `node tests/nav/run.js`, then push to main; no pull request unless the owner asks. Never skip or loosen a test, never rewrite history.
+- **"AUTO PILOT"** is a standing yes for that one task: the Deep Check always runs, all found is fixed, then push and merge unasked.
+- **A bug met on the way that the build did not cause is not fixed**: name it in one plain line and ask.
+- **THE LAST LINE OF A BUILD REPORT**, on its own: `⚠️ ACTION NEEDED — MERGE: reply "merge it"` (and what goes live), or `✅ Merged — nothing waiting`.
+
 ## Where the new look lives
 
 - `index.html` blocks marked `NEW LOOK (L+S) · Phase 0` and `Phase 1`: the switch, backup, top bar, and the one side panel (Overview / Assistant), Apply / Undo / History.
