@@ -223,7 +223,7 @@
   }
   function whereLabel(w, v){ return w === 'plan' ? 'Every month (your plan)' : w === 'month' ? `Only ${monLabel(v.key)}` : `From ${yearTarget(v)} on`; }
   function whereNote(w, v){
-    if(w === 'plan') return 'Changes every month that follows your plan. Months and years with their own changes keep them.';
+    if(w === 'plan') return v.off < 0 ? `Changes ${monLabel(v.key)} and every month from now on that follows your plan.` : 'Changes this month and every month after that follows your plan. Earlier months stay as they were. Months and years with their own changes keep them.';
     if(w === 'month') return `Changes ${monLabel(v.key)} only. That month then keeps its own list, so later plan changes skip it.`;
     return `Changes ${yearTarget(v)} and every later year that follows it, until another change. Months with their own list change too, unless you changed this line there on purpose.`;
   }
@@ -253,6 +253,8 @@
     if(!st.monthlyOverrides) st.monthlyOverrides = {};
     (st.monthlyOverrides[v.key] || (st.monthlyOverrides[v.key] = {})).savings = amount;
   }
+  // The plan is for this month and after. Changed from an earlier month's page, that month takes it too.
+  const spots = (where, v) => where === 'plan' && v.off < 0 ? ['month', 'plan'] : [where];
   const whereShort = (w, v) => w === 'plan' ? 'your plan' : w === 'month' ? `${monLabel(v.key)} only` : `from ${yearTarget(v)}`;
 
   // Redraw the page but keep what is typed in the boxes (a choice such as
@@ -368,7 +370,7 @@
       if(exists){ NLP.toast(`There is already a line called ${name}.`, 'warn'); return; }
       const ok = NLP.record(`${name}: new ${field === 'income' ? 'income' : 'line'}, ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => {
         if(ed.where === 'year'){ yearApply(v, { field, name, to:amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' }); return; }
-        writable(s, field, ed.where, v).push({ id:genId(), name, amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' });
+        spots(ed.where, v).forEach(w => { const l = writable(s, field, w, v); if(!l.some(x => norm(x.name) === norm(name))) l.push({ id:genId(), name, amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' }); });
       });
       if(ok !== false){ st.open = null; st.edit = null; st.chosen = (field === 'expenses' ? 'e:' : 'i:') + norm(name); NLP.renderPage(PANEL); }
       return;
@@ -381,7 +383,7 @@
   };
   function saveLineAs(st, v, ed, r, amount){
     if(r.kind === 'savings'){
-      const ok = NLP.record(`Savings target: ${money(r.amount)} → ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => writeSavings(s, ed.where, v, amount));
+      const ok = NLP.record(`Savings target: ${money(r.amount)} → ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => spots(ed.where, v).forEach(w => writeSavings(s, w, v, amount)));
       if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
       return;
     }
@@ -390,10 +392,12 @@
     const label = `${r.name}: ${money(r.amount)} → ${money(amount)} a month${typeChanged ? ', ' + type : ''} · ${whereShort(ed.where, v)}`;
     const ok = NLP.record(label, s => {
       if(ed.where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:amount, type, setType:true }); return; }
-      const arr = writable(s, r.list, ed.where, v);
-      let it = arr.find(x => norm(x.name) === norm(r.name));
-      if(!it){ it = { id:genId(), name:r.name, amount, type }; arr.push(it); }
-      it.amount = amount; it.type = type;
+      spots(ed.where, v).forEach(w => {
+        const arr = writable(s, r.list, w, v);
+        let it = arr.find(x => norm(x.name) === norm(r.name));
+        if(!it){ it = { id:genId(), name:r.name, amount, type }; arr.push(it); }
+        it.amount = amount; it.type = type;
+      });
     });
     if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
   }
@@ -403,10 +407,9 @@
     const where = ed.where || defaultWhere(r, v);
     const ok = NLP.record(`${r.name}: removed (was ${money(r.amount)} a month) · ${whereShort(where, v)}`, s => {
       if(where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:null }); return; }
-      const arr = writable(s, r.list, where, v);
-      const i = arr.findIndex(x => norm(x.name) === norm(r.name));
-      if(i < 0) throw new Error(`${r.name} is not in ${whereShort(where, v)}`);
-      arr.splice(i, 1);
+      let hit = false;
+      spots(where, v).forEach(w => { const arr = writable(s, r.list, w, v), i = arr.findIndex(x => norm(x.name) === norm(r.name)); if(i >= 0){ arr.splice(i, 1); hit = true; } });
+      if(!hit) throw new Error(`${r.name} is not in ${whereShort(where, v)}`);
     });
     if(ok !== false){ st.open = null; st.edit = null; st.chosen = null; NLP.renderPage(PANEL); }
   };
@@ -841,7 +844,7 @@
     const label = ch.length === 1 ? `${ch[0].name}: ${money(ch[0].amount)} → ${money(ch[0].to)} · ${mWhen(ch[0], key)}`
       : `${monLabel(key)}: ${ch.length} lines changed (${ch.map(c => `${c.name} ${mWhen(c, key)}`).join(', ')})`;
     const effs = Array.from({ length:12 }, (_, m) => getEffective(p.y, m));
-    const nextBase = resolveYearBase(p.y + 1), afterBase = resolveYearBase(p.y + 2);
+    const nextBase = resolveYearBase(p.y + 1);
     const ok = NLP.record(label, s => {
       if(!s.monthlyOverrides) s.monthlyOverrides = {};
       ch.forEach(c => {
@@ -857,14 +860,10 @@
       });
       // "and after" goes on into the years ahead: next year (and the years that follow it) takes the new amount.
       const on = ch.filter(c => !c.only); if(!on.length) return;
-      const sav = on.find(c => c.id === 'sav');
-      if(sav) putYearField(s, p.y + 1, 'savings', sav.to, false, afterBase.savings);
-      ['expenses', 'income'].forEach(field => {
-        const mine = on.filter(c => c.id[0] === (field === 'expenses' ? 'e' : 'i')); if(!mine.length) return;
-        const list = clone(nextBase[field] || []); let hit = false;
-        mine.forEach(c => { const it = list.find(x => norm(x.name) === norm(c.name)); if(it){ it.amount = c.to; hit = true; } });
-        if(hit) putYearField(s, p.y + 1, field, list, false, afterBase[field] || []);
-      });
+      // The shared rule (hzYearPlanApply in index.html), as in saveYear.
+      const edits = on.map(c => ({ field:c.id === 'sav' ? 'savings' : c.id[0] === 'e' ? 'expenses' : 'income', name:c.name, to:c.to }))
+        .filter(c => c.field === 'savings' || (nextBase[c.field] || []).some(x => norm(x.name) === norm(c.name)));
+      if(edits.length) hzYearPlanApply(p.y + 1, edits);
     });
     if(ok !== false){ st.open = String(CY); st.edit = null; NLP.renderPage(PANEL); }
   };

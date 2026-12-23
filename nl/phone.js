@@ -57,6 +57,12 @@ html.nl.nl-phone .nl-two { grid-template-columns:minmax(0,1fr); }
 html.nl.nl-phone .nl-field { grid-template-columns:minmax(0,1fr) auto; }
 html.nl.nl-phone .nl-field > .lb { grid-column:1 / -1; }
 html.nl.nl-phone .nl-paper { padding:18px 16px; }
+/* A trip's costs: the name on its own line; month, amount and Remove under it. */
+html.nl.nl-phone #panel-nl-plans .nlp-erow { grid-template-columns:84px minmax(0,1fr); }
+html.nl.nl-phone #panel-nl-plans .nlp-erow.top { grid-template-columns:minmax(0,1fr); gap:4px; }
+html.nl.nl-phone #panel-nl-plans .nlp-cost { grid-template-columns:minmax(0,1fr) auto auto; gap:2px 12px; padding:8px 0; } html.nl.nl-phone #panel-nl-plans .nlp-cost + .nlp-cost { border-top:1px solid var(--nl-line); }
+@media (max-width:360px){ html.nl.nl-phone #panel-nl-plans .nlp-cost > input[type=month] { grid-column:1 / -1; } }
+html.nl.nl-phone #panel-nl-plans .nlp-cost > input[type=text] { grid-column:1 / -1; } html.nl.nl-phone #panel-nl-plans .nlp-cost .nl-num-in { width:84px; }
 html.nl.nl-phone .nl-page .nl-seg { flex-wrap:wrap; border-radius:14px; max-width:100%; }
 /* Table rows stack: name on its own line, then badges and numbers. */
 html.nl.nl-phone table.nl-tbl thead { display:none; }

@@ -20,7 +20,7 @@
 
   let cache = { sig:null, val:null };
   F.model = function(){
-    const sig = JSON.stringify([CY, CM, state.currency, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.currentAge, state.retirementAge]);
+    const sig = JSON.stringify([CY, CM, state.currency, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.planThen || null, state.funFundStarts || null, state.currentAge, state.retirementAge]);
     if(cache.sig === sig) return cache.val;
     const months = get12Months().map(m => ({ key:m.key, inc:num(m.pureIncome), out:num(m.pureExpenses), sav:num(m.savings), bal:num(m.funFund) }));
     const keys = months.map(m => m.key), bal = months.map(m => m.bal), shorts = months.filter(m => m.bal < -0.5);

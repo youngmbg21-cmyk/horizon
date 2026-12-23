@@ -8642,7 +8642,9 @@ function yearlyMinYear() {
 function getEffective(year, month) {
   const key = `${year}-${String(month+1).padStart(2,'0')}`;
   const ov = state.monthlyOverrides[key];
-  const base = resolveYearBase(year);
+  // A month that has passed keeps the plan it had (see _keepPlanThen).
+  const then = state.planThen && key < `${CY}-${String(CM+1).padStart(2,'0')}` ? state.planThen[key] : null;
+  const base = then && !then.blank ? then : resolveYearBase(year);
   return {
     incomeItems: ov?.income || base.income,
     expenseItems: ov?.expenses || base.expenses,
@@ -8844,6 +8846,28 @@ function _get13MonthChain() {
 // month, last month's ending is that start plus last month's own lines as they
 // are now, so an edit to last month still reaches the forecast, and a gap from
 // two or more months back is not forgotten on the 1st of the month.
+// The plan is for this month and the ones after. Last month keeps the plan it had,
+// so a raise typed today does not also turn up in what last month left over.
+// The current month's plan is kept as it is now; once the month has passed it
+// stays put. Last month is kept as soon as Horizon opens, if it is not there yet.
+// Someone new starts from zero: Horizon knows nothing about the month before.
+function _keepPlanThen(){
+  const k = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const now = new Date(CY, CM, 1), prev = new Date(CY, CM - 1, 1), nowKey = k(now), prevKey = k(prev);
+  const all = (state.planThen && typeof state.planThen === 'object') ? state.planThen : {};
+  let changed = false;
+  if (!state.welcomeComplete) { if (all[prevKey]?.blank) return false; state.planThen = { [prevKey]:{ blank:true } }; return true; }
+  const put = (key, year) => {
+    const b = resolveYearBase(year), v = JSON.parse(JSON.stringify({ income:b.income || [], expenses:b.expenses || [], savings:Number(b.savings) || 0 }));
+    if (JSON.stringify(all[key]) === JSON.stringify(v)) return;
+    all[key] = v; changed = true;
+  };
+  if (!all[prevKey]) put(prevKey, prev.getFullYear());
+  put(nowKey, CY);
+  Object.keys(all).sort().slice(0, -3).forEach(x => { delete all[x]; changed = true; });
+  if (changed) state.planThen = all;
+  return changed;
+}
 let _ffEndTimer = null;
 function _keepFunFundEndSoon(){
   if (_ffEndTimer) return;
@@ -8853,14 +8877,17 @@ function _keepFunFundEndSoon(){
     try {
       const m = get12Months()[0]; if (!m) return;
       const starts = (state.funFundStarts && typeof state.funFundStarts === 'object') ? state.funFundStarts : (state.funFundStarts = {});
-      const v = Math.round(Number(m.carryIn) || 0);
-      if (starts[m.key] === v) return;
+      const v = Math.round(Number(m.carryIn) || 0), planKept = _keepPlanThen();
+      if (planKept) invalidateSelectors();
+      if (starts[m.key] === v) { if (planKept) save(); return; }
       starts[m.key] = v;
       Object.keys(starts).sort().slice(0, -24).forEach(k => { delete starts[k]; });
       save();
     } catch(_) {}
   }, 0);
 }
+
+window.addEventListener('load', () => _keepFunFundEndSoon());   // before the first change, whatever page opens
 
 // Rolling 12-month window = current month + 11 forward. The canonical
 // "12 months ahead" view every tab uses. Exactly 12 entries.
@@ -8920,6 +8947,7 @@ function getPrevMonthEntry() {
     const st0 = state.funFundStarts && Number.isFinite(state.funFundStarts[key]) ? state.funFundStarts[key] : null;
     const kept = st0 != null ? st0 + (pureIncome - pureExpenses - v.savings)
       : (state.funFundEnds && Number.isFinite(state.funFundEnds[key]) ? state.funFundEnds[key] : null);
+    const blank = !!(state.planThen && state.planThen[key] && state.planThen[key].blank) && !v.hasOverride && st0 == null;
     const _mn = monthNames();
     return {
       key,
@@ -8929,7 +8957,7 @@ function getPrevMonthEntry() {
       incomeItems, expenseItems,
       income: pureIncome, expenses: pureExpenses,
       surplus: pureIncome - pureExpenses,
-      funFund: kept != null ? kept : pureFunFund,
+      funFund: blank ? 0 : kept != null ? kept : pureFunFund,
       pureIncome, pureExpenses, pureFunFund,
       isCurrent: false,
       hasOverride: v.hasOverride,
