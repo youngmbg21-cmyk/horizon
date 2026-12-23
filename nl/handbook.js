@@ -27,7 +27,7 @@ window.NL_HANDBOOK = [
   { id:'terminal', title:'See every key number on one screen', steps:['@go',
     ['Type a code or a word at the top, such as FUN or saving, and press Enter.', '#nlt-q'],
     'Press a line to see its chart, and its details in the side panel. Press a code beside **Compare** to put a second line on the chart.',
-    'Under **Try a change**, move a slider: every number is worked out again. Nothing is saved.',
+    'Under **Try a change**, move a slider or type an exact amount: every number is worked out again. If it is more than you have left, it says how much you would be short. Nothing is saved.',
     'To keep it, press the black **Apply this change** button in the side panel. **Undo** puts the numbers back.'] },
   // ── Money ──
   { id:'expenses', title:'Change a monthly expense', steps:['@go',

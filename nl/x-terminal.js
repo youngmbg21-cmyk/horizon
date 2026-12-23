@@ -56,8 +56,10 @@
   }
   // The odds if you retire at each age: eleven runs of the plan, so it waits until the slider rests, and is kept.
   const curves = new Map();
-  const ageList = () => { const b = base(), L = C.f.lifeExp, out = []; if(b.age <= b.cur) return out; for(let a = Math.max(b.cur + 1, b.age - 7); a <= Math.min(L - 1, b.age + 3); a++) out.push(a); return out; };
-  const curveKey = t => JSON.stringify([t.save == null ? null : Math.round(t.save), !!t.pay]);
+  const agesAll = () => { const b = base(), L = C.f.lifeExp, out = []; if(b.age > b.cur) for(let a = b.cur + 1; a <= L - 1; a++) out.push(a); return out; };
+  // Eleven ages around today's; they move along when an age further away is tried.
+  const ageList = () => { const b = base(), t = T.age ?? b.age, lo = t < b.age - 7 ? t : t > b.age + 3 ? t - 10 : b.age - 7; return agesAll().filter(a => a >= lo && a <= lo + 10); };
+  const curveKey = t => JSON.stringify([t.save == null ? null : Math.round(t.save), !!t.pay, ageList()[0]]);
   function curve(t){
     if(C.pct == null || !(FE.retirement.monteCarlo)) return null;
     const k = curveKey(t); if(curves.has(k)) return curves.get(k);
@@ -182,16 +184,19 @@
   }
   // Steps the slider moves in, in the money on screen: 1 000 kr, $100…
   function saveStep(){ const s = Math.max(1, base().save * X.rate()) , p = base().save > 0 ? Math.pow(10, Math.floor(Math.log10(s)) - 1) : (X.rate() > .5 ? 1000 : 100); return p / X.rate(); }
+  // The slider goes up to everything that comes in, or three times today's saving, and further when more is typed.
+  const saveTop = (b, st) => Math.ceil((Math.max(C.inc[0] || 0, b.save * 3, T.save || 0, b.save + st * 18) - b.save) / st);
   function tryBox(){
-    const b = base(), st = saveStep(), low = Math.max(0, Math.ceil(b.save / st - 1e-6)), ups = Math.max(18, low), l = later(), ages = ageList();
-    let h = `<label class="tr"><span>Save each month</span><b class="v1"></b><input type="range" data-t="save" data-nl-keep="no" min="${-low}" max="${ups}" step="1" value="${Math.round(((T.save ?? b.save) - b.save) / st)}" aria-label="Save each month"></label>`;
+    const b = base(), st = saveStep(), low = Math.max(0, Math.ceil(b.save / st - 1e-6)), ups = saveTop(b, st), l = later(), ages = agesAll();
+    let h = `<div class="tr"><span>Save each month</span><span class="amt"><input type="text" inputmode="decimal" class="v1" data-nl-keep="no" aria-label="Save each month, exact amount"> ${H(X.sym())}</span><input type="range" data-t="save" data-nl-keep="no" min="${-low}" max="${ups}" step="1" value="${Math.round(((T.save ?? b.save) - b.save) / st)}" aria-label="Save each month"><p class="sh rd" hidden></p></div>`;
     if(ages.length > 1) h += `<label class="tr"><span>Retire at</span><b class="v2"></b><input type="range" data-t="age" data-nl-keep="no" min="${ages[0]}" max="${ages[ages.length - 1]}" step="1" value="${T.age ?? b.age}" aria-label="Retire at"></label>`;
     if(l){ const c = l.o.changes, one = c.length === 1, n = c[0].cost, what = one ? n.charAt(0).toLowerCase() + n.slice(1) : 'the trip'; h += `<div class="tr"><span title="${H(l.cause.name)}">Pay ${/^(the|my|our) /i.test(what) ? '' : 'the '}${H(what)} in</span><span class="sw" role="group" aria-label="When to pay it"><button type="button" data-h="0">${H(NLP.monthShort(l.cause.key))}</button><button type="button" data-h="1">${H(NLP.monthShort(c[0].to_month))}</button></span></div>`; }
     $('.b3 .sc').innerHTML = h; marks();
   }
   function marks(){
     const b = base(), tr = trying(), set = (s, t) => { const e = $(s); if(e) e.textContent = t; };
-    set('.v1', kr(T.save ?? b.save)); set('.v2', String(T.age ?? b.age)); host.querySelectorAll('[data-h]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.h === '1') === !!T.pay)));
+    const box1 = $('.v1'); if(box1 && box1 !== document.activeElement) box1.value = X.shown(T.save ?? b.save).toLocaleString('en-GB').replace(/,/g, '\u00a0');
+    const sh = $('.sh'); if(sh){ const g = X.saveGap(T.save ?? b.save); sh.hidden = !g; sh.textContent = g ? `${kr(g.gap)} a month more than you have left` : ''; } set('.v2', String(T.age ?? b.age)); host.querySelectorAll('[data-h]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.h === '1') === !!T.pay)));
     $('.rs').hidden = !tr; $('.as').innerHTML = tr ? '<span class="am">Trying a change, not saved</span>' : `From your plan, ${H(new Date().toLocaleDateString('en-GB', { day:'numeric', month:'short' }))}`;
   }
   function draw(){ if(!host || !host.isConnected) return; tiles(); table(); chart(); bottom(); marks(); }
@@ -234,7 +239,10 @@
       else if(d.c){ cmp = cmp === d.c ? null : d.c; chart(); refocus(`[data-c="${d.c}"]`); } else if(d.h){ T.pay = d.h === '1'; moved(); }
     });
     host.addEventListener('input', e => { const t = e.target; if(t.classList.contains('q')){ fi = 0; suggest(); } else if(t.dataset.t === 'save'){ const b = base(); const st = saveStep(); T.save = +t.value ? (+t.value <= +t.min ? 0 : Math.max(0, Math.round(b.save / st + +t.value) * st)) : null; moved(); } else if(t.dataset.t === 'age'){ T.age = +t.value; moved(); } });
+    // An exact amount, typed: Enter or leaving the box tries it.
+    host.addEventListener('change', e => { const t = e.target; if(!t.classList.contains('v1')) return; const n = X.typed(t.value), b = base(); if(n == null || n < 0){ NLP.toast('Type an amount, such as 5000.', 'warn'); marks(); return; } T.save = same(n, b.save) ? null : n; tryBox(); moved(); });
     host.addEventListener('keydown', e => {
+      if(e.target.classList.contains('v1')){ if(e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } else if(e.key === 'Escape'){ e.nlDone = true; e.target.value = ''; marks(); e.target.value = X.shown(T.save ?? base().save); e.target.blur(); } return; }
       const r = e.target.closest('tr[data-k]'), q = e.target.classList.contains('q'), step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
       if(r && step){ e.preventDefault(); const l = lines(), n = l[l.findIndex(k => k.code === sel) + step]; if(n){ K.pick(n.code); focusRow(); } }
       else if(r && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); K.pick(r.dataset.k); focusRow(); }
@@ -260,7 +268,7 @@
     if(trying()){
       const d = C.pct != null && B.pct != null ? C.pct - B.pct : 0, less = B.short - C.short, say = less > 0 && d < -1 ? 'This helps this year, but lowers your odds later in life.' : less < 0 && d > 1 ? 'This helps later in life, but makes more months end short.' : less > 0 ? (C.short ? 'This helps, but some months still end short.' : 'This clears every short month.') : less < 0 ? 'This makes more months end short.' : d > 0 ? 'This helps later in life, not this year.' : d < 0 ? 'This lowers your odds.' : 'Little changes.';
       const ch = changes(), arrow = (a, b) => a === b ? 'The same' : `${a} → ${b}`, by12 = ['FUN', 'SAV', 'COV'].map(c => { const k = by[c]; return [k.name, end(k, B) == null ? '–' : arrow(k.fmt(end(k, B)), k.fmt(end(k, C)))]; });
-      return { own:true, headline:`${C.short ? `${C.short} ${many(C.short, 'month ends', 'months end')} short` : 'No month ends short'}${C.pct == null ? '' : `, odds ${C.pct} in 100`}.`, graphic:`<p class="nl-say">${say} Your plan today has ${B.short || 'no'} short ${many(B.short, 'month', 'months')}${B.pct == null ? '' : ` and odds of ${B.pct}`}.</p>${K.rows('What will change', K.facts(ch.map(x => [x[0], `${x[1]} → ${x[2]}`])))}${K.rows('In a year from now', K.facts(by12))}${K.rows('Later in life', K.facts([['Retirement odds', arrow(now(by.ODD, B), now(by.ODD, C))], ['All your money, highest', arrow(ks(top(B.all)), ks(top(C.all)))]]))}`, groups:[],
+      return { own:true, headline:`${C.short ? `${C.short} ${many(C.short, 'month ends', 'months end')} short` : 'No month ends short'}${C.pct == null ? '' : `, odds ${C.pct} in 100`}.`, graphic:`${T.save != null && X.saveGap(T.save) ? `<p class="nl-say nlx-gap">${H(X.saveGapSay(T.save))}</p>` : ''}<p class="nl-say">${say} Your plan today has ${B.short || 'no'} short ${many(B.short, 'month', 'months')}${B.pct == null ? '' : ` and odds of ${B.pct}`}.</p>${K.rows('What will change', K.facts(ch.map(x => [x[0], `${x[1]} → ${x[2]}`])))}${K.rows('In a year from now', K.facts(by12))}${K.rows('Later in life', K.facts([['Retirement odds', arrow(now(by.ODD, B), now(by.ODD, C))], ['All your money, highest', arrow(ks(top(B.all)), ks(top(C.all)))]]))}`, groups:[],
         button:{ label:'Apply this change', onclick:'NLKT.apply()' }, links:[{ label:'Stop trying', onclick:'NLKT.undo()' }] };
     }
     const k = by[U().chosen];
@@ -302,7 +310,7 @@ html.nl .nlt-t .cw { flex:1; position:relative; min-height:130px; } html.nl .nlt
 html.nl .nlt-t .bot { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid var(--kl); height:clamp(178px, 23vh, 290px); }
 html.nl .nlt-t .ln { display:grid; grid-template-columns:minmax(0,108px) minmax(0,1fr) auto; gap:10px; align-items:center; width:100%; background:none; border:0; padding:4px 12px; text-align:left; } html.nl .nlt-t .ln:hover, html.nl .nlt-t .ev:hover { background:var(--k2); } html.nl .nlt-t .ln i { height:9px; border-radius:2px; display:block; } html.nl .nlt-t .ln > span:first-child, html.nl .nlt-t .ev > span:nth-child(2) { overflow-wrap:anywhere; line-height:1.35; } html.nl .nlt-t .ln > span:last-child, html.nl .nlt-t .ev > span:last-child { font-family:var(--mono); text-align:right; font-size:12.5px; letter-spacing:-.03em; white-space:nowrap; }
 html.nl .nlt-t .ev { display:grid; grid-template-columns:52px minmax(0,1fr) auto; gap:8px; width:100%; background:none; border:0; padding:5px 12px; text-align:left; } html.nl .nlt-t .ev > span:first-child { font-family:var(--mono); color:var(--kq); font-size:12.5px; letter-spacing:-.03em; white-space:nowrap; }
-html.nl .nlt-t .tr { padding:6px 12px 5px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 10px; align-items:center; } html.nl .nlt-t .tr b { font-family:var(--mono); font-weight:500; letter-spacing:-.03em; } html.nl .nlt-t .tr input { grid-column:1 / -1; width:100%; accent-color:var(--am); height:18px; margin:0; } html.nl .nlt-t .sw { display:flex; border:1px solid var(--kl); border-radius:7px; overflow:hidden; } html.nl .nlt-t .sw button { border:0; background:none; padding:3px 11px; color:var(--kq); font-size:12.5px; } html.nl .nlt-t .sw [aria-pressed="true"] { background:var(--am); color:#0B0D0F; font-weight:600; }
+html.nl .nlt-t .tr { padding:6px 12px 5px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 10px; align-items:center; } html.nl .nlt-t .tr b { font-family:var(--mono); font-weight:500; letter-spacing:-.03em; } html.nl .nlt-t .tr .amt { font-family:var(--mono); color:var(--kq); white-space:nowrap; } html.nl .nlt-t .tr .amt input { width:92px; border:0; border-bottom:1px solid #5A666C; border-radius:0; background:none; color:var(--kt); font-family:var(--mono); font-weight:500; font-size:13px; text-align:right; padding:2px 3px; height:auto; letter-spacing:-.03em; } html.nl .nlt-t .tr .sh { grid-column:1 / -1; margin:0; font-size:12.5px; } html.nl .nlt-t .tr .sh[hidden] { display:none; } html.nl .nlt-t .tr input[type=range] { grid-column:1 / -1; width:100%; accent-color:var(--am); height:18px; margin:0; } html.nl .nlt-t .sw { display:flex; border:1px solid var(--kl); border-radius:7px; overflow:hidden; } html.nl .nlt-t .sw button { border:0; background:none; padding:3px 11px; color:var(--kq); font-size:12.5px; } html.nl .nlt-t .sw [aria-pressed="true"] { background:var(--am); color:#0B0D0F; font-weight:600; }
 @container (min-width:1500px){
   html.nl .nlt-t { font-size:14px; } html.nl .nlt-t table, html.nl .nlt-t td, html.nl .nlt-t .ln > span:last-child, html.nl .nlt-t .ev > span:last-child, html.nl .nlt-t .ev > span:first-child { font-size:13.5px; } html.nl .nlt-t td:nth-child(2) { font-size:14px; } html.nl .nlt-t .tape b { font-size:22px; } html.nl .nlt-t .ln { grid-template-columns:minmax(0,190px) minmax(0,1fr) auto; } html.nl .nlt-t .ev { grid-template-columns:62px minmax(0,1fr) auto; } html.nl .nlt-t .ln, html.nl .nlt-t .ev { padding-top:6px; padding-bottom:6px; } html.nl .nlt-t .sp { width:90px; }
 }
@@ -313,7 +321,7 @@ html.nl .nlt-t .tr { padding:6px 12px 5px; display:grid; grid-template-columns:m
 }
 @container (max-width:520px){
   html.nl .nlt-t .tape { grid-template-columns:repeat(2,minmax(0,1fr)); } html.nl .nlt-t .cmd em { display:none; } html.nl .nlt-t .cmd .q { font-size:16px; } html.nl .nlt-t .tn { display:none; } html.nl .nlt-t td { font-size:12px; height:38px; } html.nl .nlt-t td:nth-child(2) { white-space:normal; line-height:1.3; } html.nl .nlt-t .flt h2 { flex-basis:100%; } html.nl .nlt-t .flt { padding-top:9px; } html.nl .nlt-t td, html.nl .nlt-t th button { padding-left:5px; padding-right:5px; } html.nl .nlt-t td:nth-child(2) { width:38%; }
-  html.nl .nlt-t .ph button { min-height:40px; } html.nl .nlt-t .ln, html.nl .nlt-t .ev { padding-top:9px; padding-bottom:9px; } html.nl .nlt-t .tr input { height:34px; } html.nl .nlt-t .sw button { min-height:40px; padding:4px 16px; }
+  html.nl .nlt-t .ph button { min-height:40px; } html.nl .nlt-t .ln, html.nl .nlt-t .ev { padding-top:9px; padding-bottom:9px; } html.nl .nlt-t .tr input[type=range] { height:34px; } html.nl .nlt-t .tr .amt input { font-size:16px; width:112px; min-height:40px; } html.nl .nlt-t .sw button { min-height:40px; padding:4px 16px; }
 }
 @container (max-width:340px){ html.nl .nlt-t .ph h2 { flex-basis:100%; } html.nl .nlt-t td:nth-child(2) { white-space:normal; line-height:1.25; overflow:visible; padding:4px 2px 4px 4px; font-size:12px; } html.nl .nlt-t td { padding:0 4px; } }
 `);

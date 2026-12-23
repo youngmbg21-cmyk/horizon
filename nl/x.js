@@ -98,6 +98,9 @@
     Object.values(s.yearlyBases || {}).forEach(b => { if(b && b.savings != null) b.savings = Math.max(0, (Number(b.savings) || 0) + d); });
     Object.values(s.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = Math.max(0, (Number(o.savings) || 0) + d); });
   };
+  // Saving more than what is left after the costs can be tried, but it is always said how much is missing each month (trips not counted).
+  X.saveGap = save => { const e = getEffective(CY, CM), left = Math.max(0, Math.round(e.income - e.expenses)), gap = Math.round(save - left); return gap > 0.5 ? { left, gap } : null; };
+  X.saveGapSay = save => { const g = X.saveGap(save), m = v => NLP.money(Math.round(v)); return g ? `That is ${m(g.gap)} a month more than you have: ${m(g.left)} is left after your costs. You would be ${m(g.gap)} short every month.` : ''; };
   // Pension income each month at an age (before tax), and when the first one starts.
   X.lastPension = f => (f.pensions || []).filter(p => p.monthly > 0).reduce((m, p) => Math.max(m, p.start), -Infinity);
   X.of100 = p => p == null ? 'no answer yet' : `${p} of 100`;
@@ -129,7 +132,8 @@
 .nlx-who.b { background:#FBEEDB; color:#8A5A0A; }
 .nlx-ctl { display:flex; gap:10px 28px; flex-wrap:wrap; align-items:center; margin:0 0 12px; }
 .nlx-ctl label { display:inline-flex; align-items:baseline; gap:8px; color:var(--nl-detail); font-size:13.5px; white-space:nowrap; }
-.nlx-ctl .nl-num-in { width:74px; }
+.nlx-ctl .nl-num-in { width:74px; } .nlx-ctl #nlc-more { width:110px; }
+.nl-page .nlx-gap, .nl-side .nlx-gap { color:#A0342A; margin:0 0 12px; max-width:75ch; }
 html.nl .nl-side .nlx-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
 html.nl .nl-side .nlx-steps div { border-top:3px solid var(--nl-edge); padding-top:5px; font-size:12.5px; color:var(--nl-detail); overflow-wrap:anywhere; }
 html.nl .nl-side .nlx-steps div.ok { border-color:var(--nl-accent); color:var(--nl-ink); }

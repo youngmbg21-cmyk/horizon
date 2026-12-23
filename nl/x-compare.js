@@ -53,6 +53,8 @@
     if(k.startsWith('ev:') && window.NLL && NLL.has(k.slice(3))) return { key:k, ev:k.slice(3) };
     return list.find(x => x.key === k) || list[0];
   }
+  // More saving than is left each month: it can be tried, and it is said how much is missing.
+  const gapOf = t => { const f = X.figNow(), g = X.figIf(t.mut); return g.save > f.save + .5 ? X.saveGapSay(g.save) : ''; };
   const odds = p => p == null ? 'Not known yet' : `${p} in 100`;
 
   // ── The number cards ─────────────────────────────────────────────────────
@@ -77,6 +79,7 @@
     if(t.ev) return h + NLL.table();
     if(t.key === 'own'){ const c = own();
       h += `<div class="nlx-ctl"><label>Retire at <input type="text" inputmode="numeric" class="nl-num-in" id="nlc-age" data-nl-keep="no" value="${c.age}" aria-label="Retire at" onchange="NLC.set('age',this.value)"></label><label>Save <input type="text" inputmode="decimal" class="nl-num-in" id="nlc-more" data-nl-keep="no" value="${X.shown(c.more)}" aria-label="Save more each month" onchange="NLC.set('more',this.value)"> ${H(X.sym())} more a month</label><span class="nl-seg" role="group" aria-label="Lifestyle">${Object.keys(X.SC).map(k => `<button type="button" aria-pressed="${c.sc === k}" onclick="NLC.set('sc','${k}')">${X.SC[k]}</button>`).join('')}</span></div>`; }
+    const over = t.ev || t.same ? '' : gapOf(t); if(over) h += `<p class="nl-say nlx-gap">${H(over)}</p>`;
     const g = t.same ? f : X.figIf(t.mut), yrs = x => String(Math.max(0, x.retAge - x.cur)), of = x => x.pct == null ? 'Not known yet' : `${x.pct} of 100`;
     const row = (name, a, b, cls) => `<tr class="${cls || ''}"><td>${H(name)}</td><td class="r">${H(a)}</td><td class="r">${H(b)}</td></tr>`;
     h += `<div class="nl-tbl-wrap"><table class="nl-tbl nlc-tbl"><thead><tr><th>What changes</th><th class="r">Today</th><th class="r">${H(t.same ? 'With your numbers' : t.label)}</th></tr></thead><tbody>${row(`Futures that last to ${L}`, of(f), of(g), 'tot')}${row('Years of work left', yrs(f), yrs(g))}${row('Money when you stop work', MS(f.atRet), MS(g.atRet))}${row(`Money at ${L}`, f.runout && f.runout < L ? `Runs out at ${Math.round(f.runout)}` : MS(f.atEnd), g.runout && g.runout < L ? `Runs out at ${Math.round(g.runout)}` : MS(g.atEnd))}</tbody></table></div>`;
@@ -91,7 +94,7 @@
     if(!(f.spendM > 0)) return { headline:'Add what you’ll spend when retired first.', graphic:'<p class="nl-say">Without it, Horizon cannot say how sure a change is.</p>', groups:[], button:{ label:'Add your first line', onclick:'NLF.rxOpen()' } };
     const g = X.figIf(t.mut), L = f.lifeExp, d = (g.pct == null || f.pct == null) ? null : g.pct - f.pct;
     const headline = d == null ? `${t.label}: the odds are not known yet.` : d ? `${t.label}: your odds ${d < 0 ? 'drop' : 'rise'} from ${f.pct} to ${g.pct} in 100.` : `${t.label}: your odds stay at ${f.pct} in 100.`;
-    const notes = []; if(t.place) notes.push(`Uses ${t.place.name}’s living costs, ${M(t.place.effCostOfLiving)} a month, with the tax you pay today.`);
+    const notes = [], over = gapOf(t); if(over) notes.push(over); if(t.place) notes.push(`Uses ${t.place.name}’s living costs, ${M(t.place.effCostOfLiving)} a month, with the tax you pay today.`);
     if(!(f.pensions || []).some(p => p.monthly > 0)) notes.push('No pension is counted yet.');
     // First press: every line that changes, as it is and as it would be. The second press is the yes.
     if(U().ask === t.key){
