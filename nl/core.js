@@ -275,7 +275,10 @@
   document.addEventListener('pointermove', onHover, { passive:true });
   document.addEventListener('pointerdown', e => { if(e.pointerType !== 'mouse') onHover(e); }, { passive:true });
   document.addEventListener('scroll', hideTip, { passive:true, capture:true });
-  document.addEventListener('pointerleave', hideTip);
+  // A tap keeps its numbers on screen until the next tap or a scroll. With the keyboard they show on focus.
+  document.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse' || !e.pointerType) hideTip(); });
+  document.addEventListener('focusin', e => { const el = e.target; if(el && el.matches && el.matches('[data-tip]:focus-visible')){ const b = el.getBoundingClientRect(); onHover({ target:el, clientX:b.left + b.width / 2, clientY:b.top }); } });
+  document.addEventListener('focusout', e => { if(e.target && e.target.matches && e.target.matches('[data-tip]')) hideTip(); });
 
   // Round tick values for an axis 0…max (or min…max).
   NLP.ticks = function(min0, max0, count, fmtFn){

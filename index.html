@@ -25128,6 +25128,11 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     return `<div class="nl-card">${rows}<div class="nl-card-foot">${foot}</div></div>` +
       (isPending && live ? `<button class="nl-black" type="button" onclick="nlApply('${p.id}')">Apply ${live} change${live > 1 ? 's' : ''}</button>` : '');
   }
+  // The sources of an answer are folded behind their own line.
+  function withSource(words){
+    const s = String(words || ''), a = /(?:^|\n)[ \t]*(?:#+[ \t]*|\*\*|[-•][ \t]*)?(Where this comes from|Var det h[äa]r kommer ifr[åa]n)[ \t]*:?(?:\*\*)?[ \t]*:?[ \t]*/i.exec(s), rest = a ? s.slice(a.index + a[0].length).trim() : '';
+    return a && rest ? `${md(s.slice(0, a.index))}<details class="nl-from"><summary>${h(a[1])}</summary>${md(rest)}</details>` : md(s);
+  }
   let chatSeen = -1, chatHold = 0;   // messages last drawn; keep a new reply's top in view until
   function renderChat(){
     const box = $('nl-chat'); if(!box) return;
@@ -25144,7 +25149,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
       if(m.kind === 'nokey'){ html += `<div class="nl-msg ai"><p>${h(m.content)}</p><p><button class="nl-link" type="button" onclick="nlFlip('overview');(typeof nlSettingsKey==='function')?nlSettingsKey():nav('settings')">Open Settings</button></p></div>`; return; }
       // After a drawn answer the card says it all: the words are capped at two sentences.
       const words = m.card ? (String(m.content || '').replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+/g) || [String(m.content || '')]).slice(0, 2).join(' ').trim() : m.content;
-      html += `<div class="nl-msg ai">${m.card && typeof window.nlCardHtml === 'function' ? window.nlCardHtml(m.card) : ''}${md(words)}${m.links && typeof window.nlLinksHtml === 'function' ? window.nlLinksHtml(m.links) : ''}${m.proposal && n.proposals[m.proposal] ? proposalCard(n.proposals[m.proposal]) : ''}</div>`;
+      html += `<div class="nl-msg ai">${m.card && typeof window.nlCardHtml === 'function' ? window.nlCardHtml(m.card) : ''}${withSource(words)}${m.links && typeof window.nlLinksHtml === 'function' ? window.nlLinksHtml(m.links) : ''}${m.proposal && n.proposals[m.proposal] ? proposalCard(n.proposals[m.proposal]) : ''}</div>`;
       if(m.choices && i === n.chat.length - 1 && !busy) html += `<div class="nl-choices">${m.choices.options.map(o => `<button type="button" onclick="nlChoose(this.textContent)">${h(o)}</button>`).join('')}</div>`;
     });
     if(busy) html += `<div class="nl-status">${h(statusText || 'Thinking')} ${dots}</div>`;
