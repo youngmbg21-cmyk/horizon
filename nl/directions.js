@@ -170,8 +170,8 @@
     T('old-look', 'Go back to the old look', { p:'nl-settings', tab:'app', row:'look' }, ['old look','classic look','old version','old design','switch back','gamla utseendet','gamla versionen']),
     T('assistant', 'Talk to Horizon', { chat:true, label:'the conversation' }, ['assistant','chat','ask horizon','talk to the ai','ai','assistenten','chatt']),
     T('panel', 'Fold the side panel away', { info:'panel', label:'Fold the side panel away' }, ['hide panel','hide the panel','show panel','show the panel','fold the panel','fold the side panel','fold away the side panel','close the side panel','hide the side panel','collapse the panel','more room for the page','make the page wider','dolj panelen','visa panelen','fall ihop panelen','dolj sidopanelen','stang sidopanelen']),
-    T('full', 'Show the brain or the terminal in full screen', { info:'full', p:'nl-today', tab:'brain', label:'Full screen' }, ['full screen','fullscreen','full screen mode','show it in full screen','open in full screen','make it full screen','brain in full screen','full screen brain','present','present this page','presentation mode','start presenting','red pointer','laser pointer','exit pointer','turn off the pointer','red pen','draw on the screen','clear the drawing','leave full screen','exit full screen','close full screen','helskarm','visa i helskarm','hjarnan i helskarm','stang helskarm','presentera','presentationslage','pekare','rod pekare','laserpekare','avsluta pekaren','penna','rita pa skarmen','rensa ritningen']),
-    T('full-terminal', 'Show the terminal in full screen', { info:'full', p:'nl-today', tab:'terminal', label:'Full screen' }, ['terminal in full screen','full screen terminal','terminal full screen','terminalen i helskarm','terminal i helskarm']),
+    T('full', 'Show the brain or the terminal in full screen', { info:'full', p:'nl-today', tab:'brain', label:'Full screen' }, ['full screen','fullscreen','fullskarm','full screen mode','fullscreen brain','present the brain','whiteboard','rita','show it in full screen','open in full screen','make it full screen','brain in full screen','full screen brain','present','present this page','presentation mode','start presenting','red pointer','laser pointer','exit pointer','turn off the pointer','red pen','draw on the screen','clear the drawing','leave full screen','exit full screen','close full screen','helskarm','visa i helskarm','hjarnan i helskarm','stang helskarm','presentera','presentationslage','pekare','rod pekare','laserpekare','avsluta pekaren','penna','rita pa skarmen','rensa ritningen']),
+    T('full-terminal', 'Show the terminal in full screen', { info:'full', p:'nl-today', tab:'terminal', label:'Full screen' }, ['terminal in full screen','full screen terminal','terminal full screen','fullscreen terminal','present the terminal','terminalen i fullskarm','terminalen i helskarm','terminal i helskarm']),
     T('how-assistant', 'How the assistant works', { info:'how', label:'How the assistant works' }, ['how does the assistant work','what can the assistant do','is it safe','help','hjalp']),
     T('changes', 'See what the assistant changed', { info:'history', label:'the assistant’s History' }, ['assistant history','what did the assistant change','undo assistant','applied changes','historik assistent']),
   ];
@@ -189,7 +189,7 @@
     if(pl.info === 'history'){ nlShowHistory(); return { ok:true }; }
     if(pl.info === 'panel'){ setTimeout(() => guide('panel'), 0); return { ok:true }; }   // it points at the button; the press stays the person's
     if(pl.info === 'full'){   // the same: it opens the page and points at the button
-      if(!onboardOK()) return { blocked:'setup' };
+      if(!onboardOK() || window.NLK && !NLK.hasPlan()) return { blocked:'setup' };
       const p = NLP.activePage(), k = p && p.panel === 'nl-today' ? NLP.tabOf('nl-today', NLP.defaultTab('nl-today')) : '', go = pl.tab === 'terminal' || k === 'terminal' ? 'terminal' : 'brain';
       if(window.NLFS && NLFS.on()){ if(k !== go) NLP.view('nl-today', go); return { ok:true }; }
       if(k !== go) NLP.view('nl-today', go); setTimeout(() => guide(go === 'terminal' ? 'full-terminal' : 'full'), 0); return { ok:true }; }
@@ -490,7 +490,7 @@
     const out = [];
     ch.steps.forEach(st => {
       if(st === '@go'){ out.push(...navSteps(t.place)); return; }
-      if(Array.isArray(st)) out.push({ t:st[0], target:st[1] }); else out.push({ t:st });
+      if(Array.isArray(st)) out.push({ t:st[0], target:st[1] }); else if(!ch.short) out.push({ t:st }); // short: the rest is only for reading
     });
     return out;
   }
