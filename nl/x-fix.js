@@ -89,10 +89,10 @@
   // The months as shown now: the plan, or the way out being tried.
   F.bal = () => { const p = F.picked(); return p ? p.bal : F.model().bal; };
   F.shorts = () => shortsOf(F.bal());
-  // Savings: what is put aside each month, and adding up from the first month shown. The accounts' own money is not in it.
+  // Savings: what is put aside each month, and adding up from the first month shown. It starts from "Saved so far" (Future, Accounts). The other accounts' money is not in it.
   const sumUp = a => { let t = 0; return a.map(x => t += x); };
   F.sav = () => { const p = F.picked(); return F.model().months.map(m => { const c = p && p.changes.find(x => x.kind === 'set_savings' && x.month === m.key); return c ? num(c.amount) : m.sav; }); };
-  F.put = () => sumUp(F.sav());
+  F.put = () => sumUp(F.sav()).map(v => v + savedSoFar());
   F.pick = id => { st().pick = id || null; if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); NLP.rerender();
     // "Watch the chart": on a small screen it sits under the list, so bring the whole chart into view.
     const ch = document.querySelector('.panel.active .nl-bars'), c = ch && ch.closest('.content'); if(!ch || !c) return; const r = ch.getBoundingClientRect(), b = c.getBoundingClientRect(); if(r.bottom > b.bottom || r.top < b.top + NLP.headH()) c.scrollTop += r.bottom - b.bottom + 24; };
@@ -107,9 +107,9 @@
   // o.sav: the savings instead (what is put aside, adding up). o.press(key) makes each month a button; o.lit is the month chosen.
   F.chart = function(o){
     o = o || {};
-    const M = F.model(), p = F.picked(), sav = !!o.sav, v = sav ? F.put() : F.bal(), was = sav ? sumUp(M.months.map(m => m.sav)) : M.bal, max = Math.max(1, ...v, ...was) , min = Math.min(0, ...v, ...was), span = (max - min) || 1, y = x => (max - x) / span * 100;
+    const M = F.model(), p = F.picked(), sav = !!o.sav, v = sav ? F.put() : F.bal(), was = sav ? sumUp(M.months.map(m => m.sav)).map(v => v + savedSoFar()) : M.bal, max = Math.max(1, ...v, ...was) , min = Math.min(0, ...v, ...was), span = (max - min) || 1, y = x => (max - x) / span * 100;
     const name = sav ? 'Savings so far' : 'Fun Fund', tag = o.press ? 'button' : 'div';
-    return `<div class="nl-bars${sav ? ' sav' : ''}" role="${o.press ? 'group' : 'img'}" aria-label="${sav ? 'What you put aside, adding up month by month' : `The Fun Fund at the end of each month; ${shortsOf(v)} of 12 below zero`}">${v.map((x, i) => { const neg = x < -0.5, top = y(Math.max(x, 0)), hgt = Math.max(1.2, Math.abs(x) / span * 100), on = o.lit === M.keys[i], lab = neg || i === 11 || (p && p.at === i) || on;
+    return `<div class="nl-bars${sav ? ' sav' : ''}" role="${o.press ? 'group' : 'img'}" aria-label="${sav ? 'Your savings, adding up month by month' : `The Fun Fund at the end of each month; ${shortsOf(v)} of 12 below zero`}">${v.map((x, i) => { const neg = x < -0.5, top = y(Math.max(x, 0)), hgt = Math.max(1.2, Math.abs(x) / span * 100), on = o.lit === M.keys[i], lab = neg || i === 11 || (p && p.at === i) || on;
       return `<${tag}${o.press ? ` type="button" class="b${on ? ' on' : ''}" aria-pressed="${on}" aria-label="${H(`${long(M.keys[i])}: ${money(x)}`)}" onclick="${H(o.press(M.keys[i]))}"` : ''} data-tip="${H(`${long(M.keys[i])} ${M.keys[i].slice(0, 4)}\n${name}: ${money(x)}${p ? `\nWithout this fix: ${money(was[i])}` : ''}`)}"><span class="p"><u style="top:${y(0)}%"></u><i class="${neg ? 'lo' : ''}" style="top:${top}%;height:${hgt}%"></i>${lab ? `<em class="${neg ? 'neg' : ''}" style="${neg ? `top:${top + hgt}%` : `bottom:${100 - top}%`}">${k(x)}</em>` : ''}</span><span class="m">${H(NLP.monthShort(M.keys[i]))}</span></${tag}>`; }).join('')}</div>`;
   };
   F.unit = () => 'thousand ' + ({ SEK:'kr', USD:'dollars', EUR:'euro', KES:'shillings' }[state.currency] || state.currency);

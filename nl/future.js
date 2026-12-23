@@ -93,7 +93,7 @@
     if(typeof invalidateSelectors === 'function') invalidateSelectors();
     save();
     // This month's net worth follows the change at once.
-    if(fields.includes('externalAssets')) try { nwSnapshot(); } catch(_){}
+    if(fields.includes('externalAssets') || fields.includes('savingsNow')) try { nwSnapshot(); } catch(_){}
     NLP.toast(label + ' · saved', '', { label:'Undo', fn:() => {
       fields.forEach(f => { if(before[f] === undefined) delete state[f]; else state[f] = before[f]; });
       // Forget what was typed so the redraw shows the restored values.
@@ -116,7 +116,7 @@
   // ── How sure are we: the 1,000 futures (engine: getMonteCarlo) ──────
   // Cached by the plan's numbers, because what-ifs reset the engine's memo.
   const mcCache = new Map();
-  const mcKey = () => JSON.stringify([state.baseSavings, state.yearlyBases, state.monthlyOverrides, state.retirementAge, state.currentAge, state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
+  const mcKey = () => JSON.stringify([state.baseSavings, state.savingsNow, state.yearlyBases, state.monthlyOverrides, state.retirementAge, state.currentAge, state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
   function mcNow(){ if(!FE.retirement.monteCarlo) return null; const k = mcKey(); if(!mcCache.has(k)){ if(mcCache.size > 30) mcCache.clear(); mcCache.set(k, FE.retirement.monteCarlo()); } return mcCache.get(k); }
   function mcSurer(){
     const base = mcNow(); if(!base) return [];
@@ -290,7 +290,7 @@
       const yearLeft = y => survIncome + incOther.reduce((t, x) => t + x.amount, 0) + payments.filter(p => !(Number(p.years) > 0) || y <= +p.years).reduce((t, p) => t + net(p), 0) - expAfter - (pause ? 0 : pl.sav);
       const phases = []; for(let y = 1; y <= lastYear + 1; y++){ const v = yearLeft(y), last = phases[phases.length - 1]; if(last && Math.round(last.left) === Math.round(v)) last.to = y; else phases.push({ from:y, to:y, left:v }); }
       if(phases.length) phases[phases.length - 1].open = true;
-      const accounts = (getInvestmentAssets() || []).map(a => ({ name:a.name, owner:ownerOf(a), balance:r0(a.balance) }));
+      const accounts = (getInvestmentAssets() || []).map(a => ({ name:a.name, owner:ownerOf(a), balance:r0(a.balance) })).concat(savedSoFar() ? [{ name:'Savings from Money', owner:'joint', balance:r0(savedSoFar()) }] : []);
       const toSurvivor = lumps.filter(l => l.pays === 'survivor').reduce((t, l) => t + (+l.amount), 0);
       let cash = accounts.reduce((t, a) => t + a.balance, 0) + toSurvivor, months = 0, short = false;
       for(let m = 0; m < 12 * 60; m++){ const v = yearLeft(Math.floor(m / 12) + 1); if(v < 0){ short = true; cash += v; if(cash < 0) break; months++; } }
@@ -310,9 +310,10 @@
       const after = NLP.whatIf(st => {
         st.externalAssets = (st.externalAssets || []).filter(a => !(a.assetType === 'pension' && ownerOf(a) === own));
         // The dead person's accounts stop being paid into, and the gap comes out of what is saved.
-        const invNow = st.externalAssets.filter(a => a.assetType !== 'pension'), invTotal = invNow.reduce((t, a) => t + (Number(a.balance) || 0), 0) + toSurvivor;
+        const invNow = st.externalAssets.filter(a => a.assetType !== 'pension'), invTotal = invNow.reduce((t, a) => t + (Number(a.balance) || 0), 0) + savedSoFar() + toSurvivor;
         const keep = invTotal > 0 ? Math.max(0, 1 - drawn / invTotal) : 0;
         invNow.forEach(a => { if(ownerOf(a) === own) a.monthlyContribution = 0; a.balance = (Number(a.balance) || 0) * keep; });
+        if(st.savingsNow) st.savingsNow = savedSoFar() * keep;
         if(toSurvivor > 0) st.externalAssets.push({ id:'whatif-lumps', name:'Insurance payouts', assetType:'investment', accountType:'standard', taxRate:0, balance:toSurvivor * keep, monthlyContribution:0, growthRate:st.growthRate });
         payments.filter(p => !(Number(p.years) > 0)).forEach((p, i) => st.externalAssets.push({ id:'whatif-pay-' + i, name:p.name, assetType:'pension', monthlyPayout:Number(p.monthly) || 0, startAge:st.currentAge }));
         st.baseIncome = (st.baseIncome || []).filter(i => !stopNames.includes(i.name));
@@ -618,15 +619,16 @@
   const monthWords = m => { const [y, mo] = String(m).split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('en-GB', { month:'short', year:'numeric' }); };
   function nwNow(){
     const parts = {}, inv = investments();
-    // Money plan savings are money still to come: the plan keeps no record of
-    // what has been put aside so far (that lives in the accounts), so they
-    // count as 0 today. Counting the rest of this year's target here made net
-    // worth fall every month and jump each January.
-    const savings = 0;
+    // Money plan savings are money still to come, so they count as 0 today;
+    // only what the person says is saved so far counts (kept as "saved", since
+    // nwRepair below takes "savings" out of old months). Counting the rest of
+    // this year's target here made net worth fall every month and jump each January.
+    const savings = 0, saved = Math.round(savedSoFar());
+    if(saved) parts.sav = saved;
     inv.forEach(a => { parts[a.id] = Math.max(0, Number(a.balance) || 0); });
     const invest = inv.reduce((t, a) => t + parts[a.id], 0), h = homeOf();
     if(h.value) parts.home = h.value; if(h.mortgage) parts.mortgage = -h.mortgage;
-    return { total:Math.round(savings + invest + h.value - h.mortgage), savings:Math.round(savings), invest:Math.round(invest), home:Math.round(h.value), mortgage:Math.round(h.mortgage), parts };
+    return { total:Math.round(saved + invest + h.value - h.mortgage), savings, ...(saved ? { saved } : {}), invest:Math.round(invest), home:Math.round(h.value), mortgage:Math.round(h.mortgage), parts };
   }
   // Earlier versions counted the rest of the year's savings target as money
   // already owned. Take that part back out of the months already kept.
@@ -691,7 +693,7 @@
   function pots(){
     const proj = getProjection(), y = proj.length - 1, last = proj[y] || null, at = v => last ? fromNom(v, y) : 0;
     const add = (FE.months && FE.months.current && FE.months.current() && FE.months.current().savings) || state.baseSavings || 0;
-    const list = [{ id:'sav', name:'Savings from Money', sub:`Saving each month, ${pct(state.growthRate || 0)} growth`, now:0, add, then:last ? at(last.appSavings) : 0 }]
+    const list = [{ id:'sav', name:'Savings from Money', sub:`Saving each month, ${pct(state.growthRate || 0)} growth`, now:savedSoFar(), add, then:last ? at(last.appSavings) : 0 }]
       .concat(investments().map(a => ({ id:a.id, a, name:a.name, sub:`${a.accountType === 'isk' ? 'ISK' : /\bitp|occupational|tjänstepension|work pension/i.test(a.name || '') ? 'Work pension pot' : 'Investment'}, ${pct(a.growthRate ?? state.growthRate ?? 0)} growth${a.owner === 'spouse' ? ', your partner’s' : a.owner === 'joint' ? ', both of yours' : ''}`, now:Number(a.balance) || 0, add:Number(a.monthlyContribution) || 0, then:last ? at((last.perAccount || {})[a.id] || 0) : Number(a.balance) || 0 })));
     list.sort((a, b) => b.then - a.then).forEach((x, i) => { x.col = AC[i % AC.length]; });
     const sum = list.reduce((t, x) => t + Math.max(0, x.then), 0); list.forEach(x => { x.share = sum > 0 ? Math.round(x.then / sum * 100) : 0; });
@@ -712,8 +714,9 @@
     if(!st.penForm && !(window.NLMP && NLMP.active())) NLP.firstRow(P, list.map(x => x.id).concat(pens.map(p => p.id)));
     const sw = c => `<span class="nlf-sw" style="background:${c}"></span>`, ed = html => `<tr class="nlf-openrow"><td colspan="4">${html}</td></tr>`;
     const edSav = () => `<div class="nlf-ed nlf-acc">
+        <label>Saved so far<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-sv-n" value="${toDisp(savedSoFar())}" onchange="NLF.savNow(this.value)"><span class="nlf-u">${H(sym())}</span></label>
         <label>Growth<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-sv-g" value="${state.growthRate ?? 0}" onchange="NLF.savGrowth(this.value)"><span class="nlf-u">% a year</span></label>
-        <p class="nlf-sv-note">What you save each month comes from Money, This month.</p>
+        <p class="nlf-sv-note">Saved so far is money you already have that is not in another account below. What you add each month comes from Money, This month.</p>
         <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div>`;
     const edAcc = a => `<div class="nlf-ed nlf-acc">
         <label class="nlf-wide">Name<input type="text" id="nlf-ac-n-${H(a.id)}" value="${H(a.name)}" onchange="NLF.accSet('${H(a.id)}','name',this.value)"></label>
@@ -797,6 +800,15 @@
   };
   // An emptied box, or letters, is not 0: say so and put the old value back.
   const noNum = v => { if(/\d/.test(String(v == null ? '' : v))) return false; NLP.toast('Type a number. Nothing was changed.', 'warn'); NLP.renderPage(P); return true; };
+  NLF.savNow = v => {
+    if(noNum(v)) return;
+    const was = savedSoFar(), nv = Math.max(0, Math.round(fromDisp(v)));
+    if(nv === Math.round(was) || parseMoney(v) === toDisp(was)) return;
+    NLP.record(`Saved so far ${M(was)} → ${M(nv)}`, s => { s.savingsNow = nv; }); try { nwSnapshot(); } catch(_){}
+  };
+  // From Next 12 months: straight to the box.
+  NLF.savOpen = () => { NLP.view(P, 'accounts'); const st = U(); st.chosen = 'sav'; st.open = 'sav'; NLP.renderPage(P); setTimeout(() => { const e = document.getElementById('nlf-sv-n'); if(e){ e.scrollIntoView({ block:'center' }); e.focus(); e.select(); } }, 120); };
+  NLP.homeOf = () => homeOf();
   NLF.savGrowth = v => {
     if(noNum(v)) return;
     const nv = Math.round(parseNum(v) * 10) / 10;
@@ -893,14 +905,14 @@
     const miss = !pens.length ? [{ title:'Missing', rows:[{ text:'No pension added', badge:{ text:'Missing', kind:'amber' }, why:'It would take pressure off these accounts', link:{ label:'Type one in', onclick:'NLF.penOpen()' } }] }] : [];
     if(p) return { headline:`${H(p.name)} pays ${M(p.monthlyPayout)} a month from ${p.startAge ?? ra}.`, graphic:say(`Before tax${p.endAge ? `, until ${p.endAge}` : ', for life'}. It takes pressure off your savings.`), groups:[], button:{ label:'Change it', onclick:`NLF.accOpen('${NLX.js(p.id)}')` }, links:[start] };
     if(!(x.then > 0) && !(x.now > 0)) return { headline:'Add an account to see how your money grows.', graphic:say('An account holds money now and grows. A pension pays you each month from an age.'), groups:miss, button:{ label:'Add an account', onclick:'NLF.accAdd()' } };
-    const change = { label:x.a ? 'Change this account' : 'Change its growth', onclick:`NLF.accOpen('${NLX.js(x.id)}')` };
+    const change = { label:x.a ? 'Change this account' : 'Change what is saved or its growth', onclick:`NLF.accOpen('${NLX.js(x.id)}')` };
     return { headline:`${H(x.name)} is ${x.share}% of your money at ${ra}.`, graphic:NLP.receipt([['Now', x.now], ['Added each month', x.add], [`At ${ra}, estimate`, x.then]], true), groups:miss,
       button:pens.length ? change : start, links:pens.length ? [start] : [change] };
   }
   function ovNetworth(){
     const hist = nwHist(), first = hist[0], last = hist[hist.length - 1], now = nwNow(), h = homeOf(), d = hist.length > 1 ? last.total - first.total : 0;
     return { headline:hist.length > 1 ? `Your net worth ${d >= 0 ? 'grew' : 'fell'} by about ${MS(Math.abs(d))} since ${monthWords(first.m)}.` : `You own about ${MS(now.total)} today.`,
-      graphic:NLP.receipt([['Savings and investments', now.savings + now.invest], ['Home', now.home], ['Mortgage', -now.mortgage], ['Net worth', now.total]], true),
+      graphic:NLP.receipt([['Savings and investments', now.savings + (now.saved || 0) + now.invest], ['Home', now.home], ['Mortgage', -now.mortgage], ['Net worth', now.total]], true),
       groups:h.value ? [] : [{ title:'Missing', rows:[{ text:'Your home is not counted', badge:{ text:'Missing', kind:'amber' }, why:'Add what it is worth and what is still owed.' }] }],
       button:h.value ? { label:'Add an earlier month', onclick:'NLF.nwForm()' } : { label:'Add your home', onclick:"NLF.accOpen('home')" } };
   }

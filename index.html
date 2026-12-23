@@ -9040,6 +9040,8 @@ function futureValue(P, PMT, r, years) {
 // ALL monthly contributions whenever an account's effective rate was 0
 // (e.g. growthRate 0, or an ISK whose tax drag ≥ its gross rate).
 function _annuityFactor(r, n){ return r === 0 ? n : (Math.pow(1 + r, n) - 1) / r; }
+// What is already set aside besides the named accounts ("Saved so far"). The start of the savings line.
+function savedSoFar(){ return Math.max(0, Number(state.savingsNow) || 0); }
 function getProjection() {
   return memoSelect('proj', () => {
     const ytr = Math.max(0, state.retirementAge - state.currentAge);
@@ -9067,7 +9069,7 @@ function getProjection() {
         ? Math.max(0, (state.growthRate ?? 0) - (Number.isFinite(state.savingsTaxRate) ? state.savingsTaxRate : 0.88))
         : (state.growthRate ?? 0);
       const rApp=appRate/100/12;
-      if(y===0) appAcc=ms*months;
+      if(y===0) appAcc=savedSoFar()*Math.pow(1+rApp,months)+ms*months;
       else appAcc=appAcc*Math.pow(1+rApp,months)+ms*_annuityFactor(rApp,months);
       let ext=0;
       // Per-account balance snapshot for year y, keyed by account id so
@@ -9438,7 +9440,7 @@ function getMonteCarlo(){
     const muPost = ((state.retirementPostGrowth ?? 4) / 100 + 1) / (1 + infl) - 1;
     const proj = getProjection(), ytr = Math.max(0, proj.length - 1);
     const contrib = proj.map((p, y) => (Number(p.yearlyContrib) || 0) / Math.pow(1 + infl, y));
-    const start = (getInvestmentAssets() || []).reduce((t, a) => t + (Number(a.balance) || 0), 0);
+    const start = savedSoFar() + (getInvestmentAssets() || []).reduce((t, a) => t + (Number(a.balance) || 0), 0);
     const gap = ages.map((a, i) => Math.max(0, (Number(sim.needed && sim.needed[i]) || 0) - (Number(sim.pensionData && sim.pensionData[i]) || 0)));
     // Two seeded streams of market years: one before retirement, one after.
     // Every run always draws the same number of years, so two plans meet the
@@ -11970,7 +11972,7 @@ function renderTicker() {
   const savRate=ti>0?((curSavings/ti)*100).toFixed(1):0;
   const nestEgg = FE.projection.totalNominal();
   const ytr = FE.retirement.yearsToRetirement();
-  const extBal=state.externalAssets.filter(a=>(a.assetType||'investment')==='investment').reduce((s,a)=>s+a.balance,0);
+  const extBal=savedSoFar()+state.externalAssets.filter(a=>(a.assetType||'investment')==='investment').reduce((s,a)=>s+a.balance,0);
   // SURPLUS is income − expenses (same figure as the sidebar's MONTHLY
   // SURPLUS); the Fun Fund (surplus − savings) gets its own item.
   const surplus=ti-te;
@@ -13216,7 +13218,7 @@ function _renderDashAIMiniVisual(key){
       const atRet = FE.display.isNominal()
         ? FE.projection.totalNominal()
         : signals.nums.nestEgg;
-      const tBalNow = (state.externalAssets || []).filter(a => (a.assetType||'investment')==='investment').reduce((s,a) => s + (a.balance||0), 0);
+      const tBalNow = savedSoFar() + (state.externalAssets || []).filter(a => (a.assetType||'investment')==='investment').reduce((s,a) => s + (a.balance||0), 0);
       const ytr = FE.retirement.yearsToRetirement();
       return `
         <canvas class="dash-ai-visual-canvas" id="dash-ai-mini-position"></canvas>
@@ -13574,12 +13576,12 @@ function renderDashboard() {
   const te          = cm.pureExpenses;
   const curSavings  = cm.savings;
   const curIncomeStreams = (cm.incomeItems || []).filter(it => !it.carryForward).length;
-  const extBal=state.externalAssets.filter(a=>(a.assetType||'investment')==='investment').reduce((s,a)=>s+a.balance,0);
+  const extBal=savedSoFar()+state.externalAssets.filter(a=>(a.assetType||'investment')==='investment').reduce((s,a)=>s+a.balance,0);
   // Mobile hero: current net worth = the sum of every tracked asset the user
   // has entered today (investment + pension balances). This is the SAME figure
   // the Life Wall shows for the current year, so the two never disagree. The
   // hero is rendered for all viewports but only shown on phones (CSS).
-  const netWorthNow = (state.externalAssets || []).reduce((s,a)=>s+(a.balance||0),0);
+  const netWorthNow = savedSoFar() + (state.externalAssets || []).reduce((s,a)=>s+(a.balance||0),0);
   const surplusNow  = ti - te; // income − expenses (matches the ticker SURPLUS sign)
 
   const el=document.getElementById('panel-dashboard');
@@ -15590,7 +15592,7 @@ function renderRetirement() {
   let savPostTax;
   if (savAccType === 'isk') {
     const effectiveRate = Math.max(0, state.growthRate - savTaxRate);
-    const nom = futureValue(0, savingsMonthlyAvg, effectiveRate, ytrSav);
+    const nom = futureValue(savedSoFar(), savingsMonthlyAvg, effectiveRate, ytrSav);
     savPostTax = Math.round(FE.display.isNominal() ? nom : FE.inflation.toTodaysMoney(nom, ytrSav));
   } else if (savAccType === 'notax') {
     savPostTax = savingsFinalReal;
@@ -19908,7 +19910,7 @@ ${'<'}script>window.addEventListener('load', () => setTimeout(() => window.print
 // the traditional full-state roundtrip.
 const EXPORT_SLICES = [
   { key:'baseline',   icon:'💰', label:'Baseline',        sub:'Income, expenses, savings target', fields:['baseIncome','baseExpenses','baseSavings'] },
-  { key:'retirement', icon:'🎯', label:'Retirement',      sub:'Portfolio assets, scenarios, ages, tax', fields:['externalAssets','retirementExpenses','retirementScenario','currentAge','retirementAge','lifeExp','growthRate','inflationRate','retirementPostGrowth'] },
+  { key:'retirement', icon:'🎯', label:'Retirement',      sub:'Portfolio assets, scenarios, ages, tax', fields:['externalAssets','savingsNow','retirementExpenses','retirementScenario','currentAge','retirementAge','lifeExp','growthRate','inflationRate','retirementPostGrowth'] },
   { key:'places',     icon:'🌍', label:'Places',          sub:'Retire Anywhere destinations', fields:['places'] },
   { key:'trips',      icon:'✈️', label:'Trips & Fun Fund', sub:'Planned travel and lifestyle budget', fields:['trips'] },
   { key:'overrides',  icon:'📆', label:'Overrides',       sub:'Monthly overrides + yearly bases', fields:['monthlyOverrides','yearlyBases','cascadeEnabled'] },
@@ -20838,7 +20840,7 @@ ${(()=>{
   const at=state.savingsAccountType||'standard';
   const tr=typeof state.savingsTaxRate==='number'?state.savingsTaxRate:(at==='isk'?0.88:30);
   const taxDesc=at==='isk'?`ISK/KF — annual drag ${tr}% (no exit tax, drag already baked into projected balance)`:at==='notax'?'No tax (tax-exempt)':'Standard — exit tax on gains '+tr+'% at withdrawal';
-  return `    · avg monthly contribution: ${savAvg.toLocaleString()} kr/mo | growth: ${state.growthRate||7}% (global, reduced by drag if ISK) | projected balance at retirement: ${savFinalReal.toLocaleString()} kr (today's money) | account type: ${taxDesc}`;
+  return `    · already saved today: ${Math.round(savedSoFar()).toLocaleString()} kr | avg monthly contribution: ${savAvg.toLocaleString()} kr/mo | growth: ${state.growthRate||7}% (global, reduced by drag if ISK) | projected balance at retirement: ${savFinalReal.toLocaleString()} kr (today's money) | account type: ${taxDesc}`;
 })()}
   IMPORTANT: When the account type is ISK/KF, this account counts as an ISK account for all tax-efficiency comparisons — treat it the same way as named ISK investment accounts. Include it when the user asks which accounts are ISK or how much of their portfolio is in ISK.
 - Pension plans (${pensionAccounts.length} total, payouts are GROSS/pre-tax in today's kr):
@@ -22343,7 +22345,7 @@ function _aiRunTool(name, input){
           lines: _aiLines(state.retirementExpenses), rawMonthlyTotal: _aiR(raw),
           scenarios: Object.fromEntries(Object.entries(RET_SCENARIOS).map(([k, mult]) => [k, { multiplier: mult, monthly: _aiR(raw * mult) }])) };
       }
-      return { which:'baseline', incomeLines: _aiLines(state.baseIncome), expenseLines: _aiLines(state.baseExpenses), savingsTargetMonthly: _aiR(state.baseSavings) };
+      return { which:'baseline', incomeLines: _aiLines(state.baseIncome), expenseLines: _aiLines(state.baseExpenses), savingsTargetMonthly: _aiR(state.baseSavings), savedSoFar: _aiR(savedSoFar()) };
     }
     case 'search_transactions': {
       const txs = Array.isArray(state.transactions) ? state.transactions : [];
@@ -24469,10 +24471,11 @@ if(_origNav){
   const isOn = () => document.documentElement.classList.contains('nl');
   const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = v => fmt(Number(v) || 0);
-  const FIELDS = ['baseIncome','baseExpenses','baseSavings','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','lifeExp','places'];
+  const FIELDS = ['baseIncome','baseExpenses','baseSavings','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','lifeExp','places','savingsNow'];
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
-  const snapshot = () => Object.fromEntries(FIELDS.map(f => [f, clone(state[f])]));
-  const signature = () => JSON.stringify(FIELDS.map(f => state[f]));
+  // "Saved so far" came later: kept as 0 when not set, and out of the signature then, so changes saved before it existed can still be undone.
+  const snapshot = () => Object.fromEntries(FIELDS.map(f => [f, f === 'savingsNow' ? Number(state[f]) || 0 : clone(state[f])]));
+  const signature = () => JSON.stringify(FIELDS.filter(f => f !== 'savingsNow' || Number(state[f]) > 0).map(f => state[f]));
   const monthLabel = ym => { const m = /^(\d{4})-(\d{2})$/.exec(ym || ''); if(!m) return ym || ''; return new Date(+m[1], +m[2]-1, 1).toLocaleString('en-GB', { month:'short', year:'numeric' }); };
   const timeLabel = at => { const d = new Date(at); const today = new Date().toDateString() === d.toDateString();
     return today ? 'today ' + d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) : d.toLocaleDateString('en-GB', { day:'numeric', month:'short' }); };
@@ -24711,7 +24714,7 @@ if(_origNav){
   window.nlUndo = function(){
     const u = undoState();
     if(!u.ok){ toast(u.why, 'warn'); return; }
-    FIELDS.forEach(f => { if(u.entry.undo[f] === undefined) delete state[f]; else state[f] = u.entry.undo[f]; });
+    FIELDS.forEach(f => { if(f === 'savingsNow' && !(f in u.entry.undo)) return; if(u.entry.undo[f] === undefined) delete state[f]; else state[f] = u.entry.undo[f]; });
     const p = NL().proposals[u.entry.proposal]; if(p) p.status = 'undone';
     u.entry.undone = Date.now(); delete u.entry.undo; delete u.entry.sig;
     afterDataChange();

@@ -61,7 +61,7 @@
         const m = monthOf(sh.month); if(!m){ errs.push(`step ${i + 1}: no month`); return; }
         out.board = lastBoard = { kind:'bars', label:`Costs in ${m.label || short(m.key)}`, rows:monthLines(m) };
       } else if(t === 'savings_growth'){
-        let c = 0; out.board = lastBoard = { kind:'bars', label:'Savings adding up, next 12 months', rows:months().map(m => ({ name:short(m.key), value:(c += Number(m.savings) || 0) })), accentLast:true };
+        let c = savedSoFar(); out.board = lastBoard = { kind:'bars', label:'Savings adding up, next 12 months', rows:months().map(m => ({ name:short(m.key), value:(c += Number(m.savings) || 0) })), accentLast:true };
       } else if(t === 'highlight'){
         if(!lastBoard || lastBoard.kind !== 'bars'){ errs.push(`step ${i + 1}: highlight needs bars before it`); return; }
         const want = (sh.names || []).map(x => String(x).toLowerCase());

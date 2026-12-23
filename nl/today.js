@@ -32,7 +32,7 @@
     const sim = nums._simResult || { labels:[], balData:[] };
     const cur = num(state.currentAge), ret = num(state.retirementAge), L = lifeExp();
     const ytr = Math.max(0, ret - cur);
-    const nowV = (typeof getInvestmentAssets === 'function' ? getInvestmentAssets() : []).reduce((s, a) => s + num(a.balance), 0);
+    const nowV = savedSoFar() + (typeof getInvestmentAssets === 'function' ? getInvestmentAssets() : []).reduce((s, a) => s + num(a.balance), 0);
     const pts = [[cur, nowV]];
     if(ytr > 0){
       proj.forEach((p, y) => {

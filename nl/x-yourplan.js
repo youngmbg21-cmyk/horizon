@@ -56,6 +56,9 @@
     { id:'saving', step:3, name:'Saving each month', what:'Put aside before the Fun Fund. It grows until you retire', where:'Money, This month', go:() => goMoney('savings'),
       status:() => num(state.baseSavings) > 0 ? 'done' : 'check', value:() => M(state.baseSavings),
       edit:{ kind:'money', key:'baseSavings', record:true, get:() => num(state.baseSavings), apply:(s, v) => { s.baseSavings = v; } } },
+    { id:'saved', step:3, name:'Saved so far', what:'Money you already have that is not in an account below', where:'Future, Accounts', go:() => goFuture('accounts', 'sav'),
+      status:() => savedSoFar() > 0 ? 'done' : 'opt', value:() => savedSoFar() > 0 ? M(savedSoFar()) : 'Not given',
+      edit:{ kind:'money', once:true, key:'savingsNow', record:true, get:() => savedSoFar(), apply:(s, v) => { s.savingsNow = v; } } },
     { id:'accounts', step:3, name:'Accounts', what:() => inv().length ? names(inv(), 3) : 'Savings and investment accounts you already have', where:'Future, Accounts', go:() => goFuture('accounts'),
       status:() => inv().length ? 'done' : 'opt', value:() => inv().length ? `${inv().length} ${X.plural(inv().length, 'account', 'accounts')}` : 'None yet' },
     { id:'growth', step:3, name:'How fast your savings grow', what:'Each year, until you retire', where:'Future, Accounts', go:() => goFuture('accounts', 'sav'),
@@ -140,7 +143,7 @@
     if(hi != null && v > hi) return `Choose ${hi} or less.`;
     return null;
   }
-  const showVal = (r, v) => r.edit.kind === 'money' ? M(v) + ' a month' : r.edit.kind === 'pct' ? pct(v) : r.edit.kind === 'pick' ? (X.SC[v] || v) : String(v);
+  const showVal = (r, v) => r.edit.kind === 'money' ? M(v) + (r.edit.once ? '' : ' a month') : r.edit.kind === 'pct' ? pct(v) : r.edit.kind === 'pick' ? (X.SC[v] || v) : String(v);
   function saveLabel(r){
     const v = typed(r), e = r.edit;
     if(problem(r, v)) return `Save ${r.name.toLowerCase()}`;
@@ -154,7 +157,7 @@
     const e = r.edit, cur = e.get();
     if(e.kind === 'pick'){ const sel = typed(r);
       return `<div class="nly-field"><span class="lb">${H(r.name)}</span><span class="nl-seg" role="group" aria-label="${H(r.name)}">${e.opts.map(o => `<button type="button" aria-pressed="${sel === o[0]}" onclick="NLY.pick('${o[0]}')">${H(o[1])}</button>`).join('')}</span></div>`; }
-    const unit = e.kind === 'money' ? H(X.sym()) + ' a month' : e.kind === 'pct' ? '% a year' : '';
+    const unit = e.kind === 'money' ? H(X.sym()) + (e.once ? '' : ' a month') : e.kind === 'pct' ? '% a year' : '';
     const el = document.getElementById('nly-in'), keepVal = el && U().editFor === r.id ? el.value : shownOf(e, cur);
     return `<div class="nly-field"><span class="lb">${H(e.kind === 'text' ? 'Name' : 'Change to')}</span><span><input type="text" id="nly-in" class="${e.kind === 'text' ? 'nly-text' : 'nl-num-in'}" ${e.kind === 'text' ? 'maxlength="40" placeholder="What should Horizon call you?"' : 'inputmode="decimal"'} value="${H(keepVal)}" aria-label="${H(r.name)}" oninput="NLY.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLY.save();}"> <span class="nly-unit">${unit}</span></span></div>`;
   }
