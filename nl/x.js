@@ -108,9 +108,10 @@
     l.forEach(x => { x.gap = x.save - x.left; });
     const bad = l.filter(x => x.gap > .5); if(!bad.length) return null;
     const w = bad.reduce((a, x) => x.gap > a.gap + .5 ? x : a), same = bad.length === 12 && l.every(x => Math.abs(x.gap - w.gap) < 1);
-    return { n:bad.length, same, gap:w.gap, left:w.left, save:w.save, key:w.key, first:bad[0].key };
+    return { n:bad.length, same, gap:w.gap, left:w.left, save:w.save, key:w.key, first:bad[0].key, covered:get12Months().every(m => Number(m.funFund) > -.5) };
   };
-  X.saveGapSay = g => { if(!g) return ''; const m = v => NLP.money(v), mon = k => NLP.monthLabel(k);
+  X.saveGapSay = g => gapWords(g) + (g && g.covered ? ' Your Fun Fund pays the difference, so no month ends below zero.' : '');
+  const gapWords = g => { if(!g) return ''; const m = v => NLP.money(v), mon = k => NLP.monthLabel(k);
     if(g.same) return g.left < 0 ? `Your costs are already ${m(-g.left)} a month more than what comes in. Saving ${m(g.save)} as well, you would be ${m(g.gap)} short every month.` : `Saving ${m(g.save)} a month is ${m(g.gap)} more than you have: ${m(g.left)} is left after your costs. You would be ${m(g.gap)} short every month.`;
     return `${g.n === 1 ? `You would be ${m(g.gap)} short in ${mon(g.key)}.` : `You would be short in ${g.n === 12 ? 'all' : g.n + ' of'} the next 12 months. The worst is ${mon(g.key)}, ${m(g.gap)} short.`} ${g.left < 0 ? 'What comes in does not cover your costs then.' : `Then ${m(g.left)} is left after your costs, and ${m(g.save)} goes to saving.`}`; };
   // Pension income each month at an age (before tax), and when the first one starts.

@@ -48,7 +48,7 @@
   function zoomAt(k, x, y){
     const nz = Math.max(ZMIN, Math.min(ZMAX, zoom * k)); k = nz / zoom; if(!(k > 0) || k === 1) return;
     panTo = null; panX = x - W / 2 - (x - midX()) * k; panY = y - Hh * .46 - (y - midY()) * k; zoom = nz;
-    if(Math.abs(zoom - 1) < .015) zoom = 1;
+    if(Math.abs(zoom - 1) < 1e-6) zoom = 1;   // no wider: a slow pinch is many tiny steps
     if(zoom <= 1){ panX *= .6; panY *= .6; }
     const lx = W * zoom * .5, ly = Hh * zoom * .5; panX = Math.max(-lx, Math.min(lx, panX)); panY = Math.max(-ly, Math.min(ly, panY));
     hov = null; paintZoom(); wake();

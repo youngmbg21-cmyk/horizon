@@ -19,8 +19,9 @@
     value:h.value ? shown(h.value) : '', owe:h.linked || h.owe ? shown(h.owe) : (state.home && state.home.mortgage === 0 ? '0' : ''), rate:h.rate == null ? '' : rateTxt(h.rate),
     age:String(h.sellAge || (num(state.retirementAge) > age0() ? num(state.retirementAge) : age0() + 1)), src:h.value ? h.src : 'app', am:at[1] - 1, ay:at[0], line:h.line ? h.line.name : '', sell:!!h.sellAge, r:X.rate() }; };
   // Another currency was chosen meanwhile: what was typed is worth the same.
-  const form = () => { if(d && d.r !== X.rate()){ const k = X.rate() / d.r; ['value','owe'].forEach(f => { if(d[f] == null) return; const n = parseMoney(d[f]); if(/\d/.test(d[f]) && isFinite(n)) d[f] = Math.round(n * k).toLocaleString('en-GB').replace(/,/g, '\u00a0'); }); d.r = X.rate(); } return d ? Object.assign(saved(), d) : saved(); };
-  const edit = o => { form(); const was = saved(), n = Object.assign({}, d, o); Object.keys(n).forEach(k => { if(k === 'r' || n[k] === was[k]) delete n[k]; }); d = Object.keys(n).length ? Object.assign(n, { r:X.rate() }) : null; };
+  const form = () => { if(d && d.r !== X.rate()){ if(!d.orig) d.orig = { r:d.r, value:d.value, owe:d.owe }; const k = X.rate() / d.orig.r; ['value','owe'].forEach(f => { if(d[f] == null) return; const o = d.orig[f], n = parseMoney(o); if(X.rate() === d.orig.r) d[f] = o; else if(/\d/.test(o) && isFinite(n)) d[f] = Math.round(n * k).toLocaleString('en-GB').replace(/,/g, '\u00a0'); }); d.r = X.rate(); } return d ? Object.assign(saved(), d) : saved(); };
+  const edit = o => { form(); const was = saved(), n = Object.assign({}, d, o); const same = k => n[k] === was[k] || (/^(value|owe)$/.test(k) && /\d/.test(n[k]) && /\d/.test(was[k]) && amount(n[k]) === amount(was[k]));
+    Object.keys(n).forEach(k => { if(k === 'r' || k === 'orig' || same(k)) delete n[k]; }); if(!('sell' in n ? n.sell : was.sell)) delete n.age; d = Object.keys(n).length ? Object.assign(n, { r:X.rate() }) : null; };
   const amount = raw => { const t = String(raw).trim(); if(!t) return null; if(!/\d/.test(t)) return NaN; const n = parseMoney(t); return isFinite(n) ? Math.round(n / X.rate() * 100) / 100 : NaN; };
   // The total net worth further down the page counts what is typed as well.
   Q.tried = fn => { const r = d && read(form()); return r && !r.why ? NLP.whatIf(s => put(s, r), fn) : fn(); };
@@ -30,6 +31,7 @@
     const was = saved(), h = hzHome(), r = { src:f.src, line:f.line, sell:f.sell };
     r.value = f.value === was.value ? h.value : amount(f.value); r.owe = f.owe === was.owe ? (f.owe === '' ? null : h.owe) : amount(f.owe);
     if(r.value == null || !(r.value > 0)) return { why:'Type what the home is worth.' };
+    if(r.owe == null && h.linked) return { why:'Type what is left on the mortgage, or 0 if it is paid.' };
     if(r.owe != null && !(r.owe >= 0)) return { why:'What is left on the mortgage is an amount, or 0.' };
     const rt = String(f.rate).trim(); r.rate = rt === '' ? 0 : /\d/.test(rt) ? parseFloat(rt.replace(/[^\d.,-]/g, '').replace(',', '.')) : NaN;
     if(!(r.rate >= 0 && r.rate <= 100)) return { why:'Interest is a number from 0 to 100.' };
