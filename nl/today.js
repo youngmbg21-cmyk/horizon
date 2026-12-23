@@ -318,7 +318,9 @@
           // Now
           s += `<circle cx="${sx(r.cur).toFixed(1)}" cy="${sy(r.now).toFixed(1)}" r="4" class="tdy-dot-ink"/>`;
           const nowAbove = sy(r.now) > h - 50;
-          s += `<text class="lab" x="${(sx(r.cur) + 8).toFixed(1)}" y="${(sy(r.now) + (nowAbove ? -10 : 18)).toFixed(1)}">Now, ${H(NLP.moneyShort(r.now))}</text>`;
+          // The highest point of the line over a label's width, so words never sit on it.
+          const topOver = (a, b) => Math.min(...r.pts.filter(q => sx(q[0]) >= a - 12 && sx(q[0]) <= b + 12).map(q => sy(q[1])), 1e6), nowT = `Now, ${NLP.moneyShort(r.now)}`, nx = sx(r.cur) + 8;
+          s += `<text class="lab" x="${nx.toFixed(1)}" y="${(nowAbove ? Math.max(12, Math.min(sy(r.now), topOver(nx, nx + nowT.length * 6.6)) - 10) : sy(r.now) + 18).toFixed(1)}">${H(nowT)}</text>`;
           // At retirement
           if(r.ret > r.cur){
             const rx = sx(r.ret), ry = sy(r.atRet);
@@ -334,7 +336,8 @@
             let dy = alt ? (planAbove ? -12 : 18) : (ey < 40 ? 18 : -14);
             // Keep clear of the retirement label when the chart is narrow.
             if(!alt && r.ret > r.cur && sx(r.L) - 2 - txt.length * 6.6 < sx(r.ret) + 4 && Math.abs(ey + dy - (sy(r.atRet) - 10)) < 16) dy = 18;
-            s += `<text class="lab" x="${(sx(r.L) - 2).toFixed(1)}" y="${Math.min(h - 30, Math.max(12, ey + dy)).toFixed(1)}" text-anchor="end">${H(txt)}</text>`;
+            let ly = ey + dy; if(dy < 0) ly = Math.min(ly, topOver(sx(r.L) - txt.length * 6.6, sx(r.L)) - 8);
+            s += `<text class="lab" x="${(sx(r.L) - 2).toFixed(1)}" y="${Math.min(h - 30, Math.max(12, ly)).toFixed(1)}" text-anchor="end">${H(txt)}</text>`;
           }
           if(alt){
             const ay = sy(altEnd), dy = planAbove ? 18 : -10;
