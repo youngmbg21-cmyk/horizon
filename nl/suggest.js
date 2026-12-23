@@ -16,7 +16,7 @@
   const box = () => document.getElementById('nl-ask-input');
   const bals = () => get12Months().map(m => num(m.funFund));
 
-  const lines = () => (state.baseExpenses || []).map(x => ({ list:'expenses', id:'e:', x })).concat((state.baseIncome || []).map(x => ({ list:'income', id:'i:', x }))).filter(l => l.x && l.x.name);
+  const lines = () => hzStill('expenses').map(x => ({ list:'expenses', id:'e:', x })).concat(hzStill('income').map(x => ({ list:'income', id:'i:', x }))).filter(l => l.x && l.x.name);
   const openLine = l => NLP.to('nl-money', 'plan', l.id + String(l.x.name).trim().toLowerCase().replace(/\s+/g, ' '));
   function short(){ const m = NLFX.model(), f = m.shorts[0]; if(!f) return null; const mon = NLFX.monthLong(f.key), c = m.cause;
     return { key:f.key, mon, text:`Why ${mon} is short: ${c ? `the ${c.name} trip, ${M(c.total)}` : `${M(-f.bal)} more goes out than there is`}` }; }

@@ -25,7 +25,7 @@
   // The words on a line, as [text, colour].
   function words(e, list){
     if(!e) return ['No end date', 'grey'];
-    if(e.debt) return e.idx == null ? ['Never paid off', 'ruby'] : [`Paid off ${lab(e.idx)}`, 'green'];
+    if(e.debt) return e.idx == null ? [e.stops != null ? `Stops ${lab(e.stops)}, not paid off` : 'Never paid off', 'ruby'] : [`Paid off ${lab(e.idx)}`, 'green'];
     return [`${e.about ? 'About' : 'Until'} ${lab(e.idx)}`, list === 'income' ? 'amber' : 'steel'];
   }
   E.words = x => words(x.e, x.list)[0];
@@ -91,6 +91,7 @@
     if(!(amount > 0)) return 'Type the amount each month first.';
     return tryIt(r, list, name, amount, ed, e => {
       if(!e) return '';
+      if(e.idx == null && e.stops != null) return `<b>The plan stops paying it after ${H(lab(e.stops))}</b>, with ${H(M(e.rest))} still left.`;
       if(e.idx == null) return `<b>${H(M(e.pays))} a month never clears it.</b> The interest alone is ${H(M(e.month))} a month. Pay more than that.`;
       const n = e.alone != null ? e.alone - e.idx : null;
       return `<b>Paid off in ${H(lab(e.idx))}</b>, with ${H(M(e.interest))} in interest.${n > 0 ? ` That is ${n} ${n === 1 ? 'month' : 'months'} sooner, with the money freed by another line.` : e.alone == null ? ' Only the money freed by another line clears it.' : ''}`;
@@ -107,11 +108,12 @@
   const toSay = (to, others) => to === 'save' ? 'Your saving grows by this much, so your retirement odds can rise.' : to === 'next' ? (others ? 'It pays off the next debt sooner, then goes to the Fun Fund.' : 'No debt is left by then, so it goes to the Fun Fund.') : 'You get more to spend. Your retirement odds stay the same.';
   function head(name, list, e){
     if(e.over) return e.debt ? `${name} was paid off in ${lab(e.idx)}.` : `${name} ended in ${lab(e.idx)}.`;
-    if(e.debt) return e.idx == null ? `${name} is never paid off.` : `${name} is paid off in ${lab(e.idx)}.`;
+    if(e.debt) return e.idx == null ? (e.stops != null ? `${name} stops in ${lab(e.stops)}, but it is not paid off.` : `${name} is never paid off.`) : `${name} is paid off in ${lab(e.idx)}.`;
     return list === 'income' ? `${name} stops after ${e.about ? 'about ' : ''}${lab(e.idx)}.` : `${name} ends ${e.about ? 'about' : 'after'} ${lab(e.idx)}.`;
   }
   // press: the choice where the freed money goes can be pressed (in the editor); otherwise it is said in words.
   function body(id, name, list, amount, e, press){
+    if(e.debt && e.idx == null && e.stops != null) return `<p class="nl-say">After ${H(lab(e.stops))} the plan has no payment for it. ${H(M(e.rest))} would still be left to pay.</p>`;
     if(e.debt && e.idx == null) return `<p class="nl-say">${H(M(e.pays))} a month is not more than the interest, ${H(M(e.month))}. Pay more than that and it starts to go down.</p>`;
     if(list === 'income'){
       const b = leftIn(e.idx), a = leftIn(e.idx + 1);
@@ -158,7 +160,7 @@
     return [
       NLP.kpi({ id:'endnext', icon:'calendar', tone:'steel', label:'Next to end', value:nx ? lab(nx.e.idx) : 'No cost', note:nx ? nx.name : 'no cost has an end yet', graphic:strip(nx ? near(nx.e.idx) : 0, C.s), go:nx && go(nx) }),
       NLP.kpi({ id:'endfree', icon:'dollar-banknote', tone:'green', label:'Freed when they end', value:share + '%', note:'of today’s costs', noteTone:share ? 'green' : 'grey', graphic:NLP.track([share, C.g]), go:nx && go(nx) }),
-      NLP.kpi({ id:debts.length ? 'enddebt' : undefined, icon:'credit-card', tone:bad ? 'ruby' : 'green', label:'Free of debt', value:paid ? 'Now' : !debts.length ? 'No debt typed' : bad ? 'Never' : lab(lastD.e.idx), note:paid ? 'every debt is paid' : !debts.length ? 'choose “When it is paid off”' : bad ? `${bad.name} pays too little` : 'every debt paid', noteTone:paid ? 'green' : !debts.length ? 'grey' : bad ? 'ruby' : 'green', graphic:strip(paid ? 12 : !debts.length ? 0 : bad ? 12 : near(lastD.e.idx), bad ? C.r : C.g), go:debts.length ? go(bad || lastD) : "NLP.view('nl-money','plan')" }),
+      NLP.kpi({ id:debts.length ? 'enddebt' : undefined, icon:'credit-card', tone:bad ? 'ruby' : 'green', label:'Free of debt', value:paid ? 'Now' : !debts.length ? 'No debt typed' : bad ? 'Never' : lab(lastD.e.idx), note:paid ? 'every debt is paid' : !debts.length ? 'choose “When it is paid off”' : bad ? (bad.e.stops != null ? `${bad.name} stops too early` : `${bad.name} pays too little`) : 'every debt paid', noteTone:paid ? 'green' : !debts.length ? 'grey' : bad ? 'ruby' : 'green', graphic:strip(paid ? 12 : !debts.length ? 0 : bad ? 12 : near(lastD.e.idx), bad ? C.r : C.g), go:debts.length ? go(bad || lastD) : "NLP.view('nl-money','plan')" }),
       NLP.kpi({ id:'endinc', icon:'warning', tone:inc ? 'amber' : 'green', label:'Income ending', value:inc ? lab(inc.e.idx) : 'None', note:inc ? inc.name : 'all pay goes on', noteTone:inc ? 'amber' : 'green', graphic:NLP.track([inc && inNow > 0 ? inc.amount / inNow * 100 : 0, C.a]), go:inc && go(inc) }),
       ...tight(rows),
     ];
@@ -182,7 +184,7 @@
       const first = CY + 1, step = Math.max(1, Math.ceil((endY - first + 1) / 8)), ticks = []; for(let y = first; y <= endY; y += step) ticks.push(y);
       h += `<span class="nl-sub2">Blue is income, green is a debt, violet is another cost. A bar that fades is an estimate.</span><div class="nle-tl"><div class="ax" aria-hidden="true"><span></span><div>${ticks.map(y => `<i style="left:${pc(y * 12 - 1).toFixed(2)}%">${y}</i>`).join('')}</div></div>`;
       all.forEach(x => {
-        const e = x.e, p = e.idx == null ? 100 : e.over ? 0 : pc(e.idx), c = x.list === 'income' ? C.s : e.debt ? C.g : C.v, inside = p > 55, t = e.over ? `${e.debt ? 'paid off' : 'ended'} ${lab(e.idx)}` : e.idx == null ? 'never at this pace' : (e.about ? 'about ' : '') + lab(e.idx), id = 'end:' + x.id;
+        const e = x.e, p = e.idx == null ? 100 : e.over ? 0 : pc(e.idx), c = x.list === 'income' ? C.s : e.debt ? C.g : C.v, inside = p > 55, t = e.over ? `${e.debt ? 'paid off' : 'ended'} ${lab(e.idx)}` : e.idx == null ? (e.stops != null ? `stops ${lab(e.stops)}, not paid off` : 'never at this pace') : (e.about ? 'about ' : '') + lab(e.idx), id = 'end:' + x.id;
         h += `<div class="rw${chosen === id ? ' on' : ''}" data-nl-row="${H(id)}"><span class="nm">${markOf(x)}<b>${H(x.name)}</b></span><div class="tkb" role="img" aria-label="${H(head(x.name, x.list, e))}"><i class="${e.about ? 'est' : ''}" style="width:${p.toFixed(2)}%;--c:${c}"></i><em class="${inside ? 'in' : ''}" style="${inside ? `right:${(100 - p).toFixed(2)}%` : `left:${p.toFixed(2)}%`}">${H(t)}</em></div></div>`;
       });
       h += `</div>`;
@@ -193,16 +195,17 @@
       const thin = full.length > 26 ? 5 : full.length > 13 ? 2 : 1, top = Math.max(0, hi[1]), bot = Math.max(0, -low[1]), all1 = top + bot || 1, rt = X.rate(), big = mx * rt >= 999500, cur = { SEK:'kr', USD:'dollars', EUR:'euro', KES:'shillings' }[state.currency] || state.currency;
       const short = v => { const a = Math.abs(v * rt); return (v < 0 ? '−' : '') + (big ? (a >= 999500 ? (a / 1e6).toFixed(1) + 'M' : Math.round(a / 1000) + 'K') : a < 9950 && Math.round(a / 100) % 10 ? (a / 1000).toFixed(1) + 'k' : Math.round(a / 1000) + 'k'); };
       h += `<section><h2 class="nl-h2">${same ? 'Every year is the same' : low[1] < -0.5 ? `${low[0]} runs short` : `${low[0]} is the tightest year`}</h2><span class="nl-sub2">Left each month after costs and saving, before trips, ${big ? 'in' : 'thousand'} ${cur}</span><div class="nle-yr" style="--n:${full.length}">` +
-        full.map((x, i) => { const k = x === low || x === hi || i === 0, ht = Math.max(1.5, Math.abs(x[1]) / all1 * 100); return `<button type="button" class="${k ? 'k' : ''}" onclick="NLP.choose('${PANEL}','${x[0]}')" data-tip="${x[0]}\n${H(M(x[1]))} a month left" aria-label="${x[0]}, ${H(M(x[1]))} a month left"><span class="p"><i class="${x[1] < 0 ? 'lo' : ''}" style="height:${ht.toFixed(1)}%;${x[1] < 0 ? `top:${(top / all1 * 100).toFixed(1)}%` : `bottom:${(bot / all1 * 100).toFixed(1)}%`}"></i>${k ? `<b style="${x[1] < 0 ? `top:calc(${(top / all1 * 100 + ht).toFixed(1)}% + 2px)` : `bottom:calc(${(bot / all1 * 100 + ht).toFixed(1)}% + 2px)`}">${H(short(x[1]))}</b>` : ''}</span><u>${i % thin === 0 ? x[0] : ''}</u></button>`; }).join('') + `</div></section>`;
+        full.map((x, i) => { const k = x === low || x === hi || i === 0, ht = Math.max(1.5, Math.abs(x[1]) / all1 * 100); return `<button type="button" class="${k ? 'k' : ''}" onclick="NLP.choose('${PANEL}','${x[0]}')" data-tip="${x[0]}\n${H(M(x[1]))} a month left" aria-label="${x[0]}, ${H(M(x[1]))} a month left"><span class="p"><i class="${x[1] < 0 ? 'lo' : ''}" style="height:${ht.toFixed(1)}%;${x[1] < 0 ? `top:${(top / all1 * 100).toFixed(1)}%` : `bottom:${(bot / all1 * 100).toFixed(1)}%`}"></i>${k ? `<b style="${x[1] < 0 ? `top:calc(${(top / all1 * 100 + ht).toFixed(1)}% + 2px)` : `bottom:calc(${(bot / all1 * 100 + ht).toFixed(1)}% + 2px)`}">${H(short(x[1]))}</b>` : ''}</span><u class="${i / thin % 2 ? 'alt' : ''}">${i % thin === 0 ? x[0] : ''}</u></button>`; }).join('') + `</div></section>`;
     }
     return h + `</div>`;
   };
   // What ends in one year or month, as words: "Support for Mum ends" (for the rows under the charts).
   E.inYear = y => says(E.live().filter(x => x.e.idx != null && Math.floor(x.e.idx / 12) === y));
   E.inMonth = key => says(E.live().filter(x => x.e.end === key));
-  const says = l => !l.length ? '' : l.length > 2 ? `${l.length} lines end` : l.map(x => `${x.name} ${x.e.debt ? 'is paid off' : 'ends'}`).join(', ');
+  const ends = x => `${x.name} ${x.e.debt ? 'is paid off' : x.e.about ? 'ends, an estimate' : 'ends'}`;
+  const says = l => !l.length ? '' : l.length > 2 ? `${l.length} lines end` : l.map(x => `${ends(x)}`).join(', ');
   // The next 12 months, for Terminal's "Coming up": [month index, words, amount, good?].
-  E.coming = () => E.live().filter(x => x.e.idx != null && x.e.idx < NOW() + 12).map(x => [x.e.idx - NOW(), `${x.name} ${x.e.debt ? 'is paid off' : 'ends'}`, x.list === 'income' ? -x.amount : x.amount, x.list !== 'income']);
+  E.coming = () => E.live().filter(x => x.e.idx != null && x.e.idx < NOW() + 12).map(x => [x.e.idx - NOW(), ends(x), x.list === 'income' ? -x.amount : x.amount, x.list !== 'income']);
 
   NLP.css('nle-css', `
 .nle-p { display:inline-block; font-size:12px; font-weight:500; border-radius:99px; padding:2px 10px; white-space:nowrap; background:#EDEDF0; color:#5A5A60; } .nle-p.steel { background:#E6ECF6; color:#3B5387; } .nle-p.amber { background:#FBEEDB; color:#8A5A0B; } .nle-p.green { background:#DFF2E7; color:#1F6847; } .nle-p.ruby { background:#FBE3E0; color:#A0342A; }
@@ -219,6 +222,6 @@
 .nle-yr { display:grid; grid-template-columns:repeat(var(--n),minmax(0,1fr)); gap:clamp(2px,.5cqw,8px); height:clamp(190px,15vw,320px); margin-top:12px; } .nle-yr button { all:unset; cursor:pointer; display:flex; flex-direction:column; min-width:0; } .nle-yr button:focus-visible { outline:2px solid var(--nl-accent); outline-offset:2px; border-radius:4px; }
 .nle-yr .p { position:relative; flex:1; margin:20px 0 18px; } .nle-yr .p i { position:absolute; left:0; right:0; border-radius:3px; background:#CDE8DF; } .nle-yr .k .p i, .nle-yr button:hover .p i { background:#7FC4B0; } .nle-yr .p i.lo, .nle-yr button:hover .p i.lo { background:${C.r}; }
 .nle-yr .p b { position:absolute; left:50%; transform:translateX(-50%); font:500 12px/16px var(--nl-sans); white-space:nowrap; color:var(--nl-ink); } .nle-yr u { font:400 12px var(--nl-sans); color:var(--nl-detail); text-decoration:none; text-align:center; height:16px; white-space:nowrap; display:flex; justify-content:center; }
-@container (max-width:620px){ .nle-tl > div { grid-template-columns:118px minmax(0,1fr); } .nle-tl .nl-mk { display:none; } .nle-tl .nm { font-size:13px; } .nle-tl .ax i:nth-child(even) { display:none; } .nle-yr button:nth-child(even) u { visibility:hidden; } }
+@container (max-width:620px){ .nle-tl > div { grid-template-columns:118px minmax(0,1fr); } .nle-tl .nl-mk { display:none; } .nle-tl .nm { font-size:13px; } .nle-tl .ax i:nth-child(even) { display:none; } .nle-yr u.alt { visibility:hidden; } }
 `);
 })();

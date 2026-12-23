@@ -639,8 +639,9 @@
     return h + `</tbody></table></div><p class="nlm-foot nl-note">Goes out is costs, trips and saving. ${savedSoFar() ? `Savings starts from the ${H(money(savedSoFar()))} you have saved, plus what you put aside each month, before growth; your other accounts are not in it.${NLF.savOld() ? ` You typed that in ${H(NLF.savOld())}. ${NLP.link('Update it', 'NLF.savOpen()')}.` : ''}` : `Savings is what you put aside, adding up from ${H(monLong(info[0].key))}. ${NLP.link('Add what you have saved so far', 'NLF.savOpen()')}`} Press a month twice to open its lines.</p>`;
   }
   NLP.kpiRow('nl-money/forecast', () => {
-    const M = NLFX.model(), v = NLFX.bal(), p = NLFX.picked(), C = NLP.C, n = v.filter(x => x < -0.5).length, lo = v.indexOf(Math.min(...v)), last = v.map(x => x < -0.5).lastIndexOf(true), base = Math.max(...M.months.map(m => m.sav));
-    const sav = NLFX.sav(), kept = sav.filter(x => x >= base - 1).length, go = i => `NLP.choose('${PANEL}','${M.keys[i]}')`;
+    const M = NLFX.model(), v = NLFX.bal(), p = NLFX.picked(), C = NLP.C, n = v.filter(x => x < -0.5).length, lo = v.indexOf(Math.min(...v)), last = v.map(x => x < -0.5).lastIndexOf(true), freed = M.keys.map(k => Number(getEffective(+k.slice(0, 4), +k.slice(5) - 1).freed) || 0), base = Math.max(...M.months.map((m, i) => m.sav - freed[i]));
+    // Money freed by a line that ended comes on top; it does not raise the bar for the other months.
+    const sav = NLFX.sav().map((x, i) => x - freed[i]), kept = sav.filter(x => x >= base - 1).length, go = i => `NLP.choose('${PANEL}','${M.keys[i]}')`;
     return [
       NLP.kpi({ id:'short', icon:'calendar', tone:n ? 'ruby' : 'green', label:'Short months', value:`${n} of 12`, note:n ? (M.cause && M.cause.fixesAll ? 'one trip causes them' : 'the Fun Fund ends below zero') : 'every month ends above zero', noteTone:n ? 'ruby' : 'green', graphic:NLP.cells(v.map(x => x < -0.5 ? C.r : C.m)), go:go(n ? v.findIndex(x => x < -0.5) : 0) }),
       NLP.kpi({ id:'low', icon:'warning', tone:'amber', label:'Lowest month', value:monLong(M.keys[lo]), note:`${money(v[lo])} in the Fun Fund`, noteTone:v[lo] < -0.5 ? 'ruby' : 'green', graphic:NLP.spark(v, v[lo] < -0.5 ? C.r : C.g), go:go(lo) }),
@@ -702,8 +703,16 @@
       return Object.assign({}, l, { now:ok ? (parseMoney(raw) === toShown(l.amount) ? l.amount : fromShown(raw)) : l.amount });
     });
   }
+  // The year's typed amounts as edits for the shared rule (hzYearPlanApply in index.html).
+  const editsOf = ch => ch.map(c => ({ field:c.id === 'sav' ? 'savings' : c.id[0] === 'e' ? 'expenses' : 'income', name:c.name, to:c.to, only:c.only }));
+  function endsTyped(year){
+    const ch = hzHasEnds() ? yearTyped(year) : [], ends = () => yearEnds(year, resolveYearBase(year));
+    return ch.length ? NLP.whatIf(() => hzYearPlanApply(year, editsOf(ch)), ends) : ends();
+  }
+  const withEnds = (year, on) => yearNow(year).map(l => l.id === 'sav' ? l : Object.assign({}, l, { n:on.n(l.group === 'Income' ? 'income' : 'expenses', l.name) }));
   function yearSum(year, trips){
-    const ls = yearNow(year), sum = g => ls.filter(l => l.group === g).reduce((t, l) => t + (Number(l.now) || 0) * l.n / 12, 0), on = yearEnds(year, resolveYearBase(year));
+    // A typed payment moves the month a debt is paid off, so the ends are worked out with it.
+    const on = endsTyped(year), ls = withEnds(year, on), sum = g => ls.filter(l => l.group === g).reduce((t, l) => t + (Number(l.now) || 0) * l.n / 12, 0);
     const inc = sum('Income'), cost = sum('Costs') + on.costs / 12, sav = sum('Saving') + on.saving / 12, left = inc - cost - sav;
     return { inc, cost, sav, left, trips:Number(trips) || 0, yearLeft:left * 12 - (Number(trips) || 0) };
   }
@@ -767,7 +776,7 @@
   let yT = null;
   NLM.yTyping = function(year){
     const tb = document.getElementById('nlm-ytot'); if(tb) tb.innerHTML = yearTotalsHtml(year, Number(tb.dataset.trips) || 0);
-    yearNow(year).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = yearHint(l.now, l.n); });
+    withEnds(year, endsTyped(year)).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = yearHint(l.now, l.n); });
     const b = document.querySelector('#nl-side .nl-face > .nl-black'); const asleep = !!(b && b.disabled); if(b) b.textContent = yearSaveLabel(year);
     // The first change wakes the Save button at once, so a quick press is never lost.
     clearTimeout(yT); yT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, asleep ? 0 : 600);
@@ -957,7 +966,7 @@
   function yearRuns(){
     const st = ui(), { rows, retireYear } = yearsModel();
     const sig = r => yearSource(r).key + '|' + Math.round(r.income) + '|' + Math.round(r.expenses + r.trips) + '|' + Math.round(r.savings) + '|' + r.overrideMonths;
-    const alone = r => st.yearsAll || r.year === CY || r.year === retireYear || st.open === String(r.year) || yearSugs(r.year).length > 0;
+    const alone = r => st.yearsAll || r.year === CY || r.year === retireYear || st.open === String(r.year) || yearSugs(r.year).length > 0 || !!(window.NLE && NLE.inYear(r.year));
     const out = [];
     rows.forEach(r => { const l = out[out.length - 1]; if(l && !l.alone && !alone(r) && l.sig === sig(r)) l.rows.push(r); else out.push({ rows:[r], sig:sig(r), alone:alone(r) }); });
     out.forEach(x => { x.id = String(x.rows[0].year); x.r = x.rows[0]; x.name = x.rows.length > 1 ? `${x.r.year} to ${x.rows[x.rows.length - 1].year}` : x.id; });

@@ -309,10 +309,11 @@
   // NOTE: afterwards the listed state fields hold fresh copies — look objects up again
   // (e.g. by id) instead of keeping references taken before calling whatIf.
   NLP.whatIf = function(mutate, compute){
-    const keep = {}; WHATIF_FIELDS.forEach(f => { keep[f] = state[f] === undefined ? undefined : JSON.parse(JSON.stringify(state[f])); });
+    const keep = {}; // The try works on a copy; the real plan (which saved results still point to) is put aside untouched.
+    WHATIF_FIELDS.forEach(f => { keep[f] = state[f]; });
     let out;
     const memo = typeof selectorsSnapshot === 'function' ? selectorsSnapshot() : null;
-    try { mutate(state); if(typeof invalidateSelectors === 'function') invalidateSelectors(); out = compute(); }
+    try { if(typeof hzAnchor === 'function') hzDebts(); WHATIF_FIELDS.forEach(f => { if(keep[f] !== undefined) state[f] = JSON.parse(JSON.stringify(keep[f])); }); if(typeof hzAnchor === 'function') hzAnchor(state); mutate(state); if(typeof invalidateSelectors === 'function') invalidateSelectors(); out = compute(); }
     finally {
       WHATIF_FIELDS.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; });
       // The state is back exactly as it was, so its saved results are good again.

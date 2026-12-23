@@ -8719,14 +8719,24 @@ function hzEndOf(list, name) {
   const amt = i => getPlanned(Math.floor(i / 12), i % 12).expenseItems.reduce((t, x) => t + (hzEndId('expenses', x.name) === id ? Number(x.amount) || 0 : 0), 0);
   let b = out.owe, i = now; out.alone = null;
   for (; b > 0 && i < now + 720; i++) { b += b * d.rate / 1200; b -= Math.min(b, amt(i)); if (b < 0.5) { out.alone = i; break; } }
+  // Its payment is taken out of the plan before the debt is paid: the last month it is paid, and what is left then.
+  if (d.end == null && amt(now) > 0) { let k = now + 719; while (k > now && !(amt(k) > 0)) k--; if (k < now + 719 && !(amt(k + 1) > 0)) { out.stops = k; out.rest = d.left[k + 1] || 0; } }
   out.pays = amt(now); out.month = out.owe * d.rate / 1200;
   return out;
+}
+// Before anything in the plan changes, every debt is written down as it stands today, so a new
+// payment counts from now on and never rewrites the months already paid.
+function hzAnchor(st) {
+  const all = st.lineEnds; if (!all || !Object.values(all).some(e => e && e.owe != null)) return;
+  const D = hzDebts(), now = CY * 12 + CM;
+  Object.keys(all).forEach(id => { const d = D[id], e = all[id]; if (e.owe == null || !d) return;
+    if (d.end != null && now > d.end) { e.owe = 0; e.at = _hzKey(d.end + 1); }
+    else if (d.left[now] != null) { e.owe = Math.round(d.left[now] * 100) / 100; e.at = _hzKey(now); } });
 }
 // Set or clear a line's end (e null). Every debt starts again from what is left today, so
 // a new choice never rewrites the months already paid.
 function hzSetEnd(st, list, name, e) {
-  const D = hzDebts(), now = CY * 12 + CM, all = st.lineEnds && typeof st.lineEnds === 'object' ? st.lineEnds : (st.lineEnds = {});
-  Object.keys(all).forEach(id => { const d = D[id]; if (all[id].owe == null || !d) return; if (d.end != null && now > d.end) return; if (d.left[now] != null) { all[id].owe = Math.round(d.left[now] * 100) / 100; all[id].at = _hzKey(now); } });
+  hzAnchor(st); const all = st.lineEnds && typeof st.lineEnds === 'object' ? st.lineEnds : (st.lineEnds = {});
   const id = hzEndId(list, name); if (e) all[id] = e; else delete all[id];
 }
 // A line that was taken out of the plan, or got a new name, does not leave its end behind.
@@ -12550,6 +12560,9 @@ function updateLineItem(key,id,field,val) {
   // parseNum tolerates Swedish decimal commas + thousand-separator
   // spaces. Inline oninput handlers pass the raw input string here
   // so the conversion happens in one place.
+  hzAnchor(state);
+  // A line with an end keeps it under its new name.
+  if(field==='name' && state.lineEnds && (key==='baseIncome'||key==='baseExpenses')) { const l=key==='baseIncome'?'income':'expenses', a=hzEndId(l,item.name), b=hzEndId(l,val), E=state.lineEnds; if(a!==b && E[a] && !E[b] && !arr.some(i=>i!==item && hzEndId(l,i.name)===a)) { E[b]=E[a]; delete E[a]; } }
   item[field]=field==='amount'?parseNum(val):val;
   save();
 }
@@ -15256,7 +15269,7 @@ window.updateYrItem=function(field,id,prop,val){
   const y=String(state.selectedYear);
   _ensureYearField(y, field);
   const item=state.yearlyBases[y][field].find(i=>i.id===id);
-  if(item){item[prop]=prop==='amount'?+val:val; save();}
+  if(item){hzAnchor(state); item[prop]=prop==='amount'?+val:val; save();}
 };
 window.removeYrItem=function(field,id){
   const y=String(state.selectedYear);
@@ -24719,6 +24732,7 @@ if(_origNav){
     c.name = f.item.name;
     if(c.kind === 'remove_line'){ c.label = `${c.name}: removed (was ${money(f.item.amount)} a month)${tail}`; c.short = `${c.name}: removed${tail}`; return { change:c }; }
     if(amt == null) return { error:'set_amount needs amount' };
+    const over = hzEndOf(c.list, c.name); if(over && over.over) return { error:`${c.name} ended in ${NLP.monthLabel(over.end)}, so the plan no longer counts it. Bring it back first, on Money, Years ahead.` };
     c.amount = amt;
     c.label = `${c.name}: ${money(f.item.amount)} → ${money(amt)} a month${tail}`;
     c.short = `${c.name}, ${amt > f.item.amount ? 'higher' : amt < f.item.amount ? 'lower' : 'same'}${tail}`;
@@ -24790,7 +24804,7 @@ if(_origNav){
       live.forEach(c => { const r = checkChange(c); if(r.error) throw new Error(r.error);
         // Say what really changes now: the plan or the currency may have moved since the card was prepared.
         if(r.change && r.change.label){ c.label = r.change.label; if(r.change.short) c.short = r.change.short; } });
-      live.forEach(applyChange); hzEndsTidy();
+      hzAnchor(state); live.forEach(applyChange); hzEndsTidy();
     } catch(err){
       FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy();
       toast('Nothing was saved: ' + err.message, 'warn');
@@ -25000,7 +25014,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
   // A change the person makes directly on a page: saved now, in History, undoable.
   window.nlRecordChange = function(label, mutate){
     const n = NL(), before = snapshot();
-    try { mutate(state); hzEndsTidy(); } catch(err){ FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy(); toast('Nothing was saved: ' + err.message, 'warn'); return false; }
+    try { hzAnchor(state); mutate(state); hzEndsTidy(); } catch(err){ FIELDS.forEach(f => { state[f] = before[f]; }); hzEndsTidy(); toast('Nothing was saved: ' + err.message, 'warn'); return false; }
     n.history.forEach(e => { delete e.undo; delete e.sig; });
     n.history.unshift({ id:'h' + Date.now().toString(36), at:Date.now(), by:'You', items:[String(label)], undo:before });
     n.history = n.history.slice(0, 50);

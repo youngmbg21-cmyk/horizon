@@ -119,7 +119,7 @@ html.nl.nl-phone table.nl-tbl td[colspan] { flex:1 1 100%; }
     if(!isPhone()) return;
     const b = e.target.closest && e.target.closest('#nl-side [onclick]'); if(!b) return;
     const oc = b.getAttribute('onclick') || '';
-    if(/^(NLF|NLM|NLG|NLC|NLDC|NLMP|NBK|NLPplans|NLS)\.|^NLP\.(tab|go|view|to|choose|today|review)\b|^NLK\.open|^nlSetup/.test(oc) && !/NLP\.ask|propose|prepare/i.test(oc)) setTimeout(closeSheet, 0);
+    if(/^(NLF|NLM|NLG|NLC|NLDC|NLMP|NBK|NLPplans|NLS)\.|^NLP\.(tab|go|view|to|choose|today|review)\b|^NLK\.open|^nlSetup/.test(oc) && !/NLP\.ask|propose|prepare|^NLM\.set\('to'/i.test(oc)) setTimeout(closeSheet, 0);
   }, true);   // capture: the button may be redrawn (and so detached) by its own action
 
   function sync(){

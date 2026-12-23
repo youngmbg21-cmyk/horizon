@@ -23,7 +23,7 @@
   function rows(){
     const ev = evOf(); if(!ev) return [];
     const st = L(), out = [];
-    const income = () => (state.baseIncome || []).forEach(it => out.push({ id:'inc-' + it.id, name:`Income, ${it.name}`, det:'From your plan, each month', nowV:Number(it.amount) || 0, input:'money',
+    const income = () => hzStill('income').forEach(it => out.push({ id:'inc-' + it.id, name:`Income, ${it.name}`, det:'From your plan, each month', nowV:Number(it.amount) || 0, input:'money',
       apply:(s, v) => { const l = (s.baseIncome || []).find(x => x.id === it.id); if(l) l.amount = v; }, word:`${it.name} income` }));
     const costLine = it => out.push({ id:'exp-' + it.id, name:it.name, det:`${it.type === 'fixed' ? 'Fixed' : 'Variable'} cost, each month`, nowV:Number(it.amount) || 0, input:'money',
       apply:(s, v) => { const l = (s.baseExpenses || []).find(x => x.id === it.id); if(l) l.amount = v; }, word:it.name });
@@ -32,7 +32,7 @@
     if(ev.key === 'job' || ev.key === 'less'){
       income();
       const f = X.figNow();
-      const newInc = (state.baseIncome || []).reduce((s, it) => { const v = val('inc-' + it.id); return s + (v == null ? (Number(it.amount) || 0) : v); }, 0);
+      const newInc = hzStill('income').reduce((s, it) => { const v = val('inc-' + it.id); return s + (v == null ? (Number(it.amount) || 0) : v); }, 0);
       if(f.income > 0 && f.save > 0){
         const then = Math.max(0, Math.round(f.save / f.income * newInc / 100) * 100);
         out.push({ id:'save', name:'Saving each month', det:st.keepSave ? 'Kept as it is.' : `Horizon keeps the same share of your income, ${Math.round(f.save / f.income * 100)}%.`, nowV:f.save, derived:!st.keepSave, thenV:st.keepSave ? f.save : then,
@@ -40,7 +40,7 @@
       }
       if(ev.key === 'job') out.push({ id:'pension', name:'Pension from work', det:(state.externalAssets || []).some(a => a.assetType === 'pension') ? 'A new employer often means a new pension. Change it in Accounts.' : 'No pension added yet. Your contract or first payslip says what the employer pays in.', info:true, link:{ label:'Open Accounts', onclick:"NLP.view('nl-future','accounts')" } });
     } else if(ev.key === 'move'){
-      const all = state.baseExpenses || [];
+      const all = hzStill('expenses');
       let home = all.filter(it => HOME.test(fold(it.name)));
       if(!home.length) home = all.filter(it => it.type === 'fixed');
       home.forEach(costLine);
