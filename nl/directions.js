@@ -63,12 +63,12 @@
 
   // Every page and tab, with the words for it (English and Swedish).
   const PLACES = [
-    { id:'today', p:'nl-today', tab:'now', words:['today','home','dashboard','overview','start','front page','how are we doing','idag','hem','oversikt','startsida'] },
+    { id:'today', p:'nl-today', tab:'now', words:['today','today overview','home','dashboard','overview','start','front page','how are we doing','idag','hem','oversikt','startsida'] },
     { id:'needs', p:'nl-today', tab:'now', words:['needs you','to do','todo','alerts','warnings','att gora','varningar'] },
     { id:'week', p:'nl-today', tab:'now', words:['this week','weekly note','monday note','whats new','what is new','week summary','denna vecka','veckans nyheter','veckan'] },
     { id:'review', p:'nl-today', tab:'review', words:['full review','review','financial analysis','ai analysis','analysis','report card','checkup','health check','granskning','analys'] },
     { id:'brain', p:'nl-today', tab:'brain', words:['brain','the brain','brain tab','brain map','number map','map of my numbers','hjarna','hjarnan','sifferkarta'] },
-    { id:'terminal', p:'nl-today', tab:'terminal', words:['terminal','the terminal','terminal tab','dark screen','key numbers','all my numbers','all numbers','kpi','kpis','terminalen','nyckeltal','alla siffror','mina siffror'] },
+    { id:'terminal', p:'nl-today', tab:'terminal', words:['terminal','the terminal','terminal tab','dark screen','key numbers','key figures','all my numbers','all numbers','kpi','kpis','terminalen','nyckeltal','alla siffror','mina siffror'] },
     { id:'money', p:'nl-money', tab:'plan', words:['money plan','money','this month','denna manad','budget','monthly budget','pengar','manadsbudget','budgeten'] },
     { id:'forecast', p:'nl-money', tab:'forecast', words:['forecast','cash flow','cashflow','12 months','next 12 months','twelve months','prognos','kassaflode'] },
     { id:'years', p:'nl-money', tab:'years', words:['years ahead','future budgets','future years','yearly budget','years','arsbudget','kommande ar'] },
@@ -81,7 +81,7 @@
     { id:'life', p:'nl-future', tab:'change', words:['life changes','life change','life events','life event','livshandelser','livsforandringar'] },
     { id:'future', p:'nl-future', tab:'runway', words:['future','framtid','framtiden'] },
     { id:'runway', p:'nl-future', tab:'runway', words:['runway','retirement','retirement plan','nest egg','drawdown','fire','pensionering','pensionsplan'] },
-    { id:'compare', p:'nl-future', tab:'change', words:['try a change','what if','compare','two futures','compare futures','side by side','second future','jamfor','tva framtider'] },
+    { id:'compare', p:'nl-future', tab:'change', words:['try a change','what if','compare','two futures','compare futures','side by side','second future','jamfor','tva framtider','prova en andring','testa en andring'] },
     { id:'accounts', p:'nl-future', tab:'accounts', words:['accounts','investments','portfolio','assets','pensions','konton','investeringar','tillgangar','pensioner'] },
     { id:'networth', p:'nl-future', tab:'networth', words:['net worth','net worth history','home value','house value','mortgage balance','nettoformogenhet','bostadens varde'] },
     { id:'wall', p:'nl-future', tab:'wall', words:['life wall','wall','bricks','livsvagg','vaggen'] },
@@ -114,7 +114,7 @@
     T('propose', 'Propose a change to the person you plan with', { p:'nl-money', tab:'waiting' }, ['propose a change','ask my partner','suggest a change to my partner','plan together','answer a proposal','partner wants a change','foresla en andring','fraga min partner']),
     T('brain', 'See your numbers in the brain', { p:'nl-today', tab:'brain' }, ['brain','turn the brain','spin the brain','how my numbers are connected','which numbers are connected','brain of my finances','hjarnan','snurra hjarnan','hur hanger siffrorna ihop']),
     T('terminal', 'See every key number on one screen', { p:'nl-today', tab:'terminal' }, ['terminal','all kpis','all key numbers on one screen','financial health numbers','performance numbers','compare two numbers','trends of my numbers','months of costs covered','nyckeltal','alla nyckeltal','ekonomisk halsa']),
-    T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['how my savings grow','savings chart','savings month by month','sparandet per manad','forecast','cash flow','next 12 months','coming months','short months','which months are short','projection by month','prognos','kassaflode']),
+    T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['how my savings grow','savings chart','savings month by month','compare fun fund and savings','fun fund and savings','sparandet per manad','forecast','cash flow','next 12 months','coming months','short months','which months are short','projection by month','prognos','kassaflode']),
     T('years', 'Plan future years', { p:'nl-money', tab:'years' }, ['future years','years ahead','future budgets','next year budget','change for one year','yearly plan','long term budget','kommande ar','nasta ar']),
     T('bank', 'Add a bank file', { p:'nl-money', tab:'bank' }, ['import bank file','upload bank statement','upload csv','upload statement','bank csv','add transactions','import csv','connect my bank','bank export','import transactions','ladda upp kontoutdrag','importera bankfil']),
     T('sort-bank', 'Sort bank rows into categories', { p:'nl-money', tab:'bank' }, ['categorise transactions','categorize transactions','sort transactions','uncategorised','tag transactions','label spending','kategorisera','sortera transaktioner']),

@@ -108,11 +108,13 @@
   F.chart = function(o){
     o = o || {};
     const M = F.model(), p = F.picked(), sav = !!o.sav, v = sav ? F.put() : F.bal(), was = sav ? sumUp(M.months.map(m => m.sav)).map(v => v + savedSoFar()) : M.bal, max = Math.max(1, ...v, ...was) , min = Math.min(0, ...v, ...was), span = (max - min) || 1, y = x => (max - x) / span * 100;
+    const big = isBig(v);   // −1.4M, not −1 389k
     const name = sav ? 'Savings so far' : 'Fun Fund', tag = o.press ? 'button' : 'div';
     return `<div class="nl-bars${sav ? ' sav' : ''}" role="${o.press ? 'group' : 'img'}" aria-label="${sav ? 'Your savings, adding up month by month' : `The Fun Fund at the end of each month; ${shortsOf(v)} of 12 below zero`}">${v.map((x, i) => { const neg = x < -0.5, top = y(Math.max(x, 0)), hgt = Math.max(1.2, Math.abs(x) / span * 100), on = o.lit === M.keys[i], lab = neg || i === 11 || (p && p.at === i) || on;
-      return `<${tag}${o.press ? ` type="button" class="b${on ? ' on' : ''}" aria-pressed="${on}" aria-label="${H(`${long(M.keys[i])}: ${money(x)}`)}" onclick="${H(o.press(M.keys[i]))}"` : ''} data-tip="${H(`${long(M.keys[i])} ${M.keys[i].slice(0, 4)}\n${name}: ${money(x)}${p ? `\nWithout this fix: ${money(was[i])}` : ''}`)}"><span class="p"><u style="top:${y(0)}%"></u><i class="${neg ? 'lo' : ''}" style="top:${top}%;height:${hgt}%"></i>${lab ? `<em class="${neg ? 'neg' : ''}" style="${neg ? `top:${top + hgt}%` : `bottom:${100 - top}%`}">${k(x)}</em>` : ''}</span><span class="m">${H(NLP.monthShort(M.keys[i]))}</span></${tag}>`; }).join('')}</div>`;
+      return `<${tag}${o.press ? ` type="button" class="b${on ? ' on' : ''}" aria-pressed="${on}" aria-label="${H(`${long(M.keys[i])}: ${money(x)}`)}" onclick="${H(o.press(M.keys[i]))}"` : ''} data-tip="${H(`${long(M.keys[i])} ${M.keys[i].slice(0, 4)}\n${name}: ${money(x)}${p ? `\nWithout this fix: ${money(was[i])}` : ''}`)}"><span class="p"><u style="top:${y(0)}%"></u><i class="${neg ? 'lo' : ''}" style="top:${top}%;height:${hgt}%"></i>${lab ? `<em class="${neg ? 'neg' : ''}" style="${neg ? `top:${top + hgt}%` : `bottom:${100 - top}%`}">${big ? NLP.moneyShort(x).replace(/[^\d.,KM−-]/g, '').replace('-', '−') : k(x)}</em>` : ''}</span><span class="m">${H(NLP.monthShort(M.keys[i]))}</span></${tag}>`; }).join('')}</div>`;
   };
-  F.unit = () => 'thousand ' + ({ SEK:'kr', USD:'dollars', EUR:'euro', KES:'shillings' }[state.currency] || state.currency);
+  const isBig = v => Math.max(...v.map(Math.abs)) * ((typeof rate === 'function' ? Number(rate()) : 1) || 1) >= 999500;
+  F.unit = sav => (isBig(sav ? F.put() : F.bal()) ? 'in ' : 'thousand ') + ({ SEK:'kr', USD:'dollars', EUR:'euro', KES:'shillings' }[state.currency] || state.currency);
   F.showing = () => { const p = F.picked(); return p ? `. Showing: ${p.label}` : ''; };
 
   // ── The panel: what is behind it, and the ways out ───────────────────────

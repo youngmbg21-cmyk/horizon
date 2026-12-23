@@ -40,7 +40,7 @@
 
   // ── What is on the screen ────────────────────────────────────────────────
   let nums = [], by = {}, stage = null, cv = null, c = null, keys = null;
-  let W = 0, Hh = 0, rot = -1.05, tilt = .2, zoom = 1, spin = false, sel = null, hov = null, area = null, need = false, goal = null, drag = null, pulses = [], tick = 0, idle = 1, last = 0, SC = 1, cr = 1, sr = 0, ct = 1, st = 0;
+  let W = 0, Hh = 0, rot = -1.05, tilt = .2, zoom = 1, spin = false, sel = null, hov = null, area = null, need = false, goal = null, drag = null, tap = null, pulses = [], tick = 0, idle = 1, last = 0, SC = 1, cr = 1, sr = 0, ct = 1, st = 0;
   let on = false, until = 0, sent = false, frames = 0;
   const calm = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function load(){
@@ -84,7 +84,7 @@
       let x = q[0] + 12 * q[2] * S, y = q[1] - h / 2; if(x + w > W - 8) x = q[0] - w - 12 * q[2] * S; x = Math.max(8, Math.min(W - w - 8, x)); y = Math.max(top, Math.min(bot - h, y));
       if(!hot && used.some(u => x < u[0] + u[2] + 4 && x + w + 4 > u[0] && y < u[1] + h + 4 && y + h + 4 > u[1])) return;
       used.push([x, y, w]); k.box = [x, y, w, h];
-      c.globalAlpha = hot ? 1 : .5 + .5 * d; c.fillStyle = hot ? '#D5E4E0' : 'rgba(4,22,21,.94)'; c.strokeStyle = k.tone && !hot ? RING[k.tone] : rgba(col(k.area), hot ? 1 : .5); c.lineWidth = hot ? 1.6 : 1; c.beginPath(); if(c.roundRect) c.roundRect(x, y, w, h, 6); else c.rect(x, y, w, h); c.fill(); c.stroke();
+      c.globalAlpha = hot ? 1 : .8 + .2 * d; c.fillStyle = hot ? '#D5E4E0' : '#041615'; c.strokeStyle = k.tone && !hot ? RING[k.tone] : rgba(col(k.area), hot ? 1 : .5); c.lineWidth = hot ? 1.6 : 1; c.beginPath(); if(c.roundRect) c.roundRect(x, y, w, h, 6); else c.rect(x, y, w, h); c.fill(); c.stroke();
       c.textBaseline = 'middle'; c.font = f1; c.fillStyle = hot ? '#04191A' : '#C9DAD6'; c.fillText(k.name, x + 9, y + h / 2 + .5); c.font = f2; c.fillStyle = hot ? '#04191A' : '#fff'; c.fillText(k.val, x + 17 + nw, y + h / 2 + .5);
     });
     c.globalAlpha = 1;
@@ -125,7 +125,9 @@
     const at = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; const hit = nums.filter(k => k.box && x >= k.box[0] && x <= k.box[0] + k.box[2] && y >= k.box[1] && y <= k.box[1] + k.box[3]); if(hit.length) return hit.includes(sel) ? sel : hit[0]; let d = e.pointerType === 'touch' ? 28 : 20, b = null; nums.forEach(k => { if(!k.q || !lit(k)) return; const m = Math.hypot(k.q[0] - x, k.q[1] - y); if(m < d){ d = m; b = k; } }); return b; };
     cv.addEventListener('pointerdown', e => { if(e.button) return; drag = { x:e.clientX, y:e.clientY, r:rot, t:tilt, m:0, k:at(e) }; try { cv.setPointerCapture(e.pointerId); } catch(_){} wake(); });
     cv.addEventListener('pointermove', e => { if(drag){ const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.m = Math.max(drag.m, Math.hypot(dx, dy)); if(drag.m > 5){ goal = null; hov = null; rot = drag.r - dx * .007; if(e.pointerType !== 'touch') tilt = Math.max(-.4, Math.min(1, drag.t + dy * .005)); cv.className = 'grab'; } } else if(e.pointerType !== 'touch'){ const h = at(e); cv.className = h ? 'hot' : ''; if(h !== hov){ hov = h; wake(); } } });
-    cv.addEventListener('pointerup', () => { const d = drag; drag = null; cv.className = ''; if(d && d.m <= 5){ if(d.k) K.pick(d.k === sel ? null : d.k.id, d.k !== sel); else if(sel) K.pick(null); if(d.k && sel && document.documentElement.classList.contains('nl-phone') && NLP.openSheet) NLP.openSheet(); } });
+    cv.addEventListener('pointerup', () => { const d = drag; drag = null; cv.className = ''; tap = d && d.m <= 5 ? d : null; });
+    // The press acts on the click that follows, so on a phone the same tap can never land on the sheet it opens.
+    cv.addEventListener('click', () => { const d = tap; tap = null; if(!d) return; if(d.k) K.pick(d.k === sel ? null : d.k.id); else if(sel) K.pick(null); if(d.k && sel && document.documentElement.classList.contains('nl-phone') && NLP.openSheet) NLP.openSheet(); });
     cv.addEventListener('pointercancel', () => { drag = null; }); cv.addEventListener('pointerleave', () => { if(!drag && hov){ hov = null; wake(); } });
     const fit = () => { const r = stage.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1); if(r.width < 40 || (r.width === W && r.height === Hh)) return; W = r.width; Hh = r.height; cv.width = Math.round(W * d); cv.height = Math.round(Hh * d); c.setTransform(d, 0, 0, d, 0, 0); wake(); };
     if(window.ResizeObserver) new ResizeObserver(fit).observe(stage); stage.fit = fit;
@@ -146,19 +148,20 @@
 
   // ── The tab ──────────────────────────────────────────────────────────────
   function wire(body){
-    const n = K.list().length; if(!n) return;
+    if(!K.hasPlan() || !K.list().length) return;
     shape(); if(!stage) build(); load(); drawKeys(); body.querySelector('.nlb-host').replaceWith(stage);
     const id = U().chosen; if((id || null) !== (sel ? sel.id : null)) choose(id); stage.fit(); wake();
   }
   function overview(){
+    if(!K.hasPlan()) return K.noPlan();
     const list = K.list(), k = list.find(x => x.id === U().chosen), a = k && AREAS[k.area];
     const row = x => K.row(x.id, x.name, x.val, x.tone, K.dot(AREAS[x.area][1]));
-    if(k) return { headline:H(k.head), graphic:`<p class="nlk-at">${K.dot(a[1])}${H(a[0])}</p>${K.big(k.val, `${k.name}: ${k.words}`, k.tone)}${K.strip(k.bar, k.tone)}${K.facts(k.rows)}${K.rows('Connected to', k.to.map(id => row(list.find(x => x.id === id))).join(''))}`, groups:[],
-      button:{ label:`Open ${(NLP.viewOf(...k.page.split('/')) || { tab:[a[0]] }).tab[0]}`, onclick:`NLK.open('${k.id}')` }, links:[{ label:'Back to all numbers', short:'All numbers', onclick:'NLK.pick()' }] };
+    if(k) return { headline:H(k.head), graphic:`<p class="nlk-at">${K.dot(a[1])}${H(a[0])}</p>${K.big(k.val, k.say, k.tone)}${K.strip(k.bar, k.tone)}${K.facts(k.rows)}${K.rows('Connected to', k.to.map(id => row(list.find(x => x.id === id))).join(''))}`, groups:[],
+      button:{ label:`Open ${K.pageName(k.page)}`, onclick:`NLK.open('${k.id}')` }, links:[{ label:'Back to all numbers', short:'All numbers', onclick:'NLK.pick()' }] };
     const of = t => list.filter(x => x.tone === t), r = of('ruby').length, w = of('amber').length;
-    return { headline:r || w ? `${r ? `${r} ${r === 1 ? 'number needs' : 'numbers need'} you` : 'Nothing needs you'}${w ? `, ${w} to watch` : ''}.` : 'All your numbers look good.', graphic:`<p class="nl-say">Press a number, or a bright dot, to see its details.</p>${K.rows('Needs you', of('ruby').map(row).join(''))}${K.rows('To watch', of('amber').map(row).join(''))}${K.rows('Doing well', of('').map(row).join(''))}`, groups:[] };
+    return { headline:r || w ? `${r ? `${r} of ${list.length} numbers ${r === 1 ? 'needs' : 'need'} you` : 'Nothing needs you'}${w ? `, ${w} to watch` : ''}.` : 'All your numbers look good.', graphic:`<p class="nl-say">${K.cause()}Press a number, or a bright dot, to see its details.</p>${K.rows('Needs you', of('ruby').map(row).join(''))}${K.rows('To watch', of('amber').map(row).join(''))}${K.rows('Doing well', of('').map(row).join(''))}`, groups:[] };
   }
-  NLP.addTab(P, { key:'brain', label:'Brain', render:() => K.list().length ? '<div class="nlb-host"></div>' : NLP.empty('Add what comes in and your costs first. Then each number shows here.', NLP.pill('Set up your plan', "NLP.go('nl-yourplan')")), wire, overview });
+  NLP.addTab(P, { key:'brain', label:'Brain', render:() => K.hasPlan() && K.list().length ? '<div class="nlb-host"></div>' : NLP.empty('Add what comes in and your costs first. Then each number shows here.', NLP.pill('Set up your plan', "NLP.go('nl-yourplan')")), wire, overview });
   // For the tests: how many times it has drawn, and whether it is turning.
   window.NLB = { state:() => ({ frames, spin, on, sel:sel && sel.id, need, area, zoom, rot, at:nums.map(k => ({ id:k.id, q:k.q, box:k.box })) }) };
 

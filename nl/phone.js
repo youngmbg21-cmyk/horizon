@@ -54,6 +54,7 @@ html.nl.nl-phone .nl-title { font-size:22px; padding-bottom:4px; }
 html.nl.nl-phone .nl-head .nl-tabs-row { order:3; flex-basis:100%; }
 html.nl.nl-phone .nl-acts { padding-bottom:4px; flex-wrap:wrap; min-width:0; max-width:100%; }
 /* A phone on its side has little height: the head that stays is one line. */
+@media (max-height:700px) and (min-height:501px){ html.nl.nl-phone .nl-page .nl-wrap { --wt:8px; } html.nl.nl-phone .nl-head { row-gap:0; } html.nl.nl-phone .nl-title { font-size:18px; } html.nl.nl-phone .nl-title .nl-tic, html.nl.nl-phone .nl-title > span:first-child:not(:only-child) { width:26px; height:26px; } }
 @media (max-height:500px){ html.nl.nl-phone .nl-page .nl-wrap { --wt:6px; } html.nl.nl-phone .nl-head, html.nl.nl-phone #panel-nl-money .nl-head { flex-wrap:nowrap; } html.nl.nl-phone .nl-head .nl-tabs-row { order:0; flex:0 1 auto; } html.nl.nl-phone .nl-title { font-size:19px; } html.nl.nl-phone .nl-head .nl-acts { flex-wrap:nowrap; flex-shrink:0; max-width:none; } }
 html.nl.nl-phone .nl-two { grid-template-columns:minmax(0,1fr); }
 html.nl.nl-phone .nl-field { grid-template-columns:minmax(0,1fr) auto; }

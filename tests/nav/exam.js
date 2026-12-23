@@ -96,4 +96,5 @@ module.exports = [
   ['terminal', 'nl-today/terminal'], ['open the terminal', 'nl-today/terminal'], ['kpis', 'nl-today/terminal'], ['all my numbers', 'nl-today/terminal'], ['nyckeltal', 'nl-today/terminal'], ['terminalen', 'nl-today/terminal'],
   ['savings chart', 'nl-money/forecast'], ['how my savings grow', 'nl-money/forecast'],
   ['saved so far', 'nl-future/accounts#sav'], ['add my current savings', 'nl-future/accounts#sav'], ['how do i add my current savings', 'chapter:saved'], ['sparat hittills', 'nl-future/accounts#sav'],
+  ['key figures', 'nl-today/terminal'], ['compare fun fund and savings', 'nl-money/forecast'], ['go to today overview', 'nl-today/now'], ['prova en ändring', 'nl-future/change'],
 ];

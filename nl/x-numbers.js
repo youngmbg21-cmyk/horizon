@@ -59,6 +59,14 @@
     fit(c, d){ const l = d.l, n = l.filter(p => p.verdict === 'feasible').length; return { head:n === l.length ? 'Every place you compare fits.' : `${n} of ${l.length} places fit.`, bar:[n, l.length], rows:[['Compared', String(l.length)], ['Fit', n === l.length ? 'All of them' : String(n)]] }; },
     cheap(c, d){ const l = d.l.slice().sort((a, b) => a.ratio - b.ratio), a = l[0], z = l[l.length - 1], p = x => `${Math.round(Math.max(0, x.ratio) * 100)}%`; return { head:`${a.name} leaves you the most.`, bar:[Math.round(a.ratio * 100), 100], rows:[[`${a.name} takes`, p(a)]].concat(l.length > 1 ? [[`${z.name} takes`, p(z)]] : []) }; },
   };
+  // The same number has the same colour in both tabs.
+  K.toneOf = { cost:p => p > 100 ? 'ruby' : p > 80 ? 'amber' : '', save:p => p < 10 ? 'amber' : '' };
+  // The line under the big number, where the card's own words do not stand alone.
+  const SAY = { odds:'Chance that your money lasts', done:'Trips done', add:'Accounts that get money each month', big:c => `${c.note}: the biggest at that age` };
+  K.hasPlan = () => !window.NLM || NLM.hasPlan();
+  K.noPlan = () => ({ headline:'No numbers to show yet.', groups:[], button:{ label:'Set up your plan', onclick:"NLP.go('nl-yourplan')" } });
+  K.pageName = at => { const v = NLP.viewOf(...at.split('/')); return v ? (v.sub || v.tab[0]) : ''; };
+  K.cause = () => { const m = K.plain(() => NLFX.model()); return m.cause && m.shorts.length ? `${H(m.cause.name)} causes ${m.shorts.length === 1 ? 'the short month' : `the ${m.shorts.length} short months`}. ` : ''; };
   K.of = v => { const m = /^(\d+) of (\d+)$/.exec(v || ''); return m ? [+m[1], +m[2]] : null; };
 
   // ── The list ─────────────────────────────────────────────────────────────
@@ -76,7 +84,8 @@
       const get = (fn, dflt) => { try { return fn() || dflt; } catch(_){ return dflt; } };
       const f = X.figNow(), x = NLFX.model(), d = { f, x, m:NLM.monthNow(), y:get(() => NLM.yearsNow().rows, []), t:get(() => NLP.tripList(), []), p:get(() => NLP.potList(), []), l:get(() => NLP.placeList(), []), pens:(f.pensions || []).filter(p => p.monthly > 0).length, put:x.months.reduce((t, m) => t + m.sav, 0) };
       return K.IDS.filter(id => cards[id]).map(id => { const c = cards[id], a = MAP[id]; let t = {}; try { t = TELL[id](c, d); } catch(err){ console.warn('[nl] number', id, err); }
-        return { id, area:a[0], page:a[1], to:a[2], name:NAME[id] || c.label, val:c.value, words:c.note || '', tone:c.noteTone === 'ruby' ? 'ruby' : c.noteTone === 'amber' ? 'amber' : '', head:t.head || `${c.label}: ${c.value}`, bar:t.bar || null, rows:t.rows || [], go:c.go || '' }; });
+        return { id, area:a[0], page:a[1], to:a[2], name:NAME[id] || c.label, val:c.value, words:c.note || '', say:SAY[id] ? (typeof SAY[id] === 'function' ? (c.note && t.bar ? SAY[id](c) : `${c.label}: ${c.note}`) : SAY[id]) : `${c.label}${c.note ? ': ' + c.note : ''}`,
+          tone:K.toneOf[id] && t.bar && d.m.t.inc > 0 ? K.toneOf[id](id === 'cost' ? (d.m.t.cost - d.m.t.trips) / d.m.t.inc * 100 : d.m.t.sav / d.m.t.inc * 100) : c.noteTone === 'ruby' ? 'ruby' : c.noteTone === 'amber' ? 'amber' : '', head:t.head || `${c.label}: ${c.value}`, bar:t.bar || null, rows:t.rows || [], go:c.go || '' }; });
     });
     list.forEach(k => { k.to = k.to.filter(id => list.some(z => z.id === id)); });
     kept = { sig:s, list }; return list;
