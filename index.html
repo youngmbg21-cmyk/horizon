@@ -8729,6 +8729,9 @@ function hzEndOf(list, name) {
 // Before anything in the plan changes, every debt is written down as it stands today, so a new
 // payment counts from now on and never rewrites the months already paid.
 function hzAnchor(st) {
+  // The same for a mortgage no cost line holds yet (typed before the line had its loan).
+  const hm = st.home, hh = hm && Number(hm.mortgage) > 0 && st === state ? hzHome() : null;
+  if (hh && !hh.linked) { hm.mortgage = Math.round(hh.owe * 100) / 100; hm.mAt = _hzKey(CY * 12 + CM); }
   const all = st.lineEnds; if (!all || !Object.values(all).some(e => e && e.owe != null)) return;
   const D = hzDebts(), now = CY * 12 + CM;
   Object.keys(all).forEach(id => { const d = D[id], e = all[id]; if (e.owe == null || !d) return;
@@ -8738,7 +8741,7 @@ function hzAnchor(st) {
 // The mortgage's line loses its loan: what is left stays with the home, so net worth does not jump.
 function hzHomeKeep(st, id) {
   const e = (st.lineEnds || {})[id], h = st.home; if (!h || !(Number(h.value) > 0) || !e || e.owe == null || h.line == null || hzEndId('expenses', h.line) !== id) return;
-  h.mortgage = Number(e.owe) || 0; h.rate = Number(e.rate) || 0;
+  h.mortgage = Number(e.owe) || 0; h.rate = Number(e.rate) || 0; h.mAt = e.at || _hzKey(CY * 12 + CM);
 }
 // Set or clear a line's end (e null). Every debt starts again from what is left today, so
 // a new choice never rewrites the months already paid.
@@ -8765,14 +8768,15 @@ function hzStill(list) {
 
 // ─── THE HOME ────────────────────────────────────────────────────────────────
 // state.home = { value, src:'app' (appraised) | 'est', at:'YYYY-MM' of the appraisal, line:the cost
-//   that is the mortgage ('' = none), sell:{ age }, and mortgage / rate only while no cost line holds them }.
+//   that is the mortgage ('' = none), sell:{ age }, and mortgage / rate / mAt (the month it was typed) only while no cost line holds them }.
 // What is left on the mortgage and its interest live on the mortgage's own cost line (state.lineEnds),
 // so the home page and This month always show the same loan.
 const HZ_SELL_COST = 0.03;
+const HZ_NOT_LOAN = /insurance|protection|försäkring|forsakring|skydd/i;   // "Mortgage insurance" is not the loan
 const HZ_MORTGAGE = /mortgage|bolån|bolan\b|huslån|huslan\b|hypotek|home loan|house loan/i;
 function hzMortgage() {
   const h = state.home || {}; if (h.line === '') return null;
-  const all = state.baseExpenses || [], it = (h.line && all.find(x => hzEndId('expenses', x.name) === hzEndId('expenses', h.line))) || all.find(x => HZ_MORTGAGE.test(x.name || ''));
+  const all = state.baseExpenses || [], it = (h.line && all.find(x => hzEndId('expenses', x.name) === hzEndId('expenses', h.line))) || all.find(x => HZ_MORTGAGE.test(x.name || '') && !HZ_NOT_LOAN.test(x.name || ''));
   if (!it) return null;
   const id = hzEndId('expenses', it.name), pays = getPlanned(CY, CM).expenseItems.reduce((t, x) => t + (hzEndId('expenses', x.name) === id ? Number(x.amount) || 0 : 0), 0);
   return { id, name:it.name, pays };
@@ -8781,10 +8785,10 @@ function hzHome() {
   return memoSelect('hzHome', () => {
     const h = state.home && typeof state.home === 'object' ? state.home : {}, line = hzMortgage(), e = line && (state.lineEnds || {})[line.id], d = e && e.owe != null ? hzDebts()[line.id] : null, now = CY * 12 + CM;
     const value = Math.max(0, Number(h.value) || 0), typed = Math.max(0, Number(h.mortgage) || 0);
-    const owe = d ? (d.end != null && now > d.end ? 0 : d.left[now] != null ? d.left[now] : Number(e.owe) || 0) : typed;
     // What is left at the start of a month. Without a loan on the cost line, what was typed here is paid down by the line's amount.
     const own = {}; let ownEnd = null;
-    if (!d && typed && line && line.pays > 0) { const r = (Number(h.rate) || 0) / 1200; let b = typed; for (let i = now; i < now + 720 && b > 0; i++) { own[i] = b; b += b * r - line.pays; if (b < 0.5) { b = 0; ownEnd = i; } } }
+    if (!d && typed && line && line.pays > 0) { const r = (Number(h.rate) || 0) / 1200; let b = typed; for (let i = Math.min(now, _hzIdx(h.mAt) ?? now); i < now + 720 && b > 0; i++) { own[i] = b; b += b * r - line.pays; if (b < 0.5) { b = 0; ownEnd = i; } } }
+    const owe = d ? (d.end != null && now > d.end ? 0 : d.left[now] != null ? d.left[now] : Number(e.owe) || 0) : ownEnd != null && now > ownEnd ? 0 : own[now] != null ? own[now] : typed;
     const left = i => !d ? (ownEnd != null && i > ownEnd ? 0 : own[i] != null ? own[i] : typed) : d.end != null && i > d.end ? 0 : d.left[i] != null ? d.left[i] : owe;
     return { value, src:h.src === 'app' ? 'app' : 'est', at:/^\d{4}-\d{2}$/.test(h.at || '') ? h.at : null, line, linked:!!d, owe, rate:d ? d.rate : h.rate == null ? null : Number(h.rate), end:d ? d.end : ownEnd, left,
       // Net worth counts the mortgage once a home, or the mortgage itself, has been typed here.
@@ -8798,7 +8802,10 @@ function hzSale() {
   if (!state.home || !state.home.sell) return null;
   return memoSelect('hzSale', () => {
     const h = hzHome(), age = h.sellAge, y = age - (state.currentAge || 30); if (!(h.value > 0) || !(y >= 1) || age > (state.lifeExp || 90)) return null;
-    const idx = CY * 12 + CM + y * 12, left = h.left(idx + 1), fee = h.value * HZ_SELL_COST, gross = h.value - fee - left / Math.pow(1 + (state.inflationRate ?? 0) / 100, y);
+    // A cost pays a mortgage but nobody typed what is left: the sale waits, or it would count the whole price.
+    if (h.line && h.line.pays > 0 && !h.linked && !h.owe && state.home.mortgage !== 0) return null;
+    // Everything in today's money, so the price minus the loan minus the cost adds up on the page.
+    const idx = CY * 12 + CM + y * 12, left = h.left(idx + 1) / Math.pow(1 + (state.inflationRate ?? 0) / 100, y), fee = h.value * HZ_SELL_COST, gross = h.value - fee - left;
     return { age, y, idx, left, fee, short:gross < 0, real:Math.max(0, gross), line:h.line && h.line.id };
   });
 }
@@ -9482,9 +9489,11 @@ function getRetirementNumbers() {
     // When retirementAge >= lifeExp the user has set nonsensical ages;
     // clamp sustainableMonthly to 0 rather than dividing nestEgg by 1 month.
     const sale = hzSale(), lump = sale && sale.y > ytr && sale.age > state.retirementAge ? sale : null, egg = nestEgg + (lump ? lump.real / Math.pow(1 + realRate, (lump.age - state.retirementAge) * 12) : 0);
+    const _even = (m, n) => realRate !== 0 ? m * realRate / (1 - Math.pow(1 + realRate, -n)) : m / n;
+    // A late sale cannot pay for the years before it: never more than the savings can carry until then.
     const sustainableMonthly = retMonths <= 1 && state.lifeExp <= state.retirementAge
       ? 0
-      : realRate!==0?egg*realRate/(1-Math.pow(1+realRate,-retMonths)):egg/retMonths;
+      : lump ? Math.min(_even(egg, retMonths), _even(nestEgg, (lump.age - state.retirementAge) * 12)) : _even(egg, retMonths);
     const sustainableAfterTax = sustainableMonthly*(1-taxRate);
 
     // Run the pension-aware simulation once. runoutAge is taken from it

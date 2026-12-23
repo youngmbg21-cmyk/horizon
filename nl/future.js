@@ -686,7 +686,8 @@
     const list = [{ id:'sav', name:'Savings from Money', sub:`Saving each month, ${pct(state.growthRate || 0)} growth${savedSince() ? `, typed in ${monthLong(savedSince())}` : ''}`, now:savedSoFar(), add, then:last ? at(last.appSavings) : 0 }]
       .concat(investments().map(a => ({ id:a.id, a, name:a.name, sub:`${a.accountType === 'isk' ? 'ISK' : /\bitp|occupational|tjänstepension|work pension/i.test(a.name || '') ? 'Work pension pot' : 'Investment'}, ${pct(a.growthRate ?? state.growthRate ?? 0)} growth${a.owner === 'spouse' ? ', your partner’s' : a.owner === 'joint' ? ', both of yours' : ''}`, now:Number(a.balance) || 0, add:Number(a.monthlyContribution) || 0, then:last ? at((last.perAccount || {})[a.id] || 0) : Number(a.balance) || 0 })));
     list.sort((a, b) => b.then - a.then).forEach((x, i) => { x.col = AC[i % AC.length]; });
-    const sum = list.reduce((t, x) => t + Math.max(0, x.then), 0); list.forEach(x => { x.share = sum > 0 ? Math.round(x.then / sum * 100) : 0; });
+    list.home = last && last.home ? at(last.home) : 0;   // a home sold by then is part of the money too
+    const sum = list.reduce((t, x) => t + Math.max(0, x.then), 0) + list.home; list.forEach(x => { x.share = sum > 0 ? Math.round(x.then / sum * 100) : 0; });
     return list;
   }
   NLP.potList = () => pots();
@@ -694,6 +695,7 @@
     const list = pots(), big = list[0], fed = list.filter(x => x.add > 0).length, pens = pensions(), ra = state.retirementAge, C = NLP.C;
     const pay = pens.reduce((t, p) => t + (Number(p.monthlyPayout) || 0), 0);
     return [
+      list.home > big.then ? NLP.kpi({ id:'big', icon:'star', tone:'green', label:`Biggest at ${ra}`, value:Math.max(0, 100 - list.reduce((t, x) => t + x.share, 0)) + '%', note:'your home, sold', noteTone:'green', graphic:NLP.track([100 - list.reduce((t, x) => t + x.share, 0), '#2C8875'], ...list.map(x => [x.share, x.col])), go:"NLP.view('nl-future','networth')" }) :
       NLP.kpi({ id:'big', icon:'star', tone:'green', label:`Biggest at ${ra}`, value:big.then > 0 ? big.share + '%' : 'None yet', note:big.then > 0 ? big.name : 'add an account', noteTone:big.then > 0 ? 'green' : 'amber', graphic:NLP.track(...list.map(x => [x.share, x.col])), go:`NLF.pickAcc('${NLX.js(big.id)}')` }),
       NLP.kpi({ id:'add', icon:'bar-chart', tone:'steel', label:'Being added to', value:`${fed} of ${list.length}`, note:'accounts get money each month', graphic:NLP.cells(list.slice().sort((a, b) => (b.add > 0) - (a.add > 0)).map(x => x.add > 0 ? C.s : C.n)), go:`NLF.pickAcc('${NLX.js((list.find(x => x.add > 0) || big).id)}')` }),
       NLP.kpi({ id:'pens', icon:'shield', tone:pens.length ? 'green' : 'amber', label:'Pensions counted', value:pens.length ? String(pens.length) : 'None', note:pens.length ? `${MS(pay)} a month before tax` : 'your odds are likely too low', noteTone:pens.length ? 'green' : 'amber', graphic:NLP.track([pens.length ? 100 : 0, pens.length ? C.g : C.a]), go:pens.length ? `NLF.pickAcc('${NLX.js(pens[0].id)}')` : 'NLF.penOpen()' }),

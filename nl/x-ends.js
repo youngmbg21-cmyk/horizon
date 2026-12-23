@@ -94,6 +94,7 @@
       if(!e) return '';
       if(e.idx == null && e.stops != null) return `<b>The plan stops paying it after ${H(lab(e.stops))}</b>, with ${H(M(e.rest))} still left.`;
       if(e.idx == null) return `<b>${H(M(e.pays))} a month never clears it.</b> The interest alone is ${H(M(e.month))} a month. Pay more than that.`;
+      if(e.sold) return `<b>It stops in ${H(lab(e.idx))}, when you sell the home.</b> What is left of the loan then is taken from the price.`;
       const n = e.alone != null ? e.alone - e.idx : null;
       return `<b>Paid off in ${H(lab(e.idx))}</b>, with ${H(M(e.interest))} in interest.${n > 0 ? ` That is ${n} ${n === 1 ? 'month' : 'months'} sooner, with the money freed by another line.` : e.alone == null ? ' Only the money freed by another line clears it.' : ''}`;
     }) || '';
@@ -204,7 +205,7 @@
   // What ends in one year or month, as words: "Support for Mum ends" (for the rows under the charts).
   E.inYear = y => says(E.live().filter(x => x.e.idx != null && Math.floor(x.e.idx / 12) === y));
   E.inMonth = key => says(E.live().filter(x => x.e.end === key));
-  const ends = x => `${x.name} ${x.e.debt ? 'is paid off' : x.e.about ? 'ends, an estimate' : 'ends'}`;
+  const ends = x => `${x.name} ${x.e.sold ? 'stops, the home is sold' : x.e.debt ? 'is paid off' : x.e.about ? 'ends, an estimate' : 'ends'}`;
   const says = l => !l.length ? '' : l.length > 2 ? `${l.length} lines end` : l.map(x => `${ends(x)}`).join(', ');
   // The next 12 months, for Terminal's "Coming up": [month index, words, amount, good?].
   E.coming = () => E.live().filter(x => x.e.idx != null && x.e.idx < NOW() + 12).map(x => [x.e.idx - NOW(), ends(x), x.list === 'income' ? -x.amount : x.amount, x.list !== 'income']);

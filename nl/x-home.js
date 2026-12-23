@@ -5,35 +5,36 @@
 (function(){
   'use strict';
   const NLP = window.NLP, X = window.NLX; if(!NLP || !X) return;
-  const Q = window.NLQ = {}, P = 'nl-future', H = NLP.h, C = NLP.C, num = v => Number(v) || 0, M = v => NLP.money(Math.round(num(v))), MS = v => NLP.moneyShort(num(v));
+  const Q = window.NLQ = {}, P = 'nl-future', H = NLP.h, C = NLP.C, num = v => Number(v) || 0, M = v => NLP.money(num(v)), MS = v => NLP.moneyShort(num(v));
   const NOW = () => CY * 12 + CM, keyOf = i => `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`, lab = i => NLP.monthLabel(keyOf(i));
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], YEARS = 16;
   const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : 0, age0 = () => num(state.currentAge) || 30, lifeEnd = () => num(state.lifeExp) || 90;
   const shown = v => X.shown(v).toLocaleString('en-GB').replace(/,/g, '\u00a0'), rateTxt = v => String(Math.round(num(v) * 100) / 100);
 
   // ── What is typed and not saved yet ──────────────────────────────────────
-  // d = { value, owe, rate, age: the words in the boxes; src, am, ay, line, sell }; null when nothing is typed.
+  // d holds only what was touched: { value, owe, rate, age: the words in the boxes; src, am, ay, line, sell, r }; null when nothing is typed.
+  // The rest always comes from the plan, so a loan changed on its cost line meanwhile is not put back.
   let d = null, year = 0, pick = false;
   const saved = () => { const h = hzHome(), at = h.at ? h.at.split('-').map(Number) : [CY, CM + 1]; return {
     value:h.value ? shown(h.value) : '', owe:h.linked || h.owe ? shown(h.owe) : (state.home && state.home.mortgage === 0 ? '0' : ''), rate:h.rate == null ? '' : rateTxt(h.rate),
     age:String(h.sellAge || (num(state.retirementAge) > age0() ? num(state.retirementAge) : age0() + 1)), src:h.value ? h.src : 'app', am:at[1] - 1, ay:at[0], line:h.line ? h.line.name : '', sell:!!h.sellAge, r:X.rate() }; };
   // Another currency was chosen meanwhile: what was typed is worth the same.
-  const form = () => { if(d && d.r !== X.rate()){ const k = X.rate() / d.r; ['value','owe'].forEach(f => { const n = parseMoney(d[f]); if(/\d/.test(d[f]) && isFinite(n)) d[f] = Math.round(n * k).toLocaleString('en-GB').replace(/,/g, '\u00a0'); }); d.r = X.rate(); } return d || saved(); };
-  const edit = o => { d = Object.assign({}, form(), o); if(JSON.stringify(Object.assign({}, d, { lt:undefined })) === JSON.stringify(saved())) d = null; };
+  const form = () => { if(d && d.r !== X.rate()){ const k = X.rate() / d.r; ['value','owe'].forEach(f => { if(d[f] == null) return; const n = parseMoney(d[f]); if(/\d/.test(d[f]) && isFinite(n)) d[f] = Math.round(n * k).toLocaleString('en-GB').replace(/,/g, '\u00a0'); }); d.r = X.rate(); } return d ? Object.assign(saved(), d) : saved(); };
+  const edit = o => { form(); const was = saved(), n = Object.assign({}, d, o); Object.keys(n).forEach(k => { if(k === 'r' || n[k] === was[k]) delete n[k]; }); d = Object.keys(n).length ? Object.assign(n, { r:X.rate() }) : null; };
   const amount = raw => { const t = String(raw).trim(); if(!t) return null; if(!/\d/.test(t)) return NaN; const n = parseMoney(t); return isFinite(n) ? Math.round(n / X.rate() * 100) / 100 : NaN; };
   // The total net worth further down the page counts what is typed as well.
-  Q.tried = fn => { const r = d && read(d); return r && !r.why ? NLP.whatIf(s => put(s, r), fn) : fn(); };
+  Q.tried = fn => { const r = d && read(form()); return r && !r.why ? NLP.whatIf(s => put(s, r), fn) : fn(); };
   Q.waiting = () => !!d;
   // The boxes as numbers, or why they cannot be saved.
   function read(f){
-    const was = saved(), h = hzHome(), r = { src:f.src, line:f.lt ? f.line : was.line, sell:f.sell };   // a mortgage line added meanwhile counts, unless another was chosen
+    const was = saved(), h = hzHome(), r = { src:f.src, line:f.line, sell:f.sell };
     r.value = f.value === was.value ? h.value : amount(f.value); r.owe = f.owe === was.owe ? (f.owe === '' ? null : h.owe) : amount(f.owe);
     if(r.value == null || !(r.value > 0)) return { why:'Type what the home is worth.' };
     if(r.owe != null && !(r.owe >= 0)) return { why:'What is left on the mortgage is an amount, or 0.' };
     const rt = String(f.rate).trim(); r.rate = rt === '' ? 0 : /\d/.test(rt) ? parseFloat(rt.replace(/[^\d.,-]/g, '').replace(',', '.')) : NaN;
     if(!(r.rate >= 0 && r.rate <= 100)) return { why:'Interest is a number from 0 to 100.' };
     if(f.src === 'app'){ if(f.ay * 12 + f.am > NOW()) return { why:'The appraisal cannot be in a later month.' }; r.at = keyOf(f.ay * 12 + f.am); }
-    if(f.sell){ const a = String(f.age).trim(); r.age = /^\d{1,3}$/.test(a) ? +a : 0; if(!(r.age > age0() && r.age <= lifeEnd())) return { why:`Sell at an age from ${age0() + 1} to ${lifeEnd()}.` }; }
+    if(f.sell){ const a = String(f.age).trim(); r.age = /^\d{1,3}$/.test(a) ? +a : 0; if(age0() >= lifeEnd()) return { why:'Your plan ends this year, so a later sale cannot be counted. Choose “No, I keep it”.' }; if(!(r.age > age0() && r.age <= lifeEnd())) return { why:`Sell at an age from ${age0() + 1} to ${lifeEnd()}.` }; }
     return r;
   }
   // Into the plan: the home, and the loan on its cost line.
@@ -43,10 +44,10 @@
     h.line = r.line || ''; s.home = h;
     const to = hzMortgage(), had = to && (s.lineEnds || {})[to.id], loan = moved && moved.owe != null ? moved : null;
     if(loan && (!to || to.id !== from.id)) hzSetEnd(s, 'expenses', from.name, null);
-    if(!to){ if(!h.line) delete h.line; if(from) h.line = ''; if(r.owe != null){ h.mortgage = r.owe; h.rate = r.rate; } return; }
+    if(!to){ if(!h.line) delete h.line; if(from) h.line = ''; if(r.owe != null){ h.mortgage = r.owe; h.rate = r.rate; h.mAt = keyOf(NOW()); } return; }
     if(r.owe > 0){ if(!had || had.owe == null || Math.abs(hzHome0(s, to.id) - r.owe) > .01 || num(had.rate) !== r.rate) hzSetEnd(s, 'expenses', to.name, { owe:r.owe, rate:r.rate, at:keyOf(NOW()), to:(had && had.to) || (loan && loan.to) || 'fun' }); }
     else if(r.owe === 0){ if(had && had.owe != null) hzSetEnd(s, 'expenses', to.name, null); h.mortgage = 0; }
-    else if(old.mortgage != null){ h.mortgage = old.mortgage; h.rate = old.rate; }
+    else if(old.mortgage != null){ h.mortgage = old.mortgage; h.rate = old.rate; if(old.mAt) h.mAt = old.mAt; }
     if(r.owe > 0){ delete h.mortgage; delete h.rate; }
   }
   const hzHome0 = (s, id) => { const e = s.lineEnds[id], b = hzDebts()[id]; return b && b.left[NOW()] != null ? b.left[NOW()] : num(e.owe); };
@@ -64,7 +65,7 @@
   function now(){
     form();
     const sig = JSON.stringify([d, X.PLAN_FIELDS.map(f => state[f]), state.currency, state.displayMode, CY, CM]); if(kept.sig === sig) return kept.f;
-    const r = d ? read(d) : null, base = figures(), f = r && !r.why ? NLP.whatIf(s => put(s, r), figures) : Object.assign({}, base);
+    const r = d ? read(form()) : null, base = figures(), f = r && !r.why ? NLP.whatIf(s => put(s, r), figures) : Object.assign({}, base);
     f.base = base; f.why = r && r.why; kept = { sig, f }; return f;
   }
   const ago = at => { const [y, m] = at.split('-').map(Number), n = (CY - y) * 12 + CM + 1 - m; return n < 1 ? 'this month' : n < 24 ? `${n} ${n === 1 ? 'month' : 'months'} ago` : `${Math.floor(n / 12)} years ago`; };
@@ -85,10 +86,11 @@
     return NLP.kpi({ id:'mend', icon:'calendar', tone:no ? pays && !f.unk ? 'ruby' : 'amber' : 'green', label:'Mortgage paid off', value:paid ? 'Paid' : sold ? lab(f.sale.idx) : no ? f.unk ? 'Not known' : pays ? 'Never' : 'Not known' : lab(dated ?? f.end), note:paid ? 'nothing left to pay' : sold ? 'when you sell the home' : no ? f.unk ? 'type what is left on it' : !pays ? 'choose the cost that pays it' : f.stops != null ? 'the plan stops paying it' : 'the payment is too small' : dated != null ? 'from the line in your costs' : `when you are ${ageAt(f.end)}`,
       noteTone:no ? pays && !f.unk ? 'ruby' : 'amber' : 'green', graphic:NLP.track([paid ? 100 : no ? 0 : Math.max(8, 100 - ((sold ? f.sale.idx : dated ?? f.end) - NOW()) / 3.6), C.g]), go });
   }
-  Q.cards = () => { const f = face(true), go = "NLP.view('nl-future','networth')"; return [kOwn(f, go), kEnd(f, go)]; };
+  Q.cards = () => [kOwn(face(true), "NLP.view('nl-future','networth')")];
   NLP.kpiRow('nl-future/networth', () => {
     const f = face(state.activePanel !== P), o = pct(f.owe, f.value);
     return [kOwn(f), f.wrong ? null : NLP.kpi({ icon:'credit-card', tone:f.owe || f.unk ? 'amber' : 'green', label:'Still owed', value:f.unk ? 'Not typed' : o + '%', note:f.unk ? 'type what is left' : `${MS(f.owe)} of ${MS(f.value)}`, noteTone:f.owe || f.unk ? 'amber' : 'green', graphic:NLP.track([Math.min(100, o), '#E0A33C']) }), kEnd(f),
+      f.sellAge && !f.sale && !f.wrong ? NLP.kpi({ icon:'chequered-flag', tone:'amber', label:'In retirement odds', value:'Not yet', note:f.unk ? 'type what is left to pay' : 'did you sell it?', noteTone:'amber', graphic:NLP.track([0, C.s]) }) :
       NLP.kpi({ icon:'chequered-flag', tone:f.sale ? 'green' : 'steel', label:'In retirement odds', value:f.sale ? `From ${f.sale.age}` : 'No', note:f.sale ? 'you sell it then' : f.wrong ? 'the home is not counted' : 'you keep the home', noteTone:f.sale ? 'green' : 'grey', graphic:NLP.track([f.sale ? 100 : 0, C.s]) })];
   });
 
@@ -97,7 +99,7 @@
   const chip = (on, label, call) => `<button type="button" class="nl-gp${on ? ' on' : ''}" aria-pressed="${!!on}" onclick="${call}">${H(label)}</button>`;
   function fields(f, v){
     const app = v.src === 'app', at = keyOf(v.ay * 12 + v.am), ln = f.line, list = (state.baseExpenses || []).map(x => x.name).filter(Boolean);
-    const choose = `<select id="nlq-line" data-nl-keep="no" aria-label="Which cost pays the mortgage" onchange="NLQ.line(this.value)"><option value="">${list.length ? 'Choose the cost' : 'No costs yet'}</option>${list.map(n => `<option${n === (v.lt ? v.line : ln && ln.name) ? ' selected' : ''}>${H(n)}</option>`).join('')}</select>`;
+    const choose = `<select id="nlq-line" data-nl-keep="no" aria-label="Which cost pays the mortgage" onchange="NLQ.line(this.value)"><option value="">${list.length ? 'Choose the cost' : 'No costs yet'}</option>${list.map(n => `<option${n === (ln ? ln.name : v.line) ? ' selected' : ''}>${H(n)}</option>`).join('')}</select>`;
     const pay = ln && !pick ? `<b>${H(M(ln.pays))}</b><small>${NLP.link('Open the mortgage line', 'NLQ.openLine()')}</small><small>from “${H(ln.name)}”. ${NLP.link('Another cost', 'NLQ.other()')}</small>` : `${choose}<small>${NLP.link('Add the payment to your costs', 'NLQ.addLine()')}</small>`;
     return `<div class="nlq-set"><div class="wide"><div class="nl-chips">${chip(app, 'Appraised value', "NLQ.set('src','app')")}${chip(!app, 'My own estimate', "NLQ.set('src','est')")}</div><span class="nlq-nt">${app ? 'From a bank, a broker or a valuer. Better than a guess.' : 'Use this until you have an appraisal.'}</span></div>
       ${box('value', app ? 'Appraised value' : 'My estimate', v.value, X.sym(), app ? 'on the appraisal' : 'what you think it would sell for')}
@@ -118,21 +120,22 @@
     if(f.unk) return '<section class="nlq-grow"><h2 class="nl-ct">Type what is left on the mortgage</h2><p class="nl-cs">Then you see how much of the home is yours, and how that part grows each year.</p></section>';
     const base = Math.max(f.value, f.owe, 1), own = y => f.value - f.left[y], stuck = f.owe > 0 && f.end == null, y0 = Math.min(year, f.left.length - 1);
     const title = f.own < 0 ? 'You owe more than the home is worth' : !f.owe ? 'The whole home is yours' : stuck ? 'The part you own does not grow to the end' : 'The part you own grows every year', month = f.owe * f.rate / 1200;
-    const say = stuck ? !(f.line && f.line.pays > 0) ? 'Horizon does not know what you pay on the mortgage. Choose the cost that pays it, above.' : f.stops != null ? `The plan stops paying it after ${lab(f.stops)}, with ${M(f.rest)} still left.` : `The interest alone is ${M(month)} a month. Pay more than that.` : `Press a year to see it. The home’s value stays as you typed it.${f.sale && f.left.length < YEARS ? ` You sell it in ${CY + f.sale.y}.` : ''}`;
+    const say = stuck ? !(f.line && f.line.pays > 0) ? 'Horizon does not know what you pay on the mortgage. Choose the cost that pays it, above.' : f.stops != null ? `The plan stops paying it after ${lab(f.stops)}, with ${M(f.rest)} still left.` : month > 1 ? `The interest alone is ${M(month)} a month. Pay more than that.` : 'At this pace it takes more than 60 years. Check that the right cost pays it.' : `Press a year to see it. The home’s value stays as you typed it.${f.sale && f.left.length < YEARS ? ` You sell it in ${CY + f.sale.y}.` : ''}`;
     return `<section class="nlq-grow"><h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">${H(say)}</p><div class="nlq-key"><span><i style="background:#2C8875"></i>You own</span><span><i style="background:#C5CCDF"></i>Mortgage left</span></div>
       <div class="nlq-ch">${f.left.map((l, y) => `<button type="button" id="nlq-y${y}" class="${y === y0 && year ? 'on' : ''}" aria-pressed="${!!year && y === y0}" onclick="NLQ.year(${y})" aria-label="${CY + y}: you own ${pct(own(y), f.value)}%, ${H(M(own(y)))}"><b>${pct(own(y), f.value)}%</b><u><i class="m" style="height:${(Math.min(l, base) / base * 100).toFixed(2)}%"></i><i class="o" style="height:${(Math.max(0, own(y)) / base * 100).toFixed(2)}%"></i></u><em>${CY + y}</em></button>`).join('')}</div></section>`;
   }
   function sell(f, v){
     const s = f.sale, a = `<p class="nlq-age"><label>I sell it when I am <input type="text" inputmode="numeric" id="nlq-age" data-nl-keep="no" value="${H(v.age)}" oninput="NLQ.type('age',this.value)" onchange="NLQ.done()"></label></p>`;
+    if(f.sellAge && !s && !f.unk && !f.why && v.sell) return `<section class="nlq-sell"><h2 class="nl-ct">Does the home count for retirement?</h2><div class="nl-chips">${chip(false, 'No, I keep it', "NLQ.set('sell',false)")}${chip(true, 'Yes, I sell it at an age', "NLQ.set('sell',true)")}</div>${a}<p><b>You planned to sell at ${f.sellAge}. Did you sell it?</b> Until you answer, the sale is not in your retirement odds.</p><p>${NLP.pill('Yes, it is sold', 'NLQ.sold()')} ${NLP.link('Not yet, pick a later age', "NLQ.focus('age')")}</p><p>If it is sold, the home and its mortgage leave your net worth. Then add the money you got to your accounts, and take the mortgage out of your costs.</p></section>`;
     return `<section class="nlq-sell"><h2 class="nl-ct">Does the home count for retirement?</h2><div class="nl-chips">${chip(!v.sell, 'No, I keep it', "NLQ.set('sell',false)")}${chip(v.sell, 'Yes, I sell it at an age', "NLQ.set('sell',true)")}</div>${!v.sell ? '<p><b>Your home is not in your retirement odds.</b> It counts in your net worth only, because you cannot spend a home you live in.</p>'
-      : a + (s ? `<p><b>${s.short ? `Nothing goes into your retirement money at ${s.age}.</b> The price does not cover the ${H(M(s.left))} mortgage left and ${H(M(s.fee))} to sell.` : `About ${H(M(s.real))} goes into your retirement money at ${s.age}.</b> That is the price, minus ${s.left > 0 ? `${H(M(s.left))} mortgage left and ` : ''}${H(M(s.fee))} (3%) to sell.${s.left > 0 && num(state.inflationRate) ? ' The amount is in today’s money.' : ''}`} Tax on the sale is not counted.${f.line ? ` The ${H(f.line.name)} cost stops then too.` : ''}</p>` : '') + `<p>You will need somewhere to live after that. ${NLP.link('Add the rent to your retirement costs', "NLP.view('nl-future','runway')")}, or the odds look too good.</p>`}</section>`;
+      : a + (s ? `<p><b>${s.short ? `Nothing goes into your retirement money at ${s.age}.</b> The price does not cover the ${H(M(s.left))} mortgage left and ${H(M(s.fee))} to sell.` : `About ${H(M(s.real))} goes into your retirement money at ${s.age}.</b> That is ${H(M(f.value))}, minus ${s.left > 0 ? `${H(M(s.left))} mortgage left and ` : ''}${H(M(s.fee))} (3%) to sell.${num(state.inflationRate) ? ' All in today’s money: the price of the home is taken to rise like other prices.' : ''}`} Tax on the sale is not counted.${f.line && (f.end == null || f.end > s.idx) ? ` The ${H(f.line.name)} cost stops then too.` : ''}</p>` : f.why ? '' : f.unk ? '<p><b>The sale is not counted yet.</b> Type what is left on the mortgage first, above.</p>' : '') + `<p>You will need somewhere to live after that. ${NLP.link('Add the rent to your retirement costs', "NLP.view('nl-future','runway')")}, or the odds look too good.</p>`}</section>`;
   }
   // total: { html of the whole net worth below }, drawn by nl/future.js.
   Q.html = total => {
     const f = now(), v = form(), p = pct(f.own, f.value), w = Math.max(28, Math.min(72, p));
     const top = f.wrong ? '<h2 class="nl-ct">What is your home worth?</h2><p class="nl-cs">Type the appraised value and what is left on the mortgage. The rest is worked out for you.</p>'
       : `<h2 class="nl-ct">Your net worth in the home is ${H(M(f.own))}</h2><div class="nlq-eq"><div><span>${worth(f)}</span><b>${H(M(f.value))}</b><small>${H(when(f))}</small></div><i>−</i><div><span>Mortgage owed</span><b>${f.unk ? 'Not typed' : H(M(f.owe))}</b><small>${f.unk ? '<span class="warn">so the sum is too high</span>' : f.owe ? 'left today' : 'nothing left'}</small></div><i>=</i><div class="tot${f.own < 0 ? ' neg' : ''}"><span>Net worth in the home</span><b>${H(M(f.own))}</b><small>${f.unk ? 'before the mortgage' : `${p}% of the value`}</small></div></div>
-        ${f.unk ? '' : `<div class="nlq-own" role="img" aria-label="You own ${p}%, the mortgage is ${pct(f.owe, f.value)}%"><div class="o" style="width:${f.owe ? w : 100}%">You own ${p}%</div>${f.owe ? `<div class="m">Mortgage left ${pct(f.owe, f.value)}%</div>` : ''}</div>`}`;
+        ${f.unk ? '' : p < 0 ? `<div class="nlq-own"><div class="m">The mortgage is ${pct(f.owe, f.value)}% of what the home is worth</div></div>` : `<div class="nlq-own" role="img" aria-label="You own ${p}%, the mortgage is ${pct(f.owe, f.value)}%"><div class="o" style="width:${f.owe ? w : 100}%">You own ${p}%</div>${f.owe ? `<div class="m">Mortgage left ${pct(f.owe, f.value)}%</div>` : ''}</div>`}`;
     return `<div class="nlq">${top}${fields(f, v)}${d ? `<p class="nlq-wait">Not saved yet. ${NLP.pill('Save', 'NLQ.save()', f.why ? 'disabled' : '')} ${NLP.link('Put it back', 'NLQ.drop()')}</p>` : ''}${f.wrong ? '' : chart(f) + sell(f, v)}${total}</div>`;
   };
 
@@ -141,10 +144,10 @@
   Q.overview = rest => {
     const f = now();
     if(f.why) return { headline:H(f.why), graphic:say('Nothing is saved until this is right.'), groups:[], button:{ label:'Put it back', onclick:'NLQ.drop()' } };
-    if(f.wrong) return { headline:'Your home is not counted yet.', graphic:NLP.receipt([['Savings and investments', rest], ['Net worth', rest]], true) + say('Type what the home is worth. It counts in your net worth, not in your retirement odds.'), groups:[], button:{ label:'Start with the value', onclick:"NLQ.focus('value')" } };
+    if(f.wrong) return { headline:f.owe ? 'Only the mortgage is counted.' : 'Your home is not counted yet.', graphic:NLP.receipt([['Savings and investments', rest]].concat(f.owe ? [['Mortgage left', -f.owe]] : [], [['Net worth', rest - f.owe]]), true) + say('Type what the home is worth. It counts in your net worth, not in your retirement odds.'), groups:[], button:{ label:'Start with the value', onclick:"NLQ.focus('value')" } };
     const y = Math.min(year, f.left.length - 1), own = f.value - f.left[y], p = pct(own, f.value), b = f.base.odds, o = f.odds;
     const rows = [[worth(f), f.value], ['Mortgage left', -f.left[y]], ['Net worth in the home', own]].concat(y ? [['More than today', own - f.own]] : []);
-    const odds = f.sale ? `The sale at ${f.sale.age} is counted, about ${H(MS(f.sale.real))}.${b != null && o != null && o !== b ? ` Your odds go from ${b} to ${o} in 100.` : o != null ? ` Your odds are ${o} in 100.` : ''}` : `The home is not counted. You keep it.${b != null && o != null && o !== b ? ` Your odds go from ${b} to ${o} in 100.` : ''}`;
+    const odds = f.sale ? `The sale at ${f.sale.age} is counted, about ${H(MS(f.sale.real))}.${b != null && o != null && o !== b ? ` Your odds go from ${b} to ${o} in 100.` : o != null ? ` Your odds are ${o} in 100.` : ''}` : f.sellAge ? (f.unk ? 'The sale is not counted until you type what is left on the mortgage.' : `You planned to sell at ${f.sellAge}. The sale is not counted until you say if it is sold.`) : `The home is not counted. You keep it.${b != null && o != null && o !== b ? ` Your odds go from ${b} to ${o} in 100.` : ''}`;
     return { headline:y ? `In ${CY + y} you own ${p}% of your home.` : f.unk ? 'Type what is left on the mortgage.' : `You own ${p}% of your home today.`, graphic:NLP.receipt(rows, true) + (y ? '' : `<h3 class="nlx-sec">Your total net worth</h3>` + NLP.receipt([['Savings and investments', rest], ['Net worth in the home', own], ['Net worth', rest + own]], true)) + `<h3 class="nlx-sec">Your retirement odds</h3>` + say(odds), groups:[],
       button:d ? { label:'Save', onclick:'NLQ.save()' } : f.line ? { label:'Open the mortgage line', onclick:'NLQ.openLine()' } : null, links:d ? [{ label:'Put it back', short:'Put it back', onclick:'NLQ.drop()' }] : y ? [{ label:'Back to today', short:'Today', onclick:'NLQ.year(0)' }] : [] };
   };
@@ -157,18 +160,21 @@
   Q.type = (k, v) => { const had = !!d; edit({ [k]:v }); if(had !== !!d) NLP.refreshPanel(); };
   Q.done = () => setTimeout(redraw, 0);   // after the next box has the cursor
   Q.set = (k, v) => { edit({ [k]:v }); redraw(); };
-  Q.line = v => { pick = false; edit({ line:v, lt:1 }); redraw(); };
+  Q.line = v => { pick = false; edit({ line:v }); redraw(); };
   Q.other = () => { pick = true; NLP.renderPage(P); Q.focus('line'); };
   Q.year = y => { year = y === year ? 0 : y; redraw(); };
   Q.drop = () => { d = null; pick = false; redraw(); };
   Q.focus = id => setTimeout(() => { const e = document.getElementById('nlq-' + id); if(e){ e.scrollIntoView({ block:'center' }); e.focus({ preventScroll:true }); if(e.select) e.select(); } }, 80);
-  Q.openLine = () => { const l = hzMortgage(); if(l) NLE.open(l.id); };
+  Q.openLine = () => { const l = now().line || hzMortgage(); if(l) NLE.open(l.id); };
+  Q.sold = () => { const l = hzMortgage(); d = null; pick = false; NLP.record('Your home is sold', s => { if(l && (s.lineEnds || {})[l.id]) hzSetEnd(s, 'expenses', l.name, null); s.home = { line:'' }; }); redraw(); };
+  // A mortgage typed before Horizon kept its month is paid down from now on.
+  setTimeout(() => { const h = state.home; if(h && Number(h.mortgage) > 0 && !h.mAt) h.mAt = keyOf(NOW()); }, 3500);
   Q.addLine = () => { NLM.addLine(); const n = document.getElementById('nlm-name'); if(n && !n.value) n.value = 'Mortgage'; };
   Q.save = () => {
-    if(!d) return; form(); const r = read(d), b = saved(), v = d; if(r.why){ NLP.toast(r.why, 'warn'); return; }
+    if(!d) return; const v = form(), r = read(v), b = saved(), was = d; if(r.why){ NLP.toast(r.why, 'warn'); return; }
     const say = []; if(v.value !== b.value) say.push(`worth ${M(r.value)}`); if(v.owe !== b.owe && r.owe != null) say.push(`mortgage left ${M(r.owe)}`); if(v.rate !== b.rate) say.push(`interest ${rateTxt(r.rate)}%`);
     if(r.line !== b.line) say.push(r.line ? `paid by “${r.line}”` : 'no cost pays it'); if(v.sell !== b.sell || (v.sell && v.age !== b.age)) say.push(v.sell ? `sold at ${r.age}` : 'kept, not sold'); if(!say.length) say.push(r.src === 'app' ? `appraised in ${NLP.monthLabel(r.at)}` : 'my own estimate');
-    d = null; pick = false; if(NLP.record(`Your home: ${say.join(', ')}`, s => put(s, r)) === false) d = v;
+    d = null; pick = false; if(NLP.record(`Your home: ${say.join(', ')}`, s => put(s, r)) === false) d = was;
     if(window.NLF && NLF.savFollow) NLF.savFollow(); redraw();
   };
   // In the mortgage line's own editor: it is the same loan.

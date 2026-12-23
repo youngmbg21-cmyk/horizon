@@ -184,7 +184,7 @@
       });
     }
     // An income that ends leaves a later year short: the odds do not show it, so say it here.
-    const gap = window.NLE ? NLE.shortFrom() : null, stop = gap && NLE.live().find(x => x.list === 'income' && x.e.idx != null);
+    const gap = window.NLE ? NLE.shortFrom() : null, gone = gap ? NLE.all().filter(x => x.list === 'income' && x.e.idx != null && x.e.idx < gap.year * 12 + 11) : [], stop = gone.reduce((t, x) => t + x.amount, 0) >= (gap ? gap.amount : 0) - .5 && gone.length ? gone.reduce((a, b) => b.e.idx >= a.e.idx ? b : a) : null;
     if(stop) out.push({
       id:'endshort', text:`${gap.year} runs short when ${stop.name} stops`, detail:`${NLP.money(Math.round(gap.amount))} short each month that year`,
       head:`${stop.name} stops after ${NLP.monthLabel(stop.e.end)}, and ${gap.year} runs short.`, why:'Your odds above still count your full saving that year, so they look better than they are.',
