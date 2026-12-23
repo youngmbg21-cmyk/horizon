@@ -197,7 +197,7 @@
   function marks(){
     const b = base(), tr = trying(), set = (s, t) => { const e = $(s); if(e) e.textContent = t; };
     const box1 = $('.v1'); if(box1 && box1 !== document.activeElement) box1.value = X.shown(T.save ?? b.save).toLocaleString('en-GB').replace(/,/g, '\u00a0');
-    const sh = $('.sh'); if(sh){ const g = T.save != null && T.save > b.save ? C.gap : null; sh.hidden = !g; sh.textContent = !g ? '' : g.same ? `${kr(g.gap)} short every month` : g.n === 1 ? `${kr(g.gap)} short in ${mon(g.key)}` : `short in ${g.n} months, up to ${kr(g.gap)}`; } set('.v2', String(T.age ?? b.age)); host.querySelectorAll('[data-h]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.h === '1') === !!T.pay)));
+    const sh = $('.sh'); if(sh){ const g = T.save != null && T.save > b.save ? C.gap : null; sh.hidden = !g; sh.textContent = !g ? '' : g.same ? `${NLP.money(g.gap)} short every month` : g.n === 1 ? `${NLP.money(g.gap)} short in ${mon(g.key)}` : `short in ${g.n} months, up to ${NLP.money(g.gap)}`; } set('.v2', String(T.age ?? b.age)); host.querySelectorAll('[data-h]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.h === '1') === !!T.pay)));
     $('.rs').hidden = !tr; $('.as').innerHTML = tr ? '<span class="am">Trying a change, not saved</span>' : `From your plan, ${H(new Date().toLocaleDateString('en-GB', { day:'numeric', month:'short' }))}`;
   }
   function draw(){ if(!host || !host.isConnected) return; tiles(); table(); chart(); bottom(); marks(); }

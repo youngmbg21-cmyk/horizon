@@ -137,7 +137,7 @@
     T('add-account', 'Add an account that grows', { p:'nl-future', tab:'accounts' }, ['add an account','new account','add investment','add savings account','add isk','add brokerage','add stocks','add a fund','nytt konto','lagg till konto']),
     T('minpension', 'Bring in pensions from minPension', { p:'nl-future', tab:'accounts' }, ['minpension','min pension file','minpension file','pension statement','pension forecast file','bring in my pensions','import my pensions','import pensions','bring in from minpension','hamta fran minpension','importera pension','pensionsprognos']),
     T('add-pension', 'Add a pension', { p:'nl-future', tab:'accounts' }, ['add a pension','new pension','state pension','work pension','itp','allman pension','tjanstepension','lagg till pension']),
-    T('networth', 'See your net worth, with your home', { p:'nl-future', tab:'networth' }, ['net worth','what we own','value of my home','add my home','my mortgage balance','what is left on my mortgage','how much of my home i own','how much of the house do i own','type the appraised value','appraised value of my home','when is my mortgage paid off','nettoformogenhet','vad ager vi','hur mycket ager jag av huset','vad ar mitt hem vart','nar ar bolanet betalt','kvar pa bolanet']),
+    T('networth', 'See your net worth, with your home', { p:'nl-future', tab:'networth' }, ['net worth','what we own','value of my home','what is my house worth','what is my home worth','how much is my house worth','bolan','bolanet','mitt bolan','add my home','my mortgage balance','what is left on my mortgage','how much of my home i own','how much of the house do i own','type the appraised value','appraised value of my home','when is my mortgage paid off','nettoformogenhet','vad ager vi','hur mycket ager jag av huset','vad ar mitt hem vart','nar ar bolanet betalt','kvar pa bolanet']),
     T('sell-home', 'Count the sale of your home in retirement', { p:'nl-future', tab:'networth' }, ['sell my home','sell the house','sell my house when i retire','count my home in retirement','use my home for retirement','salja huset','salja bostaden','salja mitt hem']),
     T('saved', 'Add what you have saved so far', { p:'nl-future', tab:'accounts', row:'sav' }, ['saved so far','my current savings','current savings','add my current savings','add my savings','starting savings','savings i already have','already saved','savings balance','nuvarande sparande','sparat hittills','mitt sparande nu','lagg till sparande','lagga till mitt sparande','lagger jag till mitt sparande']),
     T('growth', 'Change how fast your savings grow', { p:'nl-future', tab:'accounts', row:'sav' }, ['savings growth','growth rate','return rate','expected return','interest rate on savings','change growth','avkastning','tillvaxt']),
@@ -376,6 +376,10 @@
     if(!q.length) return null;
     // a) place words: the whole request is a place
     const joined = q.join(' ');
+    // "my home" is the home you own; "home" alone is Today. The Fun Fund's chart is on Next 12 months.
+    const bare = s.replace(/^((open|show( me)?|see|go to|take me to|visa|oppna|ga till) )/, '');
+    if(/^(my|our|mitt|vart) (home|hem)$/.test(bare)) return { kind:'go', pl:{ p:'nl-future', tab:'networth' }, doing };
+    if(/^(the |my |our )?fun fund (chart|graph|growth)$/.test(bare) || /^show me the fun fund$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'forecast' }, doing };
     const pw = placePhr.find(x => x.phr.includes(joined)) || placePhr.find(x => x.phr.some(p => p.split(' ').length === q.length && p.split(' ').every((t, i) => typo(t, q[i]))));
     if(pw) return { kind:'go', pl:pw.pl, doing };
     // b) things inside pages

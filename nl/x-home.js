@@ -19,11 +19,14 @@
     age:String(h.sellAge || (num(state.retirementAge) > age0() ? num(state.retirementAge) : age0() + 1)), src:h.value ? h.src : 'app', am:at[1] - 1, ay:at[0], line:h.line ? h.line.name : '', sell:!!h.sellAge, r:X.rate() }; };
   // Another currency was chosen meanwhile: what was typed is worth the same.
   const form = () => { if(d && d.r !== X.rate()){ const k = X.rate() / d.r; ['value','owe'].forEach(f => { const n = parseMoney(d[f]); if(/\d/.test(d[f]) && isFinite(n)) d[f] = Math.round(n * k).toLocaleString('en-GB').replace(/,/g, '\u00a0'); }); d.r = X.rate(); } return d || saved(); };
-  const edit = o => { d = Object.assign({}, form(), o); if(JSON.stringify(d) === JSON.stringify(saved())) d = null; };
+  const edit = o => { d = Object.assign({}, form(), o); if(JSON.stringify(Object.assign({}, d, { lt:undefined })) === JSON.stringify(saved())) d = null; };
   const amount = raw => { const t = String(raw).trim(); if(!t) return null; if(!/\d/.test(t)) return NaN; const n = parseMoney(t); return isFinite(n) ? Math.round(n / X.rate() * 100) / 100 : NaN; };
+  // The total net worth further down the page counts what is typed as well.
+  Q.tried = fn => { const r = d && read(d); return r && !r.why ? NLP.whatIf(s => put(s, r), fn) : fn(); };
+  Q.waiting = () => !!d;
   // The boxes as numbers, or why they cannot be saved.
   function read(f){
-    const was = saved(), h = hzHome(), r = { src:f.src, line:f.line, sell:f.sell };
+    const was = saved(), h = hzHome(), r = { src:f.src, line:f.lt ? f.line : was.line, sell:f.sell };   // a mortgage line added meanwhile counts, unless another was chosen
     r.value = f.value === was.value ? h.value : amount(f.value); r.owe = f.owe === was.owe ? (f.owe === '' ? null : h.owe) : amount(f.owe);
     if(r.value == null || !(r.value > 0)) return { why:'Type what the home is worth.' };
     if(r.owe != null && !(r.owe >= 0)) return { why:'What is left on the mortgage is an amount, or 0.' };
@@ -52,7 +55,7 @@
   function figures(plain){
     const h = hzHome(), s = hzSale(), now = NOW(), wrong = !h.value; let odds = null; if(plain !== true) try { const m = getMonteCarlo(); odds = m && m.pct; } catch(_){}
     const e = h.linked ? hzEndOf('expenses', h.line.name) : null, n = s ? Math.min(YEARS, s.y + 1) : YEARS;
-    return { value:h.value, src:h.src, at:h.at, owe:h.owe, rate:num(h.rate), end:h.end, own:h.value - h.owe, line:h.line && { id:h.line.id, name:h.line.name, pays:h.line.pays }, wrong, stops:e && e.stops, rest:e && e.rest,
+    return { value:h.value, src:h.src, at:h.at, owe:h.owe, rate:num(h.rate), end:h.end, own:h.value - h.owe, line:h.line && { id:h.line.id, name:h.line.name, pays:h.line.pays }, wrong, dated:!h.linked && h.line && ((state.lineEnds || {})[h.line.id] || {}).end || null, stops:e && e.stops, rest:e && e.rest,
       left:Array.from({ length:n }, (_, y) => h.left(now + y * 12)), sale:s && Object.assign({}, s), sellAge:h.sellAge, odds,
       // A cost pays a mortgage, but what is left was never typed: say so, do not call it paid.
       unk:!!h.value && !h.linked && !h.owe && !!h.line && h.line.pays > 0 && !(state.home && state.home.mortgage === 0) };
@@ -74,18 +77,18 @@
   const face = plain => plain ? figures(true) : now();
   function kOwn(f, go){
     const p = pct(f.own, f.value);
-    return NLP.kpi({ id:f.wrong ? undefined : 'own', icon:'office-building', tone:f.wrong ? 'amber' : p < 0 ? 'ruby' : 'steel', label:'My part of the home', value:f.wrong ? 'Not typed' : p + '%', note:f.wrong ? 'add what it is worth' : p < 0 ? 'you owe more than it is worth' : go ? 'press to see it grow' : 'of what it is worth', noteTone:f.wrong ? 'amber' : p < 0 ? 'ruby' : 'green', graphic:NLP.track([Math.max(0, p), '#2C8875']), go });
+    return NLP.kpi({ id:f.wrong ? undefined : 'own', icon:'office-building', tone:f.wrong ? 'amber' : p < 0 ? 'ruby' : 'steel', label:'My part of the home', value:f.wrong ? 'Not typed' : f.unk ? 'Not known' : p + '%', note:f.wrong ? 'add what it is worth' : f.unk ? 'type what is left to pay' : p < 0 ? `you owe ${MS(-f.own)} more than it is worth` : `${MS(f.own)} of ${MS(f.value)}`, noteTone:f.wrong || f.unk ? 'amber' : p < 0 ? 'ruby' : 'green', graphic:NLP.track([f.unk ? 0 : Math.max(0, p), '#2C8875']), go });
   }
   function kEnd(f, go){
     if(f.wrong && !f.owe) return null;
-    const sold = f.sale && (f.end == null || f.end > f.sale.idx), paid = !f.owe && !f.unk, no = !paid && !sold && f.end == null, pays = f.line && f.line.pays > 0;
-    return NLP.kpi({ id:'mend', icon:'calendar', tone:no ? pays && !f.unk ? 'ruby' : 'amber' : 'green', label:'Mortgage paid off', value:paid ? 'Paid' : sold ? lab(f.sale.idx) : no ? f.unk ? 'Not known' : pays ? 'Never' : 'Not known' : lab(f.end), note:paid ? 'nothing left to pay' : sold ? 'when you sell the home' : no ? f.unk ? 'type what is left on it' : !pays ? 'choose the cost that pays it' : f.stops != null ? 'the plan stops paying it' : 'the payment is too small' : `when you are ${ageAt(f.end)}`,
-      noteTone:no ? pays && !f.unk ? 'ruby' : 'amber' : 'green', graphic:NLP.track([paid ? 100 : no ? 0 : Math.max(8, 100 - ((sold ? f.sale.idx : f.end) - NOW()) / 3.6), C.g]), go });
+    const sold = f.sale && (f.end == null || f.end > f.sale.idx), paid = !f.owe && !f.unk, dated = f.unk && f.dated ? f.dated.split('-').reduce((y, m) => y * 12 + +m - 1) : null, no = !paid && !sold && f.end == null && dated == null, pays = f.line && f.line.pays > 0;
+    return NLP.kpi({ id:'mend', icon:'calendar', tone:no ? pays && !f.unk ? 'ruby' : 'amber' : 'green', label:'Mortgage paid off', value:paid ? 'Paid' : sold ? lab(f.sale.idx) : no ? f.unk ? 'Not known' : pays ? 'Never' : 'Not known' : lab(dated ?? f.end), note:paid ? 'nothing left to pay' : sold ? 'when you sell the home' : no ? f.unk ? 'type what is left on it' : !pays ? 'choose the cost that pays it' : f.stops != null ? 'the plan stops paying it' : 'the payment is too small' : dated != null ? 'from the line in your costs' : `when you are ${ageAt(f.end)}`,
+      noteTone:no ? pays && !f.unk ? 'ruby' : 'amber' : 'green', graphic:NLP.track([paid ? 100 : no ? 0 : Math.max(8, 100 - ((sold ? f.sale.idx : dated ?? f.end) - NOW()) / 3.6), C.g]), go });
   }
   Q.cards = () => { const f = face(true), go = "NLP.view('nl-future','networth')"; return [kOwn(f, go), kEnd(f, go)]; };
   NLP.kpiRow('nl-future/networth', () => {
     const f = face(state.activePanel !== P), o = pct(f.owe, f.value);
-    return [kOwn(f), f.wrong ? null : NLP.kpi({ icon:'credit-card', tone:f.owe || f.unk ? 'amber' : 'green', label:'Still owed', value:f.unk ? 'Not typed' : o + '%', note:f.unk ? 'type what is left' : 'of what it is worth', noteTone:f.owe || f.unk ? 'amber' : 'green', graphic:NLP.track([Math.min(100, o), '#E0A33C']) }), kEnd(f),
+    return [kOwn(f), f.wrong ? null : NLP.kpi({ icon:'credit-card', tone:f.owe || f.unk ? 'amber' : 'green', label:'Still owed', value:f.unk ? 'Not typed' : o + '%', note:f.unk ? 'type what is left' : `${MS(f.owe)} of ${MS(f.value)}`, noteTone:f.owe || f.unk ? 'amber' : 'green', graphic:NLP.track([Math.min(100, o), '#E0A33C']) }), kEnd(f),
       NLP.kpi({ icon:'chequered-flag', tone:f.sale ? 'green' : 'steel', label:'In retirement odds', value:f.sale ? `From ${f.sale.age}` : 'No', note:f.sale ? 'you sell it then' : f.wrong ? 'the home is not counted' : 'you keep the home', noteTone:f.sale ? 'green' : 'grey', graphic:NLP.track([f.sale ? 100 : 0, C.s]) })];
   });
 
@@ -94,7 +97,7 @@
   const chip = (on, label, call) => `<button type="button" class="nl-gp${on ? ' on' : ''}" aria-pressed="${!!on}" onclick="${call}">${H(label)}</button>`;
   function fields(f, v){
     const app = v.src === 'app', at = keyOf(v.ay * 12 + v.am), ln = f.line, list = (state.baseExpenses || []).map(x => x.name).filter(Boolean);
-    const choose = `<select id="nlq-line" data-nl-keep="no" aria-label="Which cost pays the mortgage" onchange="NLQ.line(this.value)"><option value="">${list.length ? 'Choose the cost' : 'No costs yet'}</option>${list.map(n => `<option${n === v.line ? ' selected' : ''}>${H(n)}</option>`).join('')}</select>`;
+    const choose = `<select id="nlq-line" data-nl-keep="no" aria-label="Which cost pays the mortgage" onchange="NLQ.line(this.value)"><option value="">${list.length ? 'Choose the cost' : 'No costs yet'}</option>${list.map(n => `<option${n === (v.lt ? v.line : ln && ln.name) ? ' selected' : ''}>${H(n)}</option>`).join('')}</select>`;
     const pay = ln && !pick ? `<b>${H(M(ln.pays))}</b><small>${NLP.link('Open the mortgage line', 'NLQ.openLine()')}</small><small>from “${H(ln.name)}”. ${NLP.link('Another cost', 'NLQ.other()')}</small>` : `${choose}<small>${NLP.link('Add the payment to your costs', 'NLQ.addLine()')}</small>`;
     return `<div class="nlq-set"><div class="wide"><div class="nl-chips">${chip(app, 'Appraised value', "NLQ.set('src','app')")}${chip(!app, 'My own estimate', "NLQ.set('src','est')")}</div><span class="nlq-nt">${app ? 'From a bank, a broker or a valuer. Better than a guess.' : 'Use this until you have an appraisal.'}</span></div>
       ${box('value', app ? 'Appraised value' : 'My estimate', v.value, X.sym(), app ? 'on the appraisal' : 'what you think it would sell for')}
@@ -102,12 +105,20 @@
       ${box('owe', 'Left on the mortgage', v.owe, X.sym(), 'from your bank')}
       ${box('rate', 'Interest', v.rate, '%', v.rate === '' && f.owe > 0 ? '<span class="warn">type it, or the loan looks too cheap</span>' : 'a year')}
       <div class="nlq-pay">You pay each month${pay}</div>
+      ${dateSay(f)}
       ${f.why ? `<p class="wide nlq-why" role="alert">${H(f.why)}</p>` : ''}</div>`;
   }
+  // The cost line says a date of its own: say which of the two counts before it is saved.
+  function dateSay(f){
+    const at = f.base.dated; if(!at || !f.line || !(state.lineEnds || {})[f.line.id]) return '';
+    const t = f.owe > 0 ? f.end != null ? `Your “${f.line.name}” line says it ends in ${NLP.monthLabel(at)}. With what is left here, it is paid off in ${lab(f.end)}. If you save, ${lab(f.end)} is used in both places.` : `Your “${f.line.name}” line says it ends in ${NLP.monthLabel(at)}, but with what is left here the payment never clears it.` : `Your “${f.line.name}” line ends in ${NLP.monthLabel(at)}. Type what is left, and Horizon checks that date for you.`;
+    return `<p class="wide nlq-nt warn">${H(t)}</p>`;
+  }
   function chart(f){
+    if(f.unk) return '<section class="nlq-grow"><h2 class="nl-ct">Type what is left on the mortgage</h2><p class="nl-cs">Then you see how much of the home is yours, and how that part grows each year.</p></section>';
     const base = Math.max(f.value, f.owe, 1), own = y => f.value - f.left[y], stuck = f.owe > 0 && f.end == null, y0 = Math.min(year, f.left.length - 1);
-    const title = f.unk ? 'Type what is left on the mortgage' : !f.owe ? 'The whole home is yours' : stuck ? 'The part you own does not grow to the end' : 'The part you own grows every year', month = f.owe * f.rate / 1200;
-    const say = f.unk ? 'Then you see how the part you own grows each year.' : stuck ? !(f.line && f.line.pays > 0) ? 'Horizon does not know what you pay on the mortgage. Choose the cost that pays it, above.' : f.stops != null ? `The plan stops paying it after ${lab(f.stops)}, with ${M(f.rest)} still left.` : `The interest alone is ${M(month)} a month. Pay more than that.` : `Press a year to see it. The home’s value stays as you typed it.${f.sale && f.left.length < YEARS ? ` You sell it in ${CY + f.sale.y}.` : ''}`;
+    const title = f.own < 0 ? 'You owe more than the home is worth' : !f.owe ? 'The whole home is yours' : stuck ? 'The part you own does not grow to the end' : 'The part you own grows every year', month = f.owe * f.rate / 1200;
+    const say = stuck ? !(f.line && f.line.pays > 0) ? 'Horizon does not know what you pay on the mortgage. Choose the cost that pays it, above.' : f.stops != null ? `The plan stops paying it after ${lab(f.stops)}, with ${M(f.rest)} still left.` : `The interest alone is ${M(month)} a month. Pay more than that.` : `Press a year to see it. The home’s value stays as you typed it.${f.sale && f.left.length < YEARS ? ` You sell it in ${CY + f.sale.y}.` : ''}`;
     return `<section class="nlq-grow"><h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">${H(say)}</p><div class="nlq-key"><span><i style="background:#2C8875"></i>You own</span><span><i style="background:#C5CCDF"></i>Mortgage left</span></div>
       <div class="nlq-ch">${f.left.map((l, y) => `<button type="button" id="nlq-y${y}" class="${y === y0 && year ? 'on' : ''}" aria-pressed="${!!year && y === y0}" onclick="NLQ.year(${y})" aria-label="${CY + y}: you own ${pct(own(y), f.value)}%, ${H(M(own(y)))}"><b>${pct(own(y), f.value)}%</b><u><i class="m" style="height:${(Math.min(l, base) / base * 100).toFixed(2)}%"></i><i class="o" style="height:${(Math.max(0, own(y)) / base * 100).toFixed(2)}%"></i></u><em>${CY + y}</em></button>`).join('')}</div></section>`;
   }
@@ -120,8 +131,8 @@
   Q.html = total => {
     const f = now(), v = form(), p = pct(f.own, f.value), w = Math.max(28, Math.min(72, p));
     const top = f.wrong ? '<h2 class="nl-ct">What is your home worth?</h2><p class="nl-cs">Type the appraised value and what is left on the mortgage. The rest is worked out for you.</p>'
-      : `<h2 class="nl-ct">Your net worth in the home is ${H(M(f.own))}</h2><div class="nlq-eq"><div><span>${worth(f)}</span><b>${H(M(f.value))}</b><small>${H(when(f))}</small></div><i>−</i><div><span>Mortgage owed</span><b>${f.unk ? 'Not typed' : H(M(f.owe))}</b><small>${f.unk ? '<span class="warn">so this looks too high</span>' : f.owe ? 'left today' : 'nothing left'}</small></div><i>=</i><div class="tot${f.own < 0 ? ' neg' : ''}"><span>Net worth in the home</span><b>${H(M(f.own))}</b><small>${p}% of the value</small></div></div>
-        <div class="nlq-own" role="img" aria-label="You own ${p}%, the mortgage is ${pct(f.owe, f.value)}%"><div class="o" style="width:${f.owe ? w : 100}%">You own ${p}%</div>${f.owe ? `<div class="m">Mortgage left ${pct(f.owe, f.value)}%</div>` : ''}</div>`;
+      : `<h2 class="nl-ct">Your net worth in the home is ${H(M(f.own))}</h2><div class="nlq-eq"><div><span>${worth(f)}</span><b>${H(M(f.value))}</b><small>${H(when(f))}</small></div><i>−</i><div><span>Mortgage owed</span><b>${f.unk ? 'Not typed' : H(M(f.owe))}</b><small>${f.unk ? '<span class="warn">so the sum is too high</span>' : f.owe ? 'left today' : 'nothing left'}</small></div><i>=</i><div class="tot${f.own < 0 ? ' neg' : ''}"><span>Net worth in the home</span><b>${H(M(f.own))}</b><small>${f.unk ? 'before the mortgage' : `${p}% of the value`}</small></div></div>
+        ${f.unk ? '' : `<div class="nlq-own" role="img" aria-label="You own ${p}%, the mortgage is ${pct(f.owe, f.value)}%"><div class="o" style="width:${f.owe ? w : 100}%">You own ${p}%</div>${f.owe ? `<div class="m">Mortgage left ${pct(f.owe, f.value)}%</div>` : ''}</div>`}`;
     return `<div class="nlq">${top}${fields(f, v)}${d ? `<p class="nlq-wait">Not saved yet. ${NLP.pill('Save', 'NLQ.save()', f.why ? 'disabled' : '')} ${NLP.link('Put it back', 'NLQ.drop()')}</p>` : ''}${f.wrong ? '' : chart(f) + sell(f, v)}${total}</div>`;
   };
 
@@ -146,7 +157,7 @@
   Q.type = (k, v) => { const had = !!d; edit({ [k]:v }); if(had !== !!d) NLP.refreshPanel(); };
   Q.done = () => setTimeout(redraw, 0);   // after the next box has the cursor
   Q.set = (k, v) => { edit({ [k]:v }); redraw(); };
-  Q.line = v => { pick = false; edit({ line:v }); redraw(); };
+  Q.line = v => { pick = false; edit({ line:v, lt:1 }); redraw(); };
   Q.other = () => { pick = true; NLP.renderPage(P); Q.focus('line'); };
   Q.year = y => { year = y === year ? 0 : y; redraw(); };
   Q.drop = () => { d = null; pick = false; redraw(); };
@@ -156,7 +167,7 @@
   Q.save = () => {
     if(!d) return; form(); const r = read(d), b = saved(), v = d; if(r.why){ NLP.toast(r.why, 'warn'); return; }
     const say = []; if(v.value !== b.value) say.push(`worth ${M(r.value)}`); if(v.owe !== b.owe && r.owe != null) say.push(`mortgage left ${M(r.owe)}`); if(v.rate !== b.rate) say.push(`interest ${rateTxt(r.rate)}%`);
-    if(v.line !== b.line) say.push(v.line ? `paid by “${v.line}”` : 'no cost pays it'); if(v.sell !== b.sell || (v.sell && v.age !== b.age)) say.push(v.sell ? `sold at ${r.age}` : 'kept, not sold'); if(!say.length) say.push(r.src === 'app' ? `appraised in ${NLP.monthLabel(r.at)}` : 'my own estimate');
+    if(r.line !== b.line) say.push(r.line ? `paid by “${r.line}”` : 'no cost pays it'); if(v.sell !== b.sell || (v.sell && v.age !== b.age)) say.push(v.sell ? `sold at ${r.age}` : 'kept, not sold'); if(!say.length) say.push(r.src === 'app' ? `appraised in ${NLP.monthLabel(r.at)}` : 'my own estimate');
     d = null; pick = false; if(NLP.record(`Your home: ${say.join(', ')}`, s => put(s, r)) === false) d = v;
     if(window.NLF && NLF.savFollow) NLF.savFollow(); redraw();
   };
@@ -174,6 +185,7 @@ html.nl .nlq input, html.nl .nlq-set select { font:500 17px var(--nl-sans); bord
 html.nl .nlq input:focus-visible, html.nl .nlq-set select:focus-visible { outline:2px solid var(--nl-accent); outline-offset:2px; }
 html.nl .nlq-set small { display:block; margin-top:4px; } html.nl .nlq-pay b { display:block; font:500 17px/1.3 var(--nl-sans); color:var(--nl-ink); padding:13px 0 4px; } html.nl .nlq .warn { color:#8A5A0A; } html.nl .nlq-why { color:#A8322A; font-weight:500; }
 html.nl .nlq-wait { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:-12px 0 24px; padding:10px 14px; border-radius:10px; background:#FBF3E3; color:#6B4606; font-weight:500; } html.nl .nlq-wait .nl-gp { background:var(--nl-ink); color:#fff; } html.nl .nlq-wait .nl-gp:disabled { opacity:.45; }
+html.nl.nl-phone .nlq-wait { position:sticky; bottom:calc(var(--nl-sheet-closed, 132px) + 66px); z-index:5; box-shadow:0 4px 16px rgba(0,0,0,.14); }
 html.nl .nlq-key { display:flex; gap:18px; font-size:13px; color:var(--nl-quiet); margin-top:8px; } html.nl .nlq-key i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:7px; vertical-align:-1px; }
 html.nl .nlq-ch { display:flex; gap:5px; height:clamp(230px,30vh,420px); margin-top:14px; align-items:stretch; }
 html.nl .nlq-ch button { all:unset; box-sizing:border-box; cursor:pointer; flex:1; min-width:0; display:flex; flex-direction:column; text-align:center; font-size:12px; color:var(--nl-detail); border-radius:6px; padding-top:4px; } html.nl .nlq-ch button:hover { background:#F3F8F6; } html.nl .nlq-ch button.on { background:var(--nl-chosen); color:var(--nl-ink); font-weight:600; } html.nl .nlq-ch button:focus-visible { outline:2px solid var(--nl-accent); }

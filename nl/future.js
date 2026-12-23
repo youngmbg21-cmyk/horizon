@@ -743,9 +743,9 @@
     const st = U(), proj = getProjection(), list = pots(), ra = state.retirementAge, hm = homeOf();
     const series = list.map(x => ({ id:x.id, name:x.name, col:x.col, vals:proj.map((p, y) => fromNom(x.id === 'sav' ? p.appSavings : (p.perAccount || {})[x.id] || 0, y)) }));
     if(proj.some(p => p.home)) series.push({ id:'home', name:'Home, sold', col:'#2C8875', vals:proj.map((p, y) => fromNom(p.home || 0, y)) });
-    const grow = proj.length > 1 ? NLP.card(null, null, `<h2 class="nl-ct">Where you’re going, to ${ra}</h2><p class="nl-cs">Each account, stacked, in ${lens()}. An estimate.</p>${NLP.chartBox((w, h) => accChart(w, h, proj, series), 240, 'Accounts growing to retirement')}`) : '';
-    const n = nwNow();
-    return NLQ.html(`<section class="nlq-tot"><h2 class="nl-ct">Your total net worth is ${H(M(n.total))}</h2><p class="nl-cs">${hm.value || hm.mortgage ? 'Your savings, investments and the part of the home that is yours.' : 'Your savings and investments. The home is not counted yet.'}</p><div class="nl-two nlf-two">${nwCard()}${grow}</div></section>`);
+    const grow = proj.length > 1 ? NLP.card(null, null, `<h2 class="nl-ct">Where you’re going, to ${ra}</h2><p class="nl-cs">Each account, stacked, in ${lens()}. An estimate.${hm.value && !proj.some(p => p.home) ? ' The home is not in it, because you keep it.' : ''}</p>${NLP.chartBox((w, h) => accChart(w, h, proj, series), 240, 'Accounts growing to retirement')}`) : '';
+    const n = NLQ.tried(nwNow), hw = NLQ.tried(homeOf), wait = NLQ.waiting();
+    return NLQ.html(`<section class="nlq-tot"><h2 class="nl-ct">Your total net worth is ${H(M(n.total))}</h2><p class="nl-cs">${wait ? 'With what you typed above, which is not saved yet. ' : ''}${hw.value || hw.mortgage ? 'Your savings, investments and the part of the home that is yours.' : 'Your savings and investments. The home is not counted yet.'}</p><div class="nl-two nlf-two">${nwCard()}${grow}</div></section>`);
   }
   function accChart(w, h, proj, series){
     const n = proj.length, ages = proj.map(p => p.age);
@@ -893,7 +893,7 @@
     const mc = mcNow(); if(!mc) return { headline:n.runoutAge ? `Your money runs out at ${n.runoutAge}.` : `Your money lasts past ${le}.`, groups:[], button:{ label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
     const sure = mcSurer(), moved = movedGroup(), gap = window.NLE ? NLE.shortFrom() : null;
     return { headline:`In ${mc.pct} of 100 futures, your money lasts to ${le}.`,
-      graphic:`${NLF.dots(mc.pct)}<p class="nl-say" style="margin-top:8px">One dot is one possible future, with good and bad market years. Amber runs out${mc.badRunout ? `, at about ${mc.badRunout} in a bad run` : ''}.</p>`,
+      graphic:`${NLF.dots(mc.pct)}<p class="nl-say" style="margin-top:8px">One dot is one possible future, with good and bad market years. Amber runs out${mc.badRunout ? `, at about ${mc.badRunout} in a bad run` : ''}.</p>${hzSale() ? `<p class="nl-say">These odds count ${hzSale().real > 0 ? `about ${H(MS(hzSale().real))} from ` : ''}selling your home at ${hzSale().age}. ${NLP.link('Your home', "NLP.view('nl-future','networth')")}</p>` : ''}`,
       groups:[gap ? { title:'Look at this first', rows:[{ text:`${gap.year} runs short by ${H(M(gap.amount))} a month`, badge:{ text:'Look', kind:'amber' }, why:'These odds still count on your full saving that year, so they may look better than they are.', link:{ label:'Open Years ahead', onclick:"NLP.view('nl-money','years')" } }] } : null, moved, sure.length ? { title:'What would make it surer', rows:sure.map(x => ({ text:H(x.d.label), badge:{ text:String(x.pct), kind:x.pct > mc.pct ? 'green' : 'grey' }, link:{ label:'Try it', onclick:`NLC.try('${x.d.key}')` } })) } : null].filter(Boolean),
       button:{ label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
   }
