@@ -46,10 +46,11 @@
     });
     const year = yearM ? +yearM[1] : (inY ? CY + (+inY[1]) : null);
     // "kr" / "SEK" / "mkr" written by the person means kronor, whatever currency is shown.
+    const kr = v => X.sym() === 'kr' ? v / X.rate() : fromSEK(v);
     const inKr = /\d\s*(kr|sek|kronor|mkr|tkr)\b|\b(kr|sek)\s*\d/.test(t);
-    if(best && year && year >= CY){ g.type = 'sum'; g.amount = Math.round(inKr ? best : best / X.rate()); g.year = year; return g; }
+    if(best && year && year >= CY){ g.type = 'sum'; g.amount = Math.round(inKr ? kr(best) : best / X.rate()); g.year = year; return g; }
     // "Save 3 000 kr more a month": the saving to reach is fixed on the day it is said.
-    const moreM = /\b(?:save|spara)\b.*?(\d[\d\s.,]*).*\b(?:more|mer)\b/.exec(t); if(moreM){ const n = Number(moreM[1].replace(/[^\d]/g, '')); if(n > 0){ g.type = 'save'; g.amount = Math.round(X.figNow().save + (inKr ? n : n / X.rate())); g.said = words; return g; } }
+    const moreM = /\b(?:save|spara)\b.*?(\d[\d\s.,]*).*\b(?:more|mer)\b/.exec(t); if(moreM){ const n = Number(moreM[1].replace(/[^\d]/g, '')); if(n > 0){ g.type = 'save'; g.amount = Math.round(X.figNow().save + (inKr ? kr(n) : n / X.rate())); g.said = words; return g; } }
     if(g.place) g.type = 'place';
     return g;
   }
@@ -131,10 +132,10 @@
   function render(){
     const u = U(), list = goals();
     let h = '';
-    if(u.goalNew) h += `<div class="nlx-form"><div class="nl-field"><span class="lb">Your goal, in your own words</span><input type="text" id="nlg-words" maxlength="200" placeholder="Retire at 60 · 600 000 ${H(X.sym())} by 2030" onkeydown="if(event.key==='Enter')NLG.save()"><span></span></div>` +
+    if(u.goalNew) h += `<div class="nlx-form"><div class="nl-field"><span class="lb">Your goal, in your own words</span><input type="text" id="nlg-words" maxlength="200" placeholder="Retire at 60 · ${H(X.egSum())} by 2030" onkeydown="if(event.key==='Enter')NLG.save()"><span></span></div>` +
       `<div class="acts">${NLP.blackBtn('Save this goal', 'NLG.save()')}${NLP.link('Cancel', 'NLG.add()')}</div></div>`;
     if(!list.length){
-      if(!u.goalNew) h += NLP.empty('No goals yet. Say one in your own words, such as “Retire at 60” or “600 000 kr by 2030”, and Horizon prepares the changes.', NLP.pill('+ New goal', 'NLG.add()'));
+      if(!u.goalNew) h += NLP.empty(`No goals yet. Say one in your own words, such as “Retire at 60” or “${X.egSum()} by 2030”, and Horizon prepares the changes.`, NLP.pill('+ New goal', 'NLG.add()'));
       return h;
     }
     h += `<div class="nl-tbl-wrap"><table class="nl-tbl nlg-tbl"><thead><tr><th></th><th>Goal, in your words</th><th class="st">Status</th><th class="r">By</th></tr></thead><tbody>${list.map((g, i) => {
@@ -158,7 +159,7 @@
   function overview(){
     const list = goals(), g = chosen();
     if(!g) return { headline:'Say a goal, and Horizon prepares the plan for it.', graphic:X.steps([['Said', ''], ['Prepared', ''], ['Applied', '']]), groups:[{ title:'Goals Horizon can read', rows:[
-      X.door('“Retire at 60”', null, null, H('The retirement age, and the saving it takes to stay as sure as today.')), X.door(H(`“600 000 ${X.sym()} by 2030”`), null, null, H('The saving a sum by a year takes.')) ] }],
+      X.door('“Retire at 60”', null, null, H('The retirement age, and the saving it takes to stay as sure as today.')), X.door(H(`“${X.egSum()} by 2030”`), null, null, H('The saving a sum by a year takes.')) ] }],
       button:{ label:'Write a new goal', onclick:'NLG.add(true)' } };
     const p = planFor(g), s = status(g, p), f = X.figNow(), L = f.lifeExp, groups = [], links = [{ label:'Remove this goal', short:'Remove goal', onclick:`NLG.remove('${X.js(g.id)}')` }];
     let headline, button;
@@ -166,7 +167,7 @@
     const graphic = X.steps([['Said', 'ok'], [inPlan ? 'In your plan' : 'Prepared', inPlan ? 'ok' : (p.changes.length ? 'now' : '')], ['Applied', inPlan ? 'ok' : '']]);
     if(g.type === 'unknown'){
       headline = 'Horizon kept this goal in your words, but couldn’t turn it into numbers.';
-      groups.push({ title:'What helps', rows:[X.door('Say an age or a sum and a year', null, null, H('For example “Retire at 60”, or “600 000 kr by 2030”.')), X.door('Or talk it through', null, { label:'Ask Horizon about this goal', onclick:`NLG.ask('${X.js(g.id)}')` })] });
+      groups.push({ title:'What helps', rows:[X.door('Say an age or a sum and a year', null, null, H(`For example “Retire at 60”, or “${X.egSum()} by 2030”.`)), X.door('Or talk it through', null, { label:'Ask Horizon about this goal', onclick:`NLG.ask('${X.js(g.id)}')` })] });
       button = { label:'Ask Horizon about this goal', onclick:`NLG.ask('${X.js(g.id)}')` };
     } else if(g.type === 'place'){
       headline = `${g.place} is in your places to retire. Say an age too, and Horizon prepares the plan.`;

@@ -2,7 +2,7 @@
    Expected:  'nl-page/tab'  'nl-page/tab#row'  'chapter:<task>'  'guide:<task>'
               'choose' (buttons to pick from)  'say' (explains why it can't)  'ai' (left to the AI)
    The demo data has trips Paris, Chicago, Cape Town & Nairobi; places Nairobi, Lisbon,
-   Chiang Mai, Málaga; accounts ITP1, Vanguard, Royal London; the clock is 25 Nov 2026. Rows of named things are written by name. */
+   Chiang Mai, Málaga; accounts Oak Fund, Northwind, Blue Harbour (tests/nav/sample.js); the clock is 25 Nov 2026. Rows of named things are written by name. */
 module.exports = [
   // a) place words
   ['settings', 'nl-settings/app'], ['Settings', 'nl-settings/app'], ['open settings', 'nl-settings/app'], ['setings', 'nl-settings/app'],
@@ -44,12 +44,12 @@ module.exports = [
   ['march 2035 forecast', 'say'], ['december 2031', 'say'],
   ['2031', 'nl-money/years#2031'], ['open 2028', 'nl-money/years#2028'], ['2040 on the life wall', 'nl-future/wall#2040'], ['2015', 'say'],
   ['age 70', 'nl-future/wall#2052'], ['ålder 60', 'nl-future/wall#2042'],
-  ['Vanguard', 'nl-future/accounts#Vanguard'], ['open vanguard', 'nl-future/accounts#Vanguard'], ['royal london', 'nl-future/accounts#Royal London'], ['ITP1', 'nl-future/accounts#ITP1'],
+  ['Northwind', 'nl-future/accounts#Northwind'], ['open northwind', 'nl-future/accounts#Northwind'], ['blue harbour', 'nl-future/accounts#Blue Harbour'], ['Oak Fund', 'nl-future/accounts#Oak Fund'],
   ['Paris', 'nl-plans/trips#Paris'], ['the paris trip', 'nl-plans/trips#Paris'], ['chicago trip', 'nl-plans/trips#Chicago'], ['cape town', 'nl-plans/trips#Cape Town & Nairobi'],
   ['Lisbon', 'nl-plans/places#Lisbon'], ['chiang mai', 'nl-plans/places#Chiang Mai'], ['malaga', 'nl-plans/places#Málaga'], ['Nairobi', 'nl-plans/places#Nairobi'],
   ['mortgage', 'nl-money/plan#e:mortgage'], ['groceries', 'nl-money/plan#e:groceries'], ['open the insurance line', 'nl-money/plan#e:insurance'],
   ['the bali trip', 'say'], ['open my tesla account', 'say'], ['trip to tokyo', 'say'],
-  ['delete the paris trip', 'nl-plans/trips#Paris'], ['remove vanguard', 'nl-future/accounts#Vanguard'],
+  ['delete the paris trip', 'nl-plans/trips#Paris'], ['remove northwind', 'nl-future/accounts#Northwind'],
   // c) everyday words for tasks
   ['add a trip', 'nl-plans/trips'], ['new trip', 'nl-plans/trips'], ['plan a holiday', 'nl-plans/trips'], ['ny resa', 'nl-plans/trips'], ['add a vacation', 'nl-plans/trips'],
   ['add a pension', 'nl-future/accounts'], ['state pension', 'nl-future/accounts'], ['lägg till pension', 'nl-future/accounts'], ['add my itp', 'nl-future/accounts'],

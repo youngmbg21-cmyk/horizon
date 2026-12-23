@@ -6131,9 +6131,6 @@ const STRINGS = {
   'tx.ai.pattern.transport':{ en:'Transport stable',      sv:'Transport stabilt' },
   'tx.ai.pattern.unexpected':{ en:'No large unexpected items',
                               sv:'Inga större oväntade poster' },
-  'tx.ai.insightLbl':       { en:'AI Insight:',           sv:'AI-insikt:' },
-  'tx.ai.insightBody':      { en:'Your monthly expenses of {expenses} leave you with {funFund}/month in Fun Fund after savings. Your biggest opportunity is the <strong>Chase: {chase}</strong> line — this loan repayment, once cleared, would boost your monthly surplus by ~{boost}/mo. Connect your AI advisor to get personalised recommendations.',
-                              sv:'Dina månadsutgifter på {expenses} lämnar dig med {funFund}/mån i Fun Fund efter sparande. Din största möjlighet är <strong>Chase: {chase}</strong>-raden — när detta lån är avbetalat ökar ditt månadsöverskott med ~{boost}/mån. Anslut din AI-rådgivare för personliga rekommendationer.' },
   // Categories — display labels (CAT_SPENDING_12M keys stay
   // English as the canonical data; we translate at read time)
   'tx.cat.Groceries':       { en:'Groceries',             sv:'Mat' },
@@ -7046,8 +7043,16 @@ document.addEventListener('beforeinput', function(e){
   } catch(_){}
 }, true);
 
-const CURRENCY_SYMBOLS = { SEK:'kr', USD:'$', EUR:'€', KES:'KSh' };
-const DEFAULT_RATES = { SEK:1, USD:0.11, EUR:0.09, KES:14.27 };
+// Any currency can be used. The signs people know; the rest show their code (CHF 1,200).
+const CURRENCY_SYMBOLS = { SEK:'kr', USD:'$', EUR:'€', KES:'KSh', GBP:'£', NOK:'kr', DKK:'kr', ISK:'kr', CHF:'CHF', PLN:'zł', CZK:'Kč', HUF:'Ft', RON:'lei', TRY:'₺', UAH:'₴',
+  CAD:'C$', AUD:'A$', NZD:'NZ$', JPY:'¥', CNY:'CN¥', HKD:'HK$', SGD:'S$', TWD:'NT$', INR:'₹', KRW:'₩', THB:'฿', MYR:'RM', IDR:'Rp', PHP:'₱', VND:'₫', PKR:'Rs', BDT:'৳', LKR:'Rs',
+  ZAR:'R', NGN:'₦', GHS:'GH₵', EGP:'E£', MAD:'MAD', TZS:'TSh', UGX:'USh', ETB:'Br', RWF:'RF', BRL:'R$', MXN:'MX$', ARS:'AR$', CLP:'CL$', COP:'CO$', PEN:'S/', AED:'AED', SAR:'SAR', QAR:'QAR', ILS:'₪' };
+// Starting rates (one Swedish krona in each currency), rough until the person checks
+// today's rates in Settings. The krona is only the yardstick between currencies: what
+// the plan is kept in is state.baseCurrency.
+const DEFAULT_RATES = { SEK:1, USD:0.11, EUR:0.09, KES:14.27, GBP:0.082, NOK:1.1, DKK:0.67, ISK:13.5, CHF:0.088, PLN:0.39, CZK:2.25, HUF:35, RON:0.46, TRY:4.7, UAH:4.6,
+  CAD:0.153, AUD:0.167, NZD:0.19, JPY:16.8, CNY:0.78, HKD:0.86, SGD:0.142, TWD:3.4, INR:9.8, KRW:158, THB:3.6, MYR:0.46, IDR:1830, PHP:6.4, VND:2880, PKR:31, BDT:13.4, LKR:33.5,
+  ZAR:1.9, NGN:160, GHS:1.2, EGP:5.2, MAD:1.01, TZS:270, UGX:390, ETB:16, RWF:160, BRL:0.59, MXN:2, ARS:158, CLP:104, COP:430, PEN:0.38, AED:0.404, SAR:0.4125, QAR:0.4, ILS:0.36 };
 const CAT_COLORS = ['#00e8a0','#4d9fff','#f5a623','#8b5cf6','#ec4899','#00d4ff','#ff4d6d','#10b981'];
 // Live "today" — `CY` / `CM` are mutable so the 12-month rolling window
 // and scope chip pick up month rollovers without a reload.
@@ -7114,8 +7119,8 @@ let genId = () => Math.random().toString(36).substr(2,9);
 // ─── DEFAULT STATE ─────────────────────────────────────────────────────────
 function defaultState() {
   return {
-    currency:'SEK', darkMode:true, lang:'en', activePanel:'dashboard',
-    currentAge:44, retirementAge:69, growthRate:7, inflationRate:2,
+    currency:'USD', baseCurrency:'USD', darkMode:true, lang:'en', activePanel:'dashboard',
+    currentAge:40, retirementAge:65, growthRate:7, inflationRate:2,
     retirementPostGrowth:4, lifeExp:90,
     savingsTaxRate:30, savingsAccountType:'standard', pensionTaxRate:25,
     retirementScenario:'baseline',
@@ -7162,8 +7167,8 @@ function defaultState() {
     // The recent entries also flow into the AI context so advice
     // stays aware of what the user has recorded about their life.
     journal:[],
-    tickerQuote:'Come rain or shine, I will retire under the sun.',
-    exchangeRates:{ SEK:1, USD:0.11, EUR:0.09, KES:14.27 },
+    tickerQuote:'',
+    exchangeRates:Object.assign({}, DEFAULT_RATES),
     // Live FX approval flow. exchangeRates above is the ACTIVE set the
     // whole app converts through; the fields below track where those
     // numbers came from and hold a freshly-fetched set awaiting the
@@ -7174,46 +7179,20 @@ function defaultState() {
     pendingRates:null,     // { USD, EUR, KES } fetched from the feed, not yet approved
     pendingRatesAt:null,   // ISO timestamp the pendingRates snapshot was fetched
 
-    baseIncome:[
-      {id:genId(),name:'Young',amount:98000,type:'fixed'},
-      {id:genId(),name:'Guliz',amount:31000,type:'fixed'},
-    ],
-    baseExpenses:[
-      {id:genId(),name:'Mortgage',amount:27000,type:'fixed'},
-      {id:genId(),name:'Groceries',amount:7000,type:'variable'},
-      {id:genId(),name:'Avgift',amount:7250,type:'fixed'},
-      {id:genId(),name:'Cleaning',amount:2000,type:'variable'},
-      {id:genId(),name:'Insurance',amount:1380,type:'fixed'},
-      {id:genId(),name:'AKASSA',amount:900,type:'fixed'},
-      {id:genId(),name:'Madre',amount:9500,type:'fixed'},
-      {id:genId(),name:'Guliz Bills',amount:4415,type:'fixed'},
-      {id:genId(),name:'Guliz Allowance',amount:10000,type:'fixed'},
-      {id:genId(),name:'Young Bills',amount:2000,type:'fixed'},
-      {id:genId(),name:'Young Allowance',amount:10000,type:'fixed'},
-    ],
-    baseSavings:27000,
+    // A new person starts with an empty plan: no names, no amounts.
+    baseIncome:[],
+    baseExpenses:[],
+    baseSavings:0,
     monthlyOverrides:{},
     yearlyBases:{},
     selectedMonth:`${CY}-${String(CM+1).padStart(2,'0')}`,
     selectedYear:CY+1, cascadeEnabled:true,
 
-    externalAssets:[
-      {id:genId(),name:'ITP1',balance:1400000,monthlyContribution:32000,growthRate:4,accountType:'standard',taxRate:30,assetType:'investment'},
-      {id:genId(),name:'Vanguard',balance:1400000,monthlyContribution:0,growthRate:7,accountType:'standard',taxRate:30,assetType:'investment'},
-      {id:genId(),name:'Royal London',balance:700000,monthlyContribution:0,growthRate:7,accountType:'standard',taxRate:20,assetType:'investment'},
-    ],
-
-    retirementExpenses:[
-      {id:genId(),name:'Housing',amount:20000,type:'fixed',icon:'🏠'},
-      {id:genId(),name:'Food & Groceries',amount:8000,type:'variable',icon:'🛒'},
-      {id:genId(),name:'Healthcare',amount:3000,type:'fixed',icon:'🏥'},
-      {id:genId(),name:'Travel',amount:10000,type:'variable',icon:'✈️'},
-      {id:genId(),name:'Leisure & Hobbies',amount:5000,type:'variable',icon:'🎭'},
-      {id:genId(),name:'Transport',amount:3000,type:'variable',icon:'🚗'},
-    ],
+    externalAssets:[],
+    retirementExpenses:[],
 
     // Fun Fund & Trips
-    funFundMonthly:27000,
+    funFundMonthly:0,
     // Fun Fund tab UI state (redesign step 3). funFundTripFilter
     // controls which filter chip is active on the Trips section
     // header — 'all' | 'booked' | 'planning'. funFundOpenTripId
@@ -7222,25 +7201,10 @@ function defaultState() {
     // only and never feed FE calculations.
     funFundTripFilter:'all',
     funFundOpenTripId:null,
-    trips:[
-      // Each trip carries an `expenses` array — every entry has its
-      // own month + amount so a single trip can spread costs across
-      // several months (e.g. flights booked in May, hotel + on-trip
-      // spend in August). get12Months() injects each expense as a
-      // synthetic Monthly Review row on its scheduled month.
-      {id:genId(),name:'Paris',country:'France',spent:0,status:'planning',icon:'🗼',expenses:[
-        {id:genId(),name:'Flights',         date:'2026-05',amount:18000},
-        {id:genId(),name:'Hotel & on-trip', date:'2026-08',amount:32000},
-      ]},
-      {id:genId(),name:'Chicago',country:'USA',spent:0,status:'booked',icon:'🌆',expenses:[
-        {id:genId(),name:'Flights',         date:'2026-06',amount:22000},
-        {id:genId(),name:'Hotel & on-trip', date:'2026-07',amount:58000},
-      ]},
-      {id:genId(),name:'Cape Town & Nairobi',country:'South Africa / Kenya',spent:0,status:'planning',icon:'🦁',expenses:[
-        {id:genId(),name:'Flights',         date:'2026-10',amount:42000},
-        {id:genId(),name:'Hotel & on-trip', date:'2026-12',amount:88000},
-      ]},
-    ],
+    // Each trip carries an `expenses` array: every entry has its own month
+    // and amount, so one trip can spread its costs over several months.
+    // get12Months() puts each one on its month in Monthly Review.
+    trips:[],
 
     // Bank connection
     bankConnected:false, bankMode:'demo',
@@ -7257,12 +7221,7 @@ function defaultState() {
     // Unified "places" collection. Each entry has a `kind` discriminator
     // ('retirement' today, 'market' reserved for Property IQ). Retire
     // Anywhere, Property IQ, and the global world map all read from here.
-    places:[
-      {id:genId(),kind:'retirement',name:'Nairobi',country:'Kenya',flag:'🇰🇪',costOfLiving:35000,taxRate:10,climate:'Warm',healthcare:'Good',infrastructure:'Moderate',notes:'Long-term relocation goal, child ISK',lat:-1.286,lng:36.817},
-      {id:genId(),kind:'retirement',name:'Lisbon',country:'Portugal',flag:'🇵🇹',costOfLiving:45000,taxRate:10,climate:'Mediterranean',healthcare:'Excellent',infrastructure:'Good',notes:'NHR tax regime, great weather',lat:38.717,lng:-9.139},
-      {id:genId(),kind:'retirement',name:'Chiang Mai',country:'Thailand',flag:'🇹🇭',costOfLiving:22000,taxRate:5,climate:'Tropical',healthcare:'Good',infrastructure:'Good',notes:'Digital nomad hub, low cost',lat:18.789,lng:98.984},
-      {id:genId(),kind:'retirement',name:'Málaga',country:'Spain',flag:'🇪🇸',costOfLiving:40000,taxRate:20,climate:'Mediterranean',healthcare:'Excellent',infrastructure:'Excellent',notes:'Beckham Law for new residents',lat:36.721,lng:-4.421},
-    ],
+    places:[],
 
     // AI keys
     aiKeys:{ claude:'', openai:'' },
@@ -7284,12 +7243,8 @@ function defaultState() {
     // never retroactively appears on a populated install.
     welcomeComplete:false,
     userName:'',
-    // Contacts list powering friend threads. Seeded with one demo
-    // friend (Sara) so the feature is previewable out of the box.
-    contacts:[
-      { id:'demo-sara', name:'Sara', avatar:'👩🏻', status:'online',
-        bio:'Friend from Stockholm · co-planning the Paris trip', persona:'sara' },
-    ],
+    // Contacts list powering friend threads. Empty until the person adds one.
+    contacts:[],
     // Chatbot: "simple" (plain language) or "expert" (technical depth).
     aiMode:'simple',
     // Whether the chat panel is widened leftwards.
@@ -7301,7 +7256,7 @@ function defaultState() {
     // Persisted "last result" cache for search-driven features.
     searchCache:{},
     // Property IQ last-selected country (ISO 3166-1 alpha-2).
-    piqCountry:'KE',
+    piqCountry:null,
     // Personal context (MANDATORY before the app is functional). ISO2
     // country codes for the user's citizenship and current country of
     // residence. Injected into every AI prompt so tax / pension /
@@ -7459,6 +7414,9 @@ function normalizeTrips(s) {
   });
 }
 function migrate(s) {
+  // Every plan saved before currencies were opened up keeps its amounts in kronor.
+  // First of all, and for every version: without it the amounts would be read as another currency.
+  if(s && typeof s === 'object' && !s.baseCurrency){ s.baseCurrency = 'SEK'; if(!s.currency) s.currency = 'SEK'; }
   const from = s.version || 1;
   // Version-independent repair: the ⌘K "Add a new trip" action used to
   // push old-shape trips (budget/date, no expenses[]) into current-version
@@ -7536,10 +7494,7 @@ function migrate(s) {
   if(from < 10) {
     if(!s.chatThreads || typeof s.chatThreads !== 'object') s.chatThreads = {};
     if(!Array.isArray(s.contacts)) {
-      s.contacts = [
-        { id:'demo-sara', name:'Sara', avatar:'👩🏻', status:'online',
-          bio:'Friend from Stockholm · co-planning the Paris trip', persona:'sara' },
-      ];
+      s.contacts = [];
     }
     if(!s.activeChatThreadId) s.activeChatThreadId = 'ai:horizon';
   }
@@ -8359,15 +8314,35 @@ window.syncPullClick = async function(){
 };
 
 // ─── CURRENCY / FORMAT ───────────────────────────────────────────────────────
-function rate(cur) { cur=cur||state.currency; return (state.exchangeRates&&state.exchangeRates[cur])||DEFAULT_RATES[cur]||1; }
-function sym(cur) { return CURRENCY_SYMBOLS[cur||state.currency]||'kr'; }
+// The currency the plan is kept in. Amounts are stored in it and shown in state.currency.
+function baseCur() { return (state && state.baseCurrency) || 'SEK'; }
+function _perKrona(cur) { return (state.exchangeRates&&state.exchangeRates[cur])||DEFAULT_RATES[cur]||0; }
+function hzHasRate(cur) { return cur === baseCur() || !!(_perKrona(cur) && _perKrona(baseCur())); }
+function rate(cur) { cur=cur||state.currency; const b=baseCur(); if(cur===b) return 1; return b==='SEK' ? (_perKrona(cur)||1) : ((_perKrona(cur)/_perKrona(b))||1); }
+function sym(cur) { cur=cur||state.currency; return CURRENCY_SYMBOLS[cur]||cur||'kr'; }
+// The built-in lists (cities, money words) are written in kronor: into the plan's own currency.
+function fromSEK(v) { return baseCur()==='SEK' ? v : v/(rate('SEK')||1); }
+const _round2 = v => { const n=Number(v)||0, p=n>=100000?1000:n>=1000?100:n>=100?10:1; return Math.round(n/p)*p; };
+function cityCost(v) { return v==null||baseCur()==='SEK' ? v : _round2(fromSEK(v)); }
+// The few currencies offered as buttons: the plan's own first, then the ones added.
+function hzCurrencies() { const l=Array.isArray(state.myCurrencies)&&state.myCurrencies.length ? state.myCurrencies : baseCur()==='SEK' ? ['SEK','USD','EUR','KES'] : [baseCur(),'USD','EUR','GBP'];
+  return [...new Set(l.concat([baseCur(), state.currency]))].filter(Boolean); }
+// Every currency in the world, named, for the "another currency" list.
+let _curAll=null, _curAllLang='';
+function hzAllCurrencies() { const lg=state.lang==='sv'?'sv':'en'; if(_curAll&&_curAllLang===lg) return _curAll; let dn=null; try { dn=new Intl.DisplayNames([lg],{type:'currency'}); } catch(_){}
+  _curAllLang=lg; return _curAll=[...new Set(Object.keys(CURRENCY_SYMBOLS).concat(Object.values(COUNTRY_CURRENCY)))].map(c=>({code:c,name:(()=>{try{return (dn&&dn.of(c))||c;}catch(_){return c;}})()})).sort((a,b)=>a.name.localeCompare(b.name,lg)); }
+// Has any amount been entered yet? Until then the plan can still take the home country's currency.
+function hzPlanEmpty() { const some=l=>(l||[]).some(x=>Number(x&&(x.amount||x.balance||x.monthlyPayout||x.monthlyContribution||x.costOfLiving))); return !some(state.baseIncome)&&!some(state.baseExpenses)&&!some(state.externalAssets)&&!some(state.retirementExpenses)&&!some(state.places)&&!(state.trips||[]).length&&!Number(state.baseSavings)&&!Number(state.savingsNow)&&!(state.home&&Number(state.home.value))&&!Object.keys(state.monthlyOverrides||{}).length&&!Object.keys(state.yearlyBases||{}).length; }
+function hzSetBase(cur) { if(!cur||!hzPlanEmpty()) return false; state.baseCurrency=cur; state.currency=cur; state.myCurrencies=[...new Set([cur,'USD','EUR','GBP'])]; return true; }
+// AI texts are written in kronor; when the plan is kept in another currency, they say that one.
+function hzMoneyWords(txt) { const b=baseCur(); if(b==='SEK') return txt; const sg=sym(b); return String(txt).replace(/\bkronor\b/g,()=>b).replace(/\bSEK\b/g,()=>b).replace(/\bkr\b/g,()=>sg); }
 // Negatives put the minus sign (U+2212, as sv-SE's toLocaleString does
 // for SEK) before the currency symbol: "−$1,234", "−KSh 306,020".
 function fmt(v, cur) {
   cur=cur||state.currency; const c=v*rate(cur); const s=sym(cur);
-  if(cur==='SEK') return `${(Math.round(c)||0).toLocaleString('sv-SE')} ${s}`;
+  if(s==='kr') return `${(Math.round(c)||0).toLocaleString('sv-SE')} ${s}`;
   const a=Math.round(Math.abs(c)), m=(c<0&&a>0)?'−':'';
-  if(cur==='KES') return `${m}${s} ${a.toLocaleString()}`;
+  if(/[A-Za-z]$/.test(s)) return `${m}${s} ${a.toLocaleString()}`;
   return `${m}${s}${a.toLocaleString()}`;
 }
 // Compact by magnitude so negatives get K/M too ("−kr21K", not "kr-21445").
@@ -8375,9 +8350,13 @@ function fmtC(v, cur) {
   cur=cur||state.currency; const c=v*rate(cur); const s=sym(cur);
   const a=Math.abs(c);
   const n = a>=999.5e3 ? `${(a/1e6).toFixed(1)}M` : a>=999.5 ? `${(a/1e3).toFixed(0)}K` : `${Math.round(a)}`;
-  return `${(c<0&&n!=='0')?'−':''}${s}${n}`;
+  return `${(c<0&&n!=='0')?'−':''}${s}${/[A-Za-z]$/.test(s)&&s!=='kr'&&cur!=='KES'?'\u00a0':''}${n}`;
 }
 function inSEK(displayVal) { return +displayVal / rate(); }
+
+function hzToolWords(list) { return baseCur()==='SEK' ? list : JSON.parse(hzMoneyWords(JSON.stringify(list))); }
+// A prompt that asks for kronor by name (the city reports do) keeps them; the rest follow the plan.
+function hzSekKeep(p) { return typeof p!=='string' || /col_household_sek/.test(p) ? p : hzMoneyWords(p); }
 
 // ─── LIVE FX (fetch → review → approve) ──────────────────────────────────────
 // The app is 100% client-side, so there is no server cron. "Automated"
@@ -8392,6 +8371,7 @@ const FX_BASE = 'SEK';
 const FX_ENDPOINT = `https://open.er-api.com/v6/latest/${FX_BASE}`; // free, no key, CORS-enabled, includes KES
 const RATES_TTL_MS = 7 * 24 * 60 * 60 * 1000;    // consider applied rates stale after 7 days
 let _fxFetchInFlight = false;
+let _fxAlso = [];   // a currency just chosen that has no rate yet
 
 // True when the applied rates were never auto-updated, or the last update
 // is older than the TTL. Drives the on-load auto-refresh and the "stale"
@@ -8423,7 +8403,8 @@ async function fetchLatestRates({ silent = false } = {}) {
     if(data.result && data.result !== 'success') throw new Error(data['error-type'] || 'feed error');
     const feed = data.rates || {};
     const next = {};
-    for(const cur of FX_CURRENCIES) {
+    for(const cur of new Set(FX_CURRENCIES.concat(hzCurrencies(), Object.keys(DEFAULT_RATES), _fxAlso))) {
+      if(cur === FX_BASE) continue;
       const v = Number(feed[cur]);
       if(fxRateValid(v)) next[cur] = v;
     }
@@ -8463,6 +8444,20 @@ function applyPendingRates() {
   updateRatesBadge();
   commitRender('renderAll');
 }
+
+// Show money in any currency. One without a rate yet gets today's rate first; if that
+// can't be fetched nothing changes. The other currencies' rates still wait for approval.
+window.hzPickCurrency = async function(c){
+  if(!c || c === state.currency) return true;
+  if(!hzHasRate(c) && !hzPlanEmpty()){
+    _fxAlso = [c]; const had = { r:state.pendingRates, a:state.pendingRatesAt, s:state.pendingRatesSource };
+    const res = await fetchLatestRates({ silent:true }), v = state.pendingRates && state.pendingRates[c];
+    if(res.ok && fxRateValid(v)) state.exchangeRates[c] = v;
+    if(!had.r){ state.pendingRates = null; state.pendingRatesAt = null; state.pendingRatesSource = null; }
+    if(!hzHasRate(c)) return false;
+  }
+  applyCurrency(c); return true;
+};
 
 // Discard the fetched rates without applying. The applied set and its
 // timestamp are untouched, so the stale check will offer another refresh
@@ -10462,21 +10457,21 @@ const DEMO_TRANSACTIONS = (() => {
   const _cmKey = `${CY}-${String(CM + 1).padStart(2, '0')}`;
   // Current month — detailed
   out.push(
-    {id:genId(),date:`${_cmKey}-01`,name:'Lönebetalning Young',category:'Income',amount:98000,type:'credit',icon:'💼'},
-    {id:genId(),date:`${_cmKey}-01`,name:'Lönebetalning Guliz',category:'Income',amount:31000,type:'credit',icon:'💼'},
-    {id:genId(),date:`${_cmKey}-02`,name:'ICA Maxi',category:'Groceries',amount:-2400,type:'debit',icon:'🛒'},
-    {id:genId(),date:`${_cmKey}-03`,name:'SEB Bolån',category:'Mortgage',amount:-27000,type:'debit',icon:'🏠'},
-    {id:genId(),date:`${_cmKey}-04`,name:'Hemstädning',category:'Cleaning',amount:-2000,type:'debit',icon:'🧹'},
-    {id:genId(),date:`${_cmKey}-05`,name:'Vattenfall El',category:'Utilities',amount:-1200,type:'debit',icon:'⚡'},
-    {id:genId(),date:`${_cmKey}-06`,name:'Systembolaget',category:'Dining & Drinks',amount:-890,type:'debit',icon:'🍷'},
-    {id:genId(),date:`${_cmKey}-07`,name:'ICA Maxi',category:'Groceries',amount:-2100,type:'debit',icon:'🛒'},
-    {id:genId(),date:`${_cmKey}-08`,name:'Spotify',category:'Subscriptions',amount:-149,type:'debit',icon:'🎵'},
-    {id:genId(),date:`${_cmKey}-09`,name:'Tre (Mobile)',category:'Utilities',amount:-349,type:'debit',icon:'📱'},
-    {id:genId(),date:`${_cmKey}-10`,name:'Dinner Operakällaren',category:'Dining & Drinks',amount:-2800,type:'debit',icon:'🍽️'},
-    {id:genId(),date:`${_cmKey}-10`,name:'ICA Maxi',category:'Groceries',amount:-1800,type:'debit',icon:'🛒'},
-    {id:genId(),date:`${_cmKey}-11`,name:'H&M',category:'Shopping',amount:-1240,type:'debit',icon:'👗'},
-    {id:genId(),date:`${_cmKey}-12`,name:'Apotek Hjärtat',category:'Healthcare',amount:-380,type:'debit',icon:'💊'},
-    {id:genId(),date:`${_cmKey}-12`,name:'SL Månadskort',category:'Transport',amount:-1000,type:'debit',icon:'🚇'},
+    {id:genId(),date:`${_cmKey}-01`,name:'Salary one',category:'Income',amount:40000,type:'credit',icon:'💼'},
+    {id:genId(),date:`${_cmKey}-01`,name:'Salary two',category:'Income',amount:30000,type:'credit',icon:'💼'},
+    {id:genId(),date:`${_cmKey}-02`,name:'Supermarket',category:'Groceries',amount:-2400,type:'debit',icon:'🛒'},
+    {id:genId(),date:`${_cmKey}-03`,name:'Home loan',category:'Mortgage',amount:-18000,type:'debit',icon:'🏠'},
+    {id:genId(),date:`${_cmKey}-04`,name:'Cleaning',category:'Cleaning',amount:-2000,type:'debit',icon:'🧹'},
+    {id:genId(),date:`${_cmKey}-05`,name:'Electricity',category:'Utilities',amount:-1200,type:'debit',icon:'⚡'},
+    {id:genId(),date:`${_cmKey}-06`,name:'Wine shop',category:'Dining & Drinks',amount:-890,type:'debit',icon:'🍷'},
+    {id:genId(),date:`${_cmKey}-07`,name:'Supermarket',category:'Groceries',amount:-2100,type:'debit',icon:'🛒'},
+    {id:genId(),date:`${_cmKey}-08`,name:'Music service',category:'Subscriptions',amount:-149,type:'debit',icon:'🎵'},
+    {id:genId(),date:`${_cmKey}-09`,name:'Mobile phone',category:'Utilities',amount:-349,type:'debit',icon:'📱'},
+    {id:genId(),date:`${_cmKey}-10`,name:'Dinner out',category:'Dining & Drinks',amount:-2800,type:'debit',icon:'🍽️'},
+    {id:genId(),date:`${_cmKey}-10`,name:'Supermarket',category:'Groceries',amount:-1800,type:'debit',icon:'🛒'},
+    {id:genId(),date:`${_cmKey}-11`,name:'Clothes shop',category:'Shopping',amount:-1240,type:'debit',icon:'👗'},
+    {id:genId(),date:`${_cmKey}-12`,name:'Pharmacy',category:'Healthcare',amount:-380,type:'debit',icon:'💊'},
+    {id:genId(),date:`${_cmKey}-12`,name:'Travel card',category:'Transport',amount:-1000,type:'debit',icon:'🚇'},
   );
   // Past 11 months — a compact but realistic rollup: two salary
   // credits, mortgage, groceries, utilities, dining. Variance is
@@ -10488,11 +10483,11 @@ const DEMO_TRANSACTIONS = (() => {
     const mo = String(d.getMonth() + 1).padStart(2, '0');
     const w = wiggle[i - 1] || 1;
     out.push(
-      {id:genId(),date:`${y}-${mo}-01`,name:'Lönebetalning Young',  category:'Income',          amount: Math.round(98000 * w),  type:'credit',icon:'💼'},
-      {id:genId(),date:`${y}-${mo}-01`,name:'Lönebetalning Guliz',  category:'Income',          amount: Math.round(31000 * w),  type:'credit',icon:'💼'},
-      {id:genId(),date:`${y}-${mo}-03`,name:'SEB Bolån',            category:'Mortgage',        amount:-27000,                   type:'debit', icon:'🏠'},
-      {id:genId(),date:`${y}-${mo}-05`,name:'Vattenfall El',        category:'Utilities',       amount: Math.round(-1200 * w),   type:'debit', icon:'⚡'},
-      {id:genId(),date:`${y}-${mo}-06`,name:'ICA Maxi',             category:'Groceries',       amount: Math.round(-6800 * w),   type:'debit', icon:'🛒'},
+      {id:genId(),date:`${y}-${mo}-01`,name:'Salary one',  category:'Income',          amount: Math.round(40000 * w),  type:'credit',icon:'💼'},
+      {id:genId(),date:`${y}-${mo}-01`,name:'Salary two',  category:'Income',          amount: Math.round(30000 * w),  type:'credit',icon:'💼'},
+      {id:genId(),date:`${y}-${mo}-03`,name:'Home loan',            category:'Mortgage',        amount:-18000,                   type:'debit', icon:'🏠'},
+      {id:genId(),date:`${y}-${mo}-05`,name:'Electricity',        category:'Utilities',       amount: Math.round(-1200 * w),   type:'debit', icon:'⚡'},
+      {id:genId(),date:`${y}-${mo}-06`,name:'Supermarket',             category:'Groceries',       amount: Math.round(-6800 * w),   type:'debit', icon:'🛒'},
       {id:genId(),date:`${y}-${mo}-10`,name:'Dining & Drinks',      category:'Dining & Drinks', amount: Math.round(-4200 * w),   type:'debit', icon:'🍽️'},
       {id:genId(),date:`${y}-${mo}-12`,name:'Transport & Shopping', category:'Shopping',        amount: Math.round(-3800 * w),   type:'debit', icon:'🛍️'},
       {id:genId(),date:`${y}-${mo}-15`,name:'Subscriptions',        category:'Subscriptions',   amount:-650,                     type:'debit', icon:'🎵'},
@@ -10503,7 +10498,7 @@ const DEMO_TRANSACTIONS = (() => {
 })();
 
 const CAT_SPENDING_12M = {
-  'Groceries':78000,'Mortgage/Rent':324000,'Dining & Drinks':48000,'Transport':22000,
+  'Groceries':78000,'Mortgage/Rent':216000,'Dining & Drinks':48000,'Transport':22000,
   'Shopping':36000,'Utilities':26000,'Subscriptions':8000,'Healthcare':14000,
   'Cleaning':24000,'Insurance':16000,'Entertainment':18000,'Other':30000
 };
@@ -10921,7 +10916,7 @@ function buildDeepDivePrompt(loc, o){
   // Single display currency = whatever the user has selected in Settings, so
   // the report never shows two currencies side by side (keeps tables narrow
   // enough to fit a phone screen).
-  const curCode = (typeof state!=='undefined' && state.currency) ? state.currency : 'SEK';
+  const curCode = (typeof state!=='undefined' && state.currency) ? state.currency : baseCur();
   const curSym  = (typeof sym==='function') ? sym(curCode) : curCode;
   return `${ctx}
 
@@ -10996,7 +10991,7 @@ function parseDeepDiveStats(reply){
       const raw = JSON.parse(m[1]);
       const col=toNum(raw.col_household_sek), tax=toNum(raw.eff_tax_pct), med=toNum(raw.median_income_usd), q=toNum(raw.qol_score);
       stats = {
-        colHousehold: (col!=null && col>0) ? Math.round(col) : null,
+        colHousehold: (col!=null && col>0) ? Math.round(fromSEK(col)) : null,
         effTaxPct:    (tax!=null) ? tax : null,
         medianUSD:    (med!=null && med>0) ? Math.round(med) : null,
         qol:          (q!=null) ? Math.max(0,Math.min(10,q)) : null,
@@ -11018,7 +11013,7 @@ function parseDeepDiveStats(reply){
       const noteM = blob.match(/tax_note"?\s*:\s*"([^"]*)"/i);
       if(col!=null || tax!=null || med!=null || q!=null){
         stats = {
-          colHousehold: (col!=null && col>0) ? Math.round(col) : null,
+          colHousehold: (col!=null && col>0) ? Math.round(fromSEK(col)) : null,
           effTaxPct:    (tax!=null) ? tax : null,
           medianUSD:    (med!=null && med>0) ? Math.round(med) : null,
           qol:          (q!=null) ? Math.max(0,Math.min(10,q)) : null,
@@ -11981,9 +11976,9 @@ function buildCmdpItems(){
     {group:ACT, icon:'🧹', label:t('cmdp.action.clearAi'),     hint:'',    keywords:'clear reset ai chat history rensa chatthistorik', action:()=>{if(typeof clearAIChat==='function'){clearAIChat();openAIPanel();}}},
   );
   // Currency quick-switch
-  Object.keys(CURRENCY_SYMBOLS||{SEK:1}).forEach(c => {
+  hzCurrencies().forEach(c => {
     items.push({
-      group:CURG, icon:'💱', label:t('cmdp.action.switchCur', {c}), hint:CURRENCY_SYMBOLS[c],
+      group:CURG, icon:'💱', label:t('cmdp.action.switchCur', {c}), hint:sym(c),
       keywords:`currency ${c} swap change valuta byt`.toLowerCase(),
       action:()=>{ applyCurrency(c); }
     });
@@ -12188,7 +12183,7 @@ function renderTicker() {
 function renderCurrencyToggle() {
   const el = document.getElementById('cur-toggle');
   if(!el) return;
-  el.innerHTML = Object.keys(CURRENCY_SYMBOLS).map(c=>`<button class="cur-btn ${c===state.currency?'active':''}" onclick="applyCurrency('${c}')">${c}</button>`).join('');
+  el.innerHTML = hzCurrencies().map(c=>`<button class="cur-btn ${c===state.currency?'active':''}" onclick="applyCurrency('${c}')">${c}</button>`).join('');
 }
 
 // Money-display mode toggle — Today's money vs Nominal. Re-renders on
@@ -12274,7 +12269,10 @@ window.applyDisplayMode = function(m){
 //   · state is persisted straight to localStorage, bypassing the bus,
 //     so the live listener doesn't schedule a second redundant render.
 window.applyCurrency = function(c){
-  if(!c || !CURRENCY_SYMBOLS[c] || state.currency === c) return;
+  if(!c || state.currency === c) return;
+  if(hzPlanEmpty() && hzSetBase(c)) { /* nothing entered yet: the plan is simply kept in this currency */ }
+  if(!hzHasRate(c)) return;
+  if(!hzCurrencies().includes(c)) state.myCurrencies = hzCurrencies().concat([c]);
   state.currency = c;
   if(typeof invalidateSelectors === 'function') invalidateSelectors();
   // 1) Instant toggle patch — source of truth for the button class
@@ -14185,7 +14183,7 @@ function _siUploadView(hasData){
     <div class="si-currency-row">
       <label for="si-currency">${esc2(t('si.up.currency'))}</label>
       <select id="si-currency" onchange="siSetUploadCurrency(this.value)">
-        ${['SEK','USD','EUR','KES'].map(c=>`<option value="${c}"${(_siUploadCurrency||'SEK')===c?' selected':''}>${c} · ${_siEsc(CURRENCY_SYMBOLS[c]||c)}</option>`).join('')}
+        ${hzCurrencies().map(c=>`<option value="${c}"${(_siUploadCurrency||baseCur())===c?' selected':''}>${c} · ${_siEsc(CURRENCY_SYMBOLS[c]||c)}</option>`).join('')}
       </select>
       <label for="si-acct" style="margin-left:8px">${esc2(t('si.up.acct'))}</label>
       <select id="si-acct" onchange="siSetAccountType(this.value)">
@@ -14297,6 +14295,7 @@ function _siDetectCurrency(text){
     SEK: (t.match(/\bSEK\b|\bKR\b|KRONOR/g) || []).length,
     KES: (t.match(/\bKES\b|KSH|SHILLING/g) || []).length,
     EUR: (text.match(/€|\bEUR\b/gi) || []).length,
+    GBP: (text.match(/£|\bGBP\b/gi) || []).length,
     USD: (text.match(/\bUSD\b/gi) || []).length + (text.match(/\$/g) || []).length,
   };
   let best = null, bestN = 0;
@@ -14319,7 +14318,7 @@ function _siIngestText(text, sourceName){
   // if found, update the picker. Amounts are converted to base below.
   const detected = _siDetectCurrency(text);
   if(!_siCurrencyTouched && detected) _siUploadCurrency = detected;
-  const uploadCur = _siUploadCurrency || 'SEK';
+  const uploadCur = _siUploadCurrency || baseCur();
   // Space-aligned pastes (columns separated by runs of 2+ spaces — exactly
   // what copying rows out of a banking app or the paste-box example gives
   // you) have no ,/;/tab separator, so _parseCsv's separator detection
@@ -14360,7 +14359,7 @@ function _siIngestText(text, sourceName){
   // Convert amounts into the app's base currency (SEK). Everything downstream
   // (metrics, chart, AI prompt) assumes base; fmt() then converts to the
   // user's display currency at render. rate(cur) is SEK→cur, so base = cur/rate.
-  if(uploadCur !== 'SEK'){
+  if(uploadCur !== baseCur()){
     const r = rate(uploadCur) || 1;
     txs.forEach(tx => { tx.amount = Math.round((Number(tx.amount)||0) / r); });
   }
@@ -14387,7 +14386,7 @@ window.siSetAccountType = function(type, reingest){
     // Changing the interpretation of ALREADY-LOADED data: update the meta,
     // drop the cached AI summary (its framing no longer matches), re-render.
     if(state.spendMeta) state.spendMeta.accountType = _siAccountType;
-    else state.spendMeta = { uploadCurrency:'SEK', accountType:_siAccountType };
+    else state.spendMeta = { uploadCurrency:baseCur(), accountType:_siAccountType };
     state.spendInsights = null;
     _siError = null;
     _siGen++;
@@ -18793,11 +18792,11 @@ const CITY_DB = [
 function _cityDbDefaults(name, country){
   const key = (name + '|' + country).toLowerCase();
   for(const c of CITY_DB){
-    if(((c.name + '|' + c.country).toLowerCase()) === key) return c;
+    if(((c.name + '|' + c.country).toLowerCase()) === key) return Object.assign({}, c, { costOfLiving:cityCost(c.costOfLiving) });
   }
   // Name-only fallback (some Photon results may use slightly different country spellings)
   for(const c of CITY_DB){
-    if(c.name.toLowerCase() === name.toLowerCase()) return c;
+    if(c.name.toLowerCase() === name.toLowerCase()) return Object.assign({}, c, { costOfLiving:cityCost(c.costOfLiving) });
   }
   return null;
 }
@@ -18832,7 +18831,7 @@ function renderLocAddSeed(){
           <div class="loc-add-country">${esc2(c.country)} · ${esc2(c.climate)}</div>
         </div>
         <div class="loc-add-cost">
-          <div><span class="loc-add-cost-val">${fmt(c.costOfLiving)}</span>/mo</div>
+          <div><span class="loc-add-cost-val">${fmt(cityCost(c.costOfLiving))}</span>/mo</div>
           <div>Tax ${c.taxRate}%</div>
         </div>
       </div>
@@ -18864,7 +18863,7 @@ window.locAddAcceptSuggestion = function(s){
     name: s.name,
     country: s.country || defaults.country || '',
     flag: s.flag || defaults.flag || '🌍',
-    costOfLiving: defaults.costOfLiving ?? 40000,
+    costOfLiving: defaults.costOfLiving ?? cityCost(40000),
     taxRate:             defaults.taxRate             ?? 15,
     climate:             defaults.climate             || 'Temperate',
     healthcare:          defaults.healthcare          || 'Good',
@@ -18879,7 +18878,7 @@ window.locAddAcceptSuggestion = function(s){
   renderRetireAnywhere();
 };
 window.locAddBlank = function(){
-  state.places.push({id:genId(),kind:'retirement',name:'New City',country:'',flag:'🌍',costOfLiving:40000,taxRate:15,climate:'Temperate',healthcare:'Good',infrastructure:'Good',notes:'',lat:0,lng:0});
+  state.places.push({id:genId(),kind:'retirement',name:'New City',country:'',flag:'🌍',costOfLiving:cityCost(40000),taxRate:15,climate:'Temperate',healthcare:'Good',infrastructure:'Good',notes:'',lat:0,lng:0});
   save();
   closeModal('loc-add-modal');
   renderRetireAnywhere();
@@ -19295,14 +19294,14 @@ function renderSettings() {
               <th style="font-weight:600;padding:4px 0 4px 8px">${esc2(t('settings.rates.colChange'))}</th>
             </tr></thead>
             <tbody>
-            ${['USD','EUR','KES'].filter(cur=>state.pendingRates[cur]!=null).map(cur=>{
+            ${hzCurrencies().filter(cur=>cur!=='SEK'&&state.pendingRates[cur]!=null).map(cur=>{
               const cur0 = state.exchangeRates[cur]||DEFAULT_RATES[cur];
               const cur1 = state.pendingRates[cur];
               const pct = cur0 ? ((cur1-cur0)/cur0)*100 : 0;
               const col = Math.abs(pct)<0.005 ? 'var(--text3)' : (pct>0 ? 'var(--green,#2ec27e)' : 'var(--accent-warning,#e5484d)');
               const arrow = Math.abs(pct)<0.005 ? '' : (pct>0 ? '▲' : '▼');
               return `<tr style="text-align:right">
-                <td style="text-align:left;padding:4px 8px 4px 0;font-weight:600">${CURRENCY_SYMBOLS[cur]} ${cur}</td>
+                <td style="text-align:left;padding:4px 8px 4px 0;font-weight:600">${sym(cur)} ${cur}</td>
                 <td style="padding:4px 8px;color:var(--text2)">${cur0}</td>
                 <td style="padding:4px 8px;font-weight:600">${(+cur1).toFixed(4).replace(/\.?0+$/,'')}</td>
                 <td style="padding:4px 0 4px 8px;color:${col}">${arrow} ${Math.abs(pct).toFixed(1)}%</td>
@@ -19319,7 +19318,7 @@ function renderSettings() {
 
         <p style="font-size:11px;color:var(--text3);margin:14px 0 8px">${esc2(t('settings.rates.manualHint'))}</p>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
-          ${['USD','EUR','KES'].map(cur=>`<div style="display:flex;align-items:center;gap:10px"><span style="font-family:var(--fm);min-width:50px;font-weight:600">${CURRENCY_SYMBOLS[cur]} ${cur}</span><span style="color:var(--text2)">${esc2(t('settings.rates.oneSekEquals'))}</span><div style="display:flex;align-items:center;gap:3px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:0 10px;flex:1;max-width:140px"><input type="text" inputmode="decimal" data-lang-num="1" style="background:transparent;border:none;color:var(--text);font-family:var(--fm);font-size:13px;padding:6px 0;outline:none;width:100%" value="${state.exchangeRates[cur]||DEFAULT_RATES[cur]}" oninput="state.exchangeRates['${cur}']=parseNum(this.value);state.ratesSource='manual';save()" onchange="commitRender('renderAll')"></div><span style="font-size:11px;color:var(--text3)">≈ ${Math.round(1/(state.exchangeRates[cur]||DEFAULT_RATES[cur]))} SEK/${cur==='KES'?'KSh':cur==='EUR'?'€':'$'}</span></div>`).join('')}
+          ${hzCurrencies().filter(cur=>cur!=='SEK').map(cur=>`<div style="display:flex;align-items:center;gap:10px"><span style="font-family:var(--fm);min-width:50px;font-weight:600">${sym(cur)} ${cur}</span><span style="color:var(--text2)">${esc2(t('settings.rates.oneSekEquals'))}</span><div style="display:flex;align-items:center;gap:3px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:0 10px;flex:1;max-width:140px"><input type="text" inputmode="decimal" data-lang-num="1" style="background:transparent;border:none;color:var(--text);font-family:var(--fm);font-size:13px;padding:6px 0;outline:none;width:100%" value="${state.exchangeRates[cur]||DEFAULT_RATES[cur]}" oninput="state.exchangeRates['${cur}']=parseNum(this.value);state.ratesSource='manual';save()" onchange="commitRender('renderAll')"></div><span style="font-size:11px;color:var(--text3)">≈ ${Math.round(1/(state.exchangeRates[cur]||DEFAULT_RATES[cur]))} SEK/${cur==='KES'?'KSh':cur==='EUR'?'€':'$'}</span></div>`).join('')}
         </div>
       </div>
       <!-- AI Keys -->
@@ -19414,7 +19413,7 @@ function renderSettings() {
     currentCode: state.homeBase,
     placeholder: t('settings.ctx.selectHomeBase'),
     onPick: (code) => {
-      state.homeBase = code;
+      state.homeBase = code; hzSetBase(COUNTRY_CURRENCY[code]);
       save();
       invalidateSelectors();
       renderSettings();
@@ -20170,7 +20169,7 @@ window.exportSlice=function(sliceKey){
     // so a full backup really is everything (cloud sync already carries it).
     if(typeof piq_history !== 'undefined' && Array.isArray(piq_history)) payload._propiq = piq_history;
   } else {
-    payload = {version: STATE_VERSION, _slice: slice.key};
+    payload = {version: STATE_VERSION, _slice: slice.key, baseCurrency: baseCur()};
     slice.fields.forEach(f => { if(state[f] !== undefined) payload[f] = state[f]; });
   }
   downloadJSON(`horizon-${slice.key}.json`, payload);
@@ -20196,6 +20195,10 @@ window.importSlice=function(input, sliceKey){
             input.value = ''; return;
           }
         }
+        // Amounts kept in another currency can't be mixed into this plan one part at a time.
+        const MONEY = ['baseline','retirement','places','trips','overrides'];
+        if(MONEY.includes(slice.key) && (d.baseCurrency || 'SEK') !== baseCur() && !hzPlanEmpty()) throw new Error(`its amounts are in ${d.baseCurrency || 'SEK'} and this plan is kept in ${baseCur()}. Restore the full backup instead.`);
+        if(MONEY.includes(slice.key) && hzPlanEmpty()) { state.baseCurrency = d.baseCurrency || 'SEK'; if(!hzHasRate(state.currency)) state.currency = state.baseCurrency; }
         slice.fields.forEach(f => { if(d[f] !== undefined) state[f] = d[f]; });
         // Older Preferences backups still carry aiKeys — take only non-empty ones.
         if(slice.key === 'settings' && d.aiKeys) state.aiKeys = _mergeImportedAiKeys(state.aiKeys, d.aiKeys);
@@ -20328,13 +20331,7 @@ function _seedChatThreads(){
     const key = `friend:${c.id}`;
     if(state.chatThreads[key]) return;
     const now = Date.now();
-    const seedMessages = c.id === 'demo-sara'
-      ? [
-          { role:'them', content:'Hey! Super excited about Paris 🗼', at: now - 86400000 },
-          { role:'me',   content:'Same — hotel\'s booked for August',  at: now - 82800000 },
-          { role:'them', content:'Shall we split the flights? I can book mine this week.', at: now - 3600000 },
-        ]
-      : [];
+    const seedMessages = [];
     state.chatThreads[key] = {
       id: key,
       kind: 'friend',
@@ -20342,7 +20339,7 @@ function _seedChatThreads(){
       avatar: c.avatar || '👤',
       contactId: c.id,
       messages: seedMessages,
-      unread: seedMessages.filter(m => m.role === 'them').length > 0 && c.id === 'demo-sara' ? 1 : 0,
+      unread: 0,
     };
   });
   if(!state.activeChatThreadId || !state.chatThreads[state.activeChatThreadId]){
@@ -20824,7 +20821,7 @@ function buildAIContext(opts) {
   const section = state.activeSection ? ` (focused on: ${state.activeSection})` : '';
   // Display-currency directive inputs. Snapshot figures are stored in SEK; the
   // model must render its whole answer in the user's SELECTED display currency.
-  const dispCur  = state.currency || 'SEK';
+  const dispCur  = state.currency || baseCur();
   const dispSym  = (typeof sym==='function') ? sym(dispCur) : (dispCur==='SEK'?'kr':dispCur);
   const dispRate = (typeof rate==='function') ? (rate(dispCur)||1) : 1;
   const mode = state.aiMode || 'expert';
@@ -20955,7 +20952,7 @@ Every monetary retirement figure below is in TODAY'S MONEY (real, inflation-adju
 
 CURRENCY — CRITICAL OUTPUT RULE
 The user's SELECTED DISPLAY CURRENCY is ${dispCur} (${dispSym}). Present EVERY monetary amount in your ENTIRE response in ${dispCur} — always, even when the user does not mention currency, and including the headline figures, tables, and any charts.
-${dispCur==='SEK'
+${dispCur===baseCur()
   ? `All figures in this snapshot are already in SEK (kr) — quote them in kr.`
   : `The figures in this snapshot are the app's source data, stored in SEK (kr). Convert each SEK figure to ${dispCur} BEFORE quoting it, using EXACTLY this rate — never a market/training-data rate:
   • 1 SEK = ${dispRate} ${dispCur}   (equivalently 1 ${dispCur} = ${(1/dispRate).toFixed(4)} kr)
@@ -20963,7 +20960,7 @@ ${dispCur==='SEK'
   • Any amount ALREADY written with the "${dispSym}" symbol is already in ${dispCur} — quote it as-is, do NOT convert it a second time.
   • Do NOT write "kr" or "SEK" anywhere in your answer unless the user explicitly asks to see the SEK value.`}
 Reference exchange rates (use ONLY these, never a training-data rate) for any other currency the user might ask about:
-${Object.entries(state.exchangeRates || {USD:0.11,EUR:0.09,KES:14.27}).filter(([c])=>c!=='SEK').map(([c,r])=>`- 1 SEK = ${r} ${c}  (1 ${c} = ${(1/r).toFixed(2)} kr)`).join('\n')}
+${hzCurrencies().filter(c=>c!==baseCur()).map(c=>[c,rate(c)]).map(([c,r])=>`- 1 SEK = ${r} ${c}  (1 ${c} = ${(1/r).toFixed(2)} kr)`).join('\n')}
 
 CRITICAL — TWO DIFFERENT "EXPENSES" EXIST IN THIS APP
 The word "expenses" (and the word "baseline") is overloaded in this product. There are TWO completely separate expense figures, stored in two different state slices, controlled from two different tabs. NEVER conflate them:
@@ -21293,7 +21290,7 @@ async function callClaude(prompt, maxTokens, key, system) {
   // maxTokens is the size of the answer; room is added for the model's thinking.
   const want = maxTokens || 600;
   const res = await hzClaude(apiKey, { max_tokens: want + 6000, output_config:{ effort: want <= 1000 ? 'low' : 'medium' },
-    system: system || buildAIContext(), messages:[{ role:'user', content:prompt }] });
+    system: hzMoneyWords(system || buildAIContext()), messages:[{ role:'user', content:hzSekKeep(prompt) }] });
   if(res.status===401) throw new Error('Invalid API key');
   if(!res.ok) throw new Error('API error '+res.status);
   const d=await res.json();
@@ -22682,11 +22679,11 @@ async function sendToAI(thread, msg){
     // when the question is asked, so every step of the lookup loop below
     // sees the same prefix. Within the turn each response (thinking blocks
     // included) is appended verbatim before the tool results.
-    const system = buildAIContext({ tools:true });
+    const system = hzMoneyWords(buildAIContext({ tools:true }));
     const convo = _aiHistoryForApi(thread.messages);
     let withFallback = true, reply = '', note = '';
     for(let step = 0; step < AI_CHAT_MAX_STEPS; step++){
-      const body = { model:AI_CHAT_MODEL, max_tokens:16000, output_config:{ effort:'medium' }, system, tools:AI_CHAT_TOOLS, messages:convo };
+      const body = { model:AI_CHAT_MODEL, max_tokens:16000, output_config:{ effort:'medium' }, system, tools:hzToolWords(AI_CHAT_TOOLS), messages:convo };
       let res;
       try { res = await _aiChatRequest(key, body, withFallback); }
       catch(netErr){
@@ -24998,12 +24995,12 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     busy = true; statusText = 'Reading your plan'; render();
     let reply = '', proposalId = null, choices = null, failed = null;
     try {
-      const system = buildAIContext({ tools:true }) + NL_SYSTEM + (window.NL_EXTRA_SYSTEM || []).join('');
+      const system = hzMoneyWords(buildAIContext({ tools:true }) + NL_SYSTEM + (window.NL_EXTRA_SYSTEM || []).map(x => typeof x === 'function' ? x() : x).join(''));
       const extra = (window.NL_EXTRA_TOOLS || []);
       const convo = historyForApi();
       let withFallback = true;
       for(let step = 0; step < AI_CHAT_MAX_STEPS; step++){
-        const body = { model:AI_CHAT_MODEL, max_tokens:16000, output_config:{ effort:'medium' }, system, tools:AI_CHAT_TOOLS.concat(NL_TOOLS, extra.map(t => t.def)), messages:convo };
+        const body = { model:AI_CHAT_MODEL, max_tokens:16000, output_config:{ effort:'medium' }, system, tools:hzToolWords(AI_CHAT_TOOLS.concat(NL_TOOLS, extra.map(t => t.def))), messages:convo };
         let res;
         try { res = await _aiChatRequest(key, body, withFallback); }
         catch(netErr){ if(!withFallback) throw netErr; withFallback = false; res = await _aiChatRequest(key, body, false); }

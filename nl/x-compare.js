@@ -21,7 +21,7 @@
     const f = X.figNow(), out = [], top = f.lifeExp - 1;
     const age = (key, a) => { if(a > f.cur && a <= top && a !== f.retAge) out.push({ key, label:`Retire at ${a}`, goal:`Retire at ${a}`, mut:s => { s.retirementAge = a; } }); };
     age('early', f.retAge - 3 > f.cur ? f.retAge - 3 : f.retAge - 1); age('late', f.retAge + 1);
-    out.push({ key:'save', label:`Save ${M(3000)} more a month`, goal:`Save ${M(3000)} more a month`, mut:s => X.addSaving(s, 3000) });
+    out.push({ key:'save', label:`Save ${M(X.step())} more a month`, goal:`Save ${M(X.step())} more a month`, mut:s => X.addSaving(s, X.step()) });
     out.push({ key:'spend5', label:'Spend 5% less when retired', goal:'Spend 5% less when retired', mut:s => NLF.spendLess(s) });
     return out;
   }

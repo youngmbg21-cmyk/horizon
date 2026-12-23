@@ -68,7 +68,7 @@
     const ok = /minpension/i.test(text);
     return { pensions:out, total, fromMinPension:ok };
   }
-  // A short name: "ITP1 with fund management · Nordea", "Income pension · Pensionsmyndigheten".
+  // A short name: the plan, then who pays it.
   function nameOf(p){
     const t = p.title.replace(/^(contractual|contract|occupational)\s+pension\s+/i, '').replace(/^tjänstepension\s+/i, '').trim();
     const prov = /pensions agency|pensions authority/i.test(p.provider) ? 'Pensionsmyndigheten' : p.provider;

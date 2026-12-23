@@ -1,7 +1,7 @@
 /* Horizon · new look · Directions: the assistant takes people around the app.
    Everything typed in the Ask box goes through ONE reader first, cheapest step first:
      a) place words ("settings", "runway")      → that page and tab
-     b) things inside pages ("December", "Vanguard", "2031", "the Paris trip") → that thing, chosen
+     b) things inside pages ("December", an account, "2031", "the Paris trip") → that thing, chosen
      c) everyday words for ~50 tasks (fuzzy)    → one clear winner goes; 2–3 close ones become buttons
      d) "how do I …"                            → the Handbook chapter (nl/handbook.js)
      e) nothing matched                         → the AI answers; it may add buttons to places on a fixed list

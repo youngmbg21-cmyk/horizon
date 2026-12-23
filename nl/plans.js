@@ -318,7 +318,7 @@
     if(!Array.isArray(state.places)) state.places = [];
     const id = genId();
     state.places.push({ id, kind:'retirement', name:o.name, country:o.country || dflt.country || '', flag:dflt.flag || '🌍',
-      costOfLiving:o.cost != null ? Math.round(o.cost) : (dflt.costOfLiving ?? 40000), taxRate:dflt.taxRate ?? 15,
+      costOfLiving:o.cost != null ? Math.round(o.cost) : (dflt.costOfLiving ?? cityCost(40000)), taxRate:dflt.taxRate ?? 15,
       climate:dflt.climate || 'Temperate', healthcare:dflt.healthcare || 'Good', infrastructure:dflt.infrastructure || 'Good',
       medianMonthlyIncome:dflt.medianMonthlyIncome || null, notes:'', lat:dflt.lat || 0, lng:dflt.lng || 0 });
     st.adding = null; st.pdraft = { name:'', country:'', cost:'' }; st.pdraftTried = false; st.chosen = id;

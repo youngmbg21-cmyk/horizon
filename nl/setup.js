@@ -223,7 +223,7 @@
   // ── Save and start ──
   function saveSetup(){
     const why = saveBlock(); if(why){ NLP.toast(why, 'warn'); return; }
-    const d = D(), keepKeys = ['userName','citizenship','homeBase','profile','raHouseholdSize','currentAge','birthDate','birthYear','partner','hasChildren','children','retirementAge','baseIncome','lineEnds','welcomeComplete','nlSetupWords'];
+    const d = D(), keepKeys = ['userName','citizenship','homeBase','currency','baseCurrency','myCurrencies','profile','raHouseholdSize','currentAge','birthDate','birthYear','partner','hasChildren','children','retirementAge','baseIncome','lineEnds','welcomeComplete','nlSetupWords'];
     const before = {}; keepKeys.forEach(k => { before[k] = state[k] === undefined ? undefined : JSON.parse(JSON.stringify(state[k])); });
     const w = Object.assign({}, words());
     const wk = f => (f === 'marital' || f === 'people') ? 'household' : f;
@@ -232,7 +232,7 @@
     Object.keys(d).forEach(f => { if(!d[f].words && !Object.keys(d).some(g => wk(g) === wk(f) && d[g].words)) delete w[wk(f)]; });
     put('name', v => { state.userName = String(v || '').trim(); });
     put('citizenship', v => { state.citizenship = v; });
-    put('homeBase', v => { state.homeBase = v; });
+    put('homeBase', v => { state.homeBase = v; hzSetBase(COUNTRY_CURRENCY[v]); });   // an empty plan takes the home country's money
     put('marital', v => { prof().maritalStatus = v || ''; });
     put('people', v => { state.raHouseholdSize = v == null ? null : Number(v); });
     put('age', v => { const a = ageFrom(v); if(a == null) return; state.birthDate = v; state.birthYear = +String(v).slice(0, 4); state.currentAge = Math.max(18, Math.min(99, new Date().getFullYear() - state.birthYear)); });   // the plan counts the age reached this year
@@ -386,13 +386,13 @@ Help them set up Horizon by chatting. Ask friendly, short questions ONE AT A TIM
 Each time you learn something, call fill_setup for that line, with their own short words in "words". Citizenship and home base are required. Then ask the next question.
 fill_setup only puts DRAFTS on the page. Nothing is saved until the person presses the save button in the side panel ("Save and start" the first time). Never say anything is saved.
 Lines filled now: ${filled.join(', ') || 'none'}. Still needed: ${needed.join(', ') || 'none'}. Optional and empty: ${opt.join(', ') || 'none'}.
-Amounts the person says are in ${state.currency || 'SEK'}.`;
+Amounts the person says are in ${state.currency || baseCur()}.`;
   } });
 
   // ══ SETTINGS ════════════════════════════════════════════════════════════
   const tui = () => { const u = NLP.ui(SETTINGS); if(!u.sug) u.sug = {}; return u; };
   const SET = {
-    currency: { label:'Currency', get:() => state.currency || 'SEK', show:v => v },
+    currency: { label:'Currency', get:() => state.currency || baseCur(), show:v => v },
     displayMode: { label:'Show money as', get:() => state.displayMode || 'real', show:v => v === 'nominal' ? 'Future money' : 'Today’s money' },
     lang: { label:'Language', get:() => state.lang || 'en', show:v => v === 'sv' ? 'Svenska' : 'English' },
     growthRate: { label:'Growth', num:true, unit:'% a year', min:0, max:30, step:0.1, get:() => Number(state.growthRate), show:v => v + '% a year', det:'How fast your savings grow before you retire. Used for every projection.' },
@@ -404,7 +404,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
     const before = SET[key].get();
     if(String(before) === String(v)) return;
     const restore = () => applySetting(key, before);
-    if(key === 'currency'){ if(typeof applyCurrency === 'function') applyCurrency(v); else { state.currency = v; save(); } setTimeout(() => NLP.rerender(), 30); }
+    if(key === 'currency'){ if(typeof applyCurrency === 'function') { if(!hzHasRate(v)){ NLP.pickCurrency(v); delete tui().sug[key]; return; } applyCurrency(v); } else { state.currency = v; save(); } setTimeout(() => NLP.rerender(), 30); }
     else if(key === 'displayMode'){ if(typeof applyDisplayMode === 'function') applyDisplayMode(v); else { state.displayMode = v; save(); } }
     else if(key === 'lang'){ if(typeof setLang === 'function') setLang(v); else { state.lang = v; save(); } }
     else {
@@ -488,16 +488,17 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 `);
 
   // ── Exchange rates: the app fetches them; nothing changes until the person approves ──
-  const FXC = () => (typeof FX_CURRENCIES !== 'undefined' ? FX_CURRENCIES : ['USD','EUR','KES']);
+  const FXC = () => hzCurrencies().filter(c => c !== baseCur());
+  const inBase = (r, c) => { const v = Number(r && r[c]) || 0; if(baseCur() === 'SEK') return v; const b = Number(r && r[baseCur()]) || 0; return c === 'SEK' ? (b ? 1 / b : 0) : (b ? v / b : 0); };
   const fxShow = (c, v) => { const s = typeof sym === 'function' ? sym(c) : c; const n = Number(v); return `${H(s)}${n >= 10 ? n.toFixed(2) : n.toFixed(n >= 1 ? 3 : 4)}`; };
   const fxDate = iso => { const d = new Date(iso || ''); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }); };
   function ratesRow(){
-    const cur = state.exchangeRates || {}, pend = state.pendingRates, list = FXC();
-    let v = `<div class="nls-val">1 kr = ${list.map(c => fxShow(c, cur[c])).join(' · ')}</div>`;
+    const list = FXC(), rel = r => r && Object.fromEntries(list.map(c => [c, inBase(r, c)])), cur = rel(state.exchangeRates || {}), pend = rel(state.pendingRates), one = baseCur() === 'SEK' ? '1 kr' : `1 ${H(baseCur())}`;
+    let v = `<div class="nls-val">${one} = ${list.map(c => fxShow(c, cur[c])).join(' · ')}</div>`;
     v += det(state.ratesUpdatedAt ? `Updated ${H(fxDate(state.ratesUpdatedAt))}${state.ratesSource && state.ratesSource !== 'manual' ? ' from ' + H(state.ratesSource) : ''}.` : 'Set by hand; never updated from the market.');
     if(pend){
       const chg = c => { const a = Number(cur[c]), b = Number(pend[c]); if(!a || !b) return ''; const p = (b - a) / a * 100; return ` <span class="nls-det" style="display:inline">(${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%)</span>`; };
-      v += `<div class="nls-val nls-fx-new">Today: 1 kr = ${list.filter(c => pend[c]).map(c => fxShow(c, pend[c]) + chg(c)).join(' · ')}</div>`;
+      v += `<div class="nls-val nls-fx-new">Today: ${one} = ${list.filter(c => pend[c]).map(c => fxShow(c, pend[c]) + chg(c)).join(' · ')}</div>`;
       v += det(`Fetched ${H(fxDate(state.pendingRatesAt))}. Nothing changes until you use them.`);
     }
     const act = pend ? `<span class="nls-acts">${NLP.link('Use these rates', 'nlRatesUse()')}${NLP.link('Not now', 'nlRatesSkip()')}</span>` : NLP.link('Check today’s rates', 'nlRatesFetch()');
@@ -581,8 +582,8 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
   const panelOf = {
     lang(){ const to = SET.lang.get() === 'sv' ? ['en','English'] : ['sv','Svenska'];
       return { headline:`Horizon speaks ${SET.lang.get() === 'sv' ? 'Swedish' : 'English'}.`, fields:sugLine('lang') + '<p class="nl-say">Some words stay in English for now. You can type to Horizon in either language.</p>', button:{ label:'Change to ' + to[1], onclick:`nlSettingSet('lang','${to[0]}')` } }; },
-    rates(){ const curOpts = Object.keys(typeof CURRENCY_SYMBOLS !== 'undefined' ? CURRENCY_SYMBOLS : { SEK:1 }).map(c => [c, c]);
-      return { headline:state.pendingRates ? 'New exchange rates are ready for you to approve.' : 'You decide when the exchange rates change.', fields:ratesRow() + row('currency', 'Currency', seg('currency', curOpts) + sugLine('currency')) + row('displayMode', 'Show money as', seg('displayMode', [['real','Today’s money'],['nominal','Future money']]) + det(state.displayMode === 'nominal' ? 'Amounts as they will be on the day.' : `Takes out ${H(Number(state.inflationRate) || 0)}% inflation a year.`) + sugLine('displayMode')),
+    rates(){ const curOpts = hzCurrencies().map(c => [c, c]);
+      return { headline:state.pendingRates ? 'New exchange rates are ready for you to approve.' : 'You decide when the exchange rates change.', fields:ratesRow() + row('currency', 'Currency', seg('currency', curOpts) + NLP.curSelect() + sugLine('currency')) + row('displayMode', 'Show money as', seg('displayMode', [['real','Today’s money'],['nominal','Future money']]) + det(state.displayMode === 'nominal' ? 'Amounts as they will be on the day.' : `Takes out ${H(Number(state.inflationRate) || 0)}% inflation a year.`) + sugLine('displayMode')),
         button:state.pendingRates ? { label:'Use today’s exchange rates', onclick:'nlRatesUse()' } : { label:'Check today’s rates', onclick:'nlRatesFetch()' } }; },
     inflation(){ return { headline:`Prices rise ${SET.inflationRate.show(SET.inflationRate.get())} in your plan.`,
       fields:NUMS.map(k => { const x = SET[k]; return row(k, x.label, `<span class="nls-num"><input type="number" class="nl-num-in" id="nlst-${k}" data-k="${k}" data-nl-keep="no" min="${x.min}" max="${x.max}" step="${x.step}" value="${H((tui().typed || {})[k] ?? x.get())}" oninput="nlNumTyped(this)" onkeydown="if(event.key==='Enter')nlNumSave()"> <span>${H(x.unit)}</span></span>` + det(H(x.det)) + sugLine(k)); }).join(''),
@@ -644,7 +645,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       description:'Suggest a change to one of the person\'s settings. Nothing changes: it appears marked Suggested on the Settings page and the person presses "Use it".',
       input_schema:{ type:'object', properties:{
         setting:{ type:'string', enum:['currency','money_shown_as','language','inflation','growth_after_retiring','life_expectancy'] },
-        value:{ type:'string', description:'currency: SEK, USD, EUR or KES. money_shown_as: today or future. language: en or sv. inflation / growth_after_retiring: percent a year, e.g. 6. life_expectancy: age in years.' },
+        value:{ type:'string', description:'currency: the three-letter code of any currency (GBP, USD, SEK…). money_shown_as: today or future. language: en or sv. inflation / growth_after_retiring: percent a year, e.g. 6. life_expectancy: age in years.' },
         why:{ type:'string', description:'Short plain reason, quoting the person\'s words.' }
       }, required:['setting','value'], additionalProperties:false } },
     label:() => 'Preparing a setting',
@@ -652,7 +653,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       const map = { currency:'currency', money_shown_as:'displayMode', language:'lang', inflation:'inflationRate', growth_after_retiring:'retirementPostGrowth', life_expectancy:'lifeExp' };
       const key = map[input.setting]; if(!key) return { error:'Unknown setting.' };
       let v = String(input.value || '').trim();
-      if(key === 'currency'){ v = v.toUpperCase(); if(/EURO/.test(v)) v = 'EUR'; if(/DOLLAR/.test(v)) v = 'USD'; if(/KRONA|KRONOR/.test(v)) v = 'SEK'; if(/SHILLING/.test(v)) v = 'KES'; if(typeof CURRENCY_SYMBOLS !== 'undefined' && !CURRENCY_SYMBOLS[v]) return { error:'Currency must be SEK, USD, EUR or KES.' }; }
+      if(key === 'currency'){ v = v.toUpperCase(); const all = hzAllCurrencies(); if(!all.some(c => c.code === v)){ const hit = all.filter(c => c.name.toUpperCase().includes(v)); if(hit.length !== 1) return { error:'Use the three-letter code of the currency, such as GBP.' }; v = hit[0].code; } }
       else if(key === 'displayMode'){ v = /fut|nom/i.test(v) ? 'nominal' : /today|real/i.test(v) ? 'real' : ''; if(!v) return { error:'Use today or future.' }; }
       else if(key === 'lang'){ v = /^(sv|swe|sven)/i.test(v) ? 'sv' : /^(en|eng)/i.test(v) ? 'en' : ''; if(!v) return { error:'Use en or sv.' }; }
       else { const s = SET[key], n = /\d/.test(String(v)) ? parseNum(v) : NaN; if(!(n >= s.min && n <= s.max)) return { error:`${s.label} must be between ${s.min} and ${s.max}.` }; v = n; }

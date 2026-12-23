@@ -12,6 +12,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 const EXAM = require('./exam.js');
 const FLOOR = 0.9;
+const SAMPLE = require('./sample.js');
 const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
 
 (async () => {
@@ -23,7 +24,8 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
   await page.addInitScript(() => { const T0 = new Date('2026-11-25T10:00:00').getTime(); const RD = Date; const start = RD.now();
     class FD extends RD { constructor(...a){ if(a.length) super(...a); else super(T0 + (RD.now() - start)); } static now(){ return T0 + (RD.now() - start); } } window.Date = FD; });
   await page.goto(FILE); await page.waitForTimeout(600);
-  await page.evaluate(() => { state.citizenship = 'SE'; state.homeBase = 'SE'; state.welcomeComplete = true; localStorage.setItem('horizon-finance-os-v1', JSON.stringify(state)); });
+  await page.evaluate(SAMPLE);
+  await page.evaluate(() => { localStorage.setItem('horizon-finance-os-v1', JSON.stringify(state)); });
   await page.reload(); await page.waitForTimeout(1300);
   let failed = false;
   const fail = msg => { failed = true; console.log('  ✗ ' + msg); };
@@ -120,7 +122,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
   const same = await page.evaluate(async () => {
     const keys = ['trips','externalAssets','baseExpenses','baseIncome','baseSavings','monthlyOverrides','retirementAge','retirementScenario','journal','vault'];
     const before = JSON.stringify(keys.map(k => state[k]));
-    for(const t of ['delete the paris trip','remove vanguard','old look','add a pension','December','2031','sync','reset my plan']){ window.nlReader(t); await new Promise(r => setTimeout(r, 100)); }
+    for(const t of ['delete the paris trip','remove northwind','old look','add a pension','December','2031','sync','reset my plan']){ window.nlReader(t); await new Promise(r => setTimeout(r, 100)); }
     return before === JSON.stringify(keys.map(k => state[k]));
   });
   if(!same) fail('a direction changed the person’s data'); else console.log('5. Moving is never doing: data unchanged');

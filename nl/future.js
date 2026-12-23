@@ -109,7 +109,7 @@
     const ra = state.retirementAge, le = state.lifeExp || 90, list = [];
     if(ra + 1 < le) list.push({ key:'late', label:'Retire one year later', mut:s => { s.retirementAge = ra + 1; } });
     list.push({ key:'spend5', label:'Spend 5% less when retired', mut:NLF.spendLess });
-    list.push({ key:'save', label:`Save ${M(3000)} more a month`, mut:s => NLX.addSaving(s, 3000) });
+    list.push({ key:'save', label:`Save ${M(NLX.step())} more a month`, mut:s => NLX.addSaving(s, NLX.step()) });
     return list;
   }
   NLF.spendLess = s => { s.retirementExpenses = (s.retirementExpenses || []).map(x => Object.assign({}, x, { amount:Math.round((Number(x.amount) || 0) * 0.95) })); };

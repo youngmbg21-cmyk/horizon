@@ -34,10 +34,10 @@
   const FILL = /\b(about|around|roughly|ungefar|cirka|now|nu|only)\b/g;
   function change(q, raw){
     // The amount is read from what was typed, so 8 500.50 and 8,500 keep their marks.
-    const raw0 = String(raw || '').toLowerCase().trim().replace(/[?!]+$/, ''), am = /(?:^|\s)((?:kr|sek|\$|€|usd|eur|kes)\s*)?(\d[\d\s.,]*)(k\b)?\s*(kr|sek|\$|€|usd|eur|kes)?(?=\s|$)/.exec(raw0); if(!am) return null;
-    const cw = (am[1] || am[4] || '').trim(), cur = { kr:'SEK', sek:'SEK', '$':'USD', usd:'USD', '€':'EUR', eur:'EUR', kes:'KES' }[cw]; if(cur && cur !== String(state.currency || 'SEK')) return null;
+    const raw0 = String(raw || '').toLowerCase().trim().replace(/[?!]+$/, ''), am = /(?:^|\s)((?:kr|sek|\$|€|£|usd|eur|gbp|kes|nok|dkk|chf|cad|aud|inr|ngn|zar)\s*)?(\d[\d\s.,]*)(k\b)?\s*(kr|sek|\$|€|£|usd|eur|gbp|kes|nok|dkk|chf|cad|aud|inr|ngn|zar)?(?=\s|$)/.exec(raw0); if(!am) return null;
+    const cw = (am[1] || am[4] || '').trim(), cur = { kr:'SEK', sek:'SEK', '$':'USD', usd:'USD', '€':'EUR', eur:'EUR', kes:'KES', '£':'GBP' }[cw] || cw.toUpperCase(); if(cur && cur !== state.currency && !(cw === 'kr' && NLX.sym() === 'kr')) return null;
     q = fold(raw0.slice(0, am.index) + ' 1 ' + raw0.slice(am.index + am[0].length)).replace(FILL, ' ').replace(/\s+/g, ' ').trim();
-    const m = /^(?:change |set |make |andra |satt )?(?:our |my |the )?(.+?) (?:to |are |is |till |ar )?(\d[\d ]*)(?: ?(?:kr|sek|eur|usd|kes))?(?: (?:a|per|i) (?:month|manaden|manad))?$/.exec(q); if(!m || m[1].length < 3) return null;
+    const m = /^(?:change |set |make |andra |satt )?(?:our |my |the )?(.+?) (?:to |are |is |till |ar )?(\d[\d ]*)(?: ?(?:kr|sek|eur|usd|kes|gbp))?(?: (?:a|per|i) (?:month|manaden|manad))?$/.exec(q); if(!m || m[1].length < 3) return null;
     const l = lines().find(x => fold(x.x.name) === m[1]) || lines().find(x => fold(x.x.name).startsWith(m[1])); if(!l) return null;
     const v = NLX.typed(am[2].trim().replace(/[.,]$/, '') + (am[3] ? 'k' : '')), was = num(l.x.amount); if(v == null) return null;
     if(Math.round(v) === Math.round(was)) return { text:`${l.x.name} is ${M(was)} already`, kind:'Line', go:() => openLine(l) };

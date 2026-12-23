@@ -23,7 +23,7 @@
   const monLabel = k => NLP.monthLabel(k);
   const monShort = k => NLP.monthShort(k);
   const rateNow = () => (typeof rate === 'function' ? rate() : 1) || 1;
-  const curSym = () => (typeof CURRENCY_SYMBOLS !== 'undefined' && CURRENCY_SYMBOLS[state.currency]) || state.currency || 'kr';
+  const curSym = () => sym();
   const toShown = v => Math.round((Number(v) || 0) * rateNow());
   const fromShown = v => Math.round(parseMoney(v) / rateNow());
   const nlHistory = () => (state.nl && Array.isArray(state.nl.history)) ? state.nl.history : [];

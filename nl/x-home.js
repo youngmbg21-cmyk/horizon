@@ -7,7 +7,11 @@
   const NLP = window.NLP, X = window.NLX; if(!NLP || !X) return;
   const Q = window.NLQ = {}, P = 'nl-future', H = NLP.h, C = NLP.C, num = v => Number(v) || 0, M = v => NLP.money(num(v)), MS = v => NLP.moneyShort(num(v));
   const NOW = () => CY * 12 + CM, keyOf = i => `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`, lab = i => NLP.monthLabel(keyOf(i));
-  const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], YEARS = 16;
+  const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], YEARS = 15;
+  // The graph: how many years ahead, and how much the home's value grows a year. Kept with the plan; they change only this graph.
+  const seen = () => { const g = (X.store().homeGraph || {}), n = g.years === 'paid' ? 'paid' : Math.max(1, Math.min(40, Math.round(num(g.years)) || YEARS)); return { years:n, grow:Math.max(0, Math.min(3, num(g.grow))) }; };
+  const paidIn = f => f.owe > 0 && f.end != null ? Math.max(1, Math.ceil((f.end + 1 - NOW()) / 12)) : null;
+  const ahead = f => { const n = seen().years; return n === 'paid' ? paidIn(f) || YEARS : n; }, valueIn = (f, y) => f.value * Math.pow(1 + seen().grow / 100, y);
   const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : 0, age0 = () => num(state.currentAge) || 30, lifeEnd = () => num(state.lifeExp) || 90;
   const shown = v => X.shown(v).toLocaleString('en-GB').replace(/,/g, '\u00a0'), rateTxt = v => String(Math.round(num(v) * 100) / 100);
 
@@ -57,7 +61,7 @@
   // ── Everything the page says, for the plan or for what is typed ──────────
   function figures(plain){
     const h = hzHome(), s = hzSale(), now = NOW(), wrong = !h.value; let odds = null; if(plain !== true) try { const m = getMonteCarlo(); odds = m && m.pct; } catch(_){}
-    const e = h.linked ? hzEndOf('expenses', h.line.name) : null, n = s ? Math.min(YEARS, s.y + 1) : YEARS;
+    const e = h.linked ? hzEndOf('expenses', h.line.name) : null, n = s ? Math.min(ahead(h) + 1, s.y + 1) : ahead(h) + 1;
     return { value:h.value, src:h.src, at:h.at, owe:h.owe, rate:num(h.rate), end:h.end, own:h.value - h.owe, line:h.line && { id:h.line.id, name:h.line.name, pays:h.line.pays }, wrong, dated:!h.linked && h.line && ((state.lineEnds || {})[h.line.id] || {}).end || null, stops:e && e.stops, rest:e && e.rest,
       left:Array.from({ length:n }, (_, y) => h.left(now + y * 12)), sale:s && Object.assign({}, s), sellAge:h.sellAge, odds,
       // A cost pays a mortgage, but what is left was never typed: say so, do not call it paid.
@@ -66,7 +70,7 @@
   let kept = { sig:'' };
   function now(){
     form();
-    const sig = JSON.stringify([d, X.PLAN_FIELDS.map(f => state[f]), state.currency, state.displayMode, CY, CM]); if(kept.sig === sig) return kept.f;
+    const sig = JSON.stringify([d, X.PLAN_FIELDS.map(f => state[f]), state.currency, state.displayMode, seen(), CY, CM]); if(kept.sig === sig) return kept.f;
     const r = d ? read(form()) : null, base = figures(), f = r && !r.why ? NLP.whatIf(s => put(s, r), figures) : Object.assign({}, base);
     f.base = base; f.why = r && r.why; kept = { sig, f }; return f;
   }
@@ -120,11 +124,17 @@
   }
   function chart(f){
     if(f.unk) return '<section class="nlq-grow"><h2 class="nl-ct">Type what is left on the mortgage</h2><p class="nl-cs">Then you see how much of the home is yours, and how that part grows each year.</p></section>';
-    const base = Math.max(f.value, f.owe, 1), own = y => f.value - f.left[y], stuck = f.owe > 0 && f.end == null, y0 = Math.min(year, f.left.length - 1);
+    const N = f.left.length, val = y => valueIn(f, y), own = y => val(y) - f.left[y], base = Math.max(...f.left.map((l, y) => Math.max(val(y), l)), 1), stuck = f.owe > 0 && f.end == null, y0 = Math.min(year, N - 1), g = seen(), po = paidIn(f), at = year ? y0 : N - 1;
+    const thin = Math.ceil(N / 16), thinP = Math.ceil(N / 6), cut = f.sale && N < ahead(f) + 1;
     const title = f.own < 0 ? 'You owe more than the home is worth' : !f.owe ? 'The whole home is yours' : stuck ? 'The part you own does not grow to the end' : 'The part you own grows every year', month = f.owe * f.rate / 1200;
-    const say = stuck ? !(f.line && f.line.pays > 0) ? 'Horizon does not know what you pay on the mortgage. Choose the cost that pays it, above.' : f.stops != null ? `The plan stops paying it after ${lab(f.stops)}, with ${M(f.rest)} still left.` : month > 1 ? `The interest alone is ${M(month)} a month. Pay more than that.` : 'At this pace it takes more than 60 years. Check that the right cost pays it.' : `Press a year to see it. The home’s value stays as you typed it.${f.sale && f.left.length < YEARS ? ` You sell it in ${CY + f.sale.y}.` : ''}`;
-    return `<section class="nlq-grow"><h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">${H(say)}</p><div class="nlq-key"><span><i style="background:#2C8875"></i>You own</span><span><i style="background:#C5CCDF"></i>Mortgage left</span></div>
-      <div class="nlq-ch">${f.left.map((l, y) => `<button type="button" id="nlq-y${y}" class="${y === y0 && year ? 'on' : ''}" aria-pressed="${!!year && y === y0}" onclick="NLQ.year(${y})" aria-label="${CY + y}: you own ${pct(own(y), f.value)}%, ${H(M(own(y)))}"><b>${pct(own(y), f.value)}%</b><u><i class="m" style="height:${(Math.min(l, base) / base * 100).toFixed(2)}%"></i><i class="o" style="height:${(Math.max(0, own(y)) / base * 100).toFixed(2)}%"></i></u><em>${CY + y}</em></button>`).join('')}</div></section>`;
+    const say = stuck ? !(f.line && f.line.pays > 0) ? 'Horizon does not know what you pay on the mortgage. Choose the cost that pays it, above.' : f.stops != null ? `The plan stops paying it after ${lab(f.stops)}, with ${M(f.rest)} still left.` : month > 1 ? `The interest alone is ${M(month)} a month. Pay more than that.` : 'At this pace it takes more than 60 years. Check that the right cost pays it.' : `Press a year to see it, or move over it. ${g.grow ? `The home’s value grows ${rateTxt(g.grow)}% a year here, your own guess.` : 'The home’s value stays as you typed it.'}${cut ? ` You sell it in ${CY + f.sale.y}.` : ''}`;
+    return `<section class="nlq-grow"><h2 class="nl-ct">${H(title)}</h2><p class="nl-cs">${H(say)}</p>
+      <p class="nlq-say" aria-live="polite">In ${CY + at} your part of the home is worth <b>${H(M(own(at)))}</b>. That is ${pct(own(at), val(at))}% of it.</p>
+      <div class="nlq-yrs"><div class="nl-chips" role="group" aria-label="How many years to show">${[5, 10, 15, 20, 30].map(n => chip(g.years === n, `${n} years`, `NLQ.years(${n})`)).join('')}${po ? chip(g.years === 'paid', 'Until it is paid off', "NLQ.years('paid')") : ''}</div>
+        <label class="nlq-rg">Years ahead <input type="range" id="nlq-years" min="1" max="40" step="1" value="${Math.min(40, ahead(f))}" data-nl-keep="no" oninput="NLQ.years(+this.value, true)" onchange="NLQ.years(+this.value)"><b id="nlq-yv">${ahead(f)}</b></label></div>
+      <div class="nlq-yrs"><span>The home’s value grows</span><div class="nl-chips" role="group" aria-label="How much the home’s value grows a year">${[0, 1, 2, 3].map(n => chip(g.grow === n, n ? `${n}% a year` : 'Not at all', `NLQ.grow(${n})`)).join('')}</div></div>
+      <div class="nlq-key"><span><i style="background:#2C8875"></i>You own</span><span><i style="background:#C5CCDF"></i>Mortgage left</span></div>
+      <div class="nlq-ch${N > 24 ? ' many' : ''}">${f.left.map((l, y) => `<button type="button" id="nlq-y${y}" class="${[y === y0 && year ? 'on' : '', y % thin ? 'h1' : '', y % thinP ? 'h2' : ''].filter(Boolean).join(' ')}" aria-pressed="${!!year && y === y0}" onclick="NLQ.year(${y})" data-tip="${H(`${CY + y}\nYou own: ${M(own(y))}\nMortgage left: ${M(l)}\nHome worth: ${M(val(y))}`)}" aria-label="${CY + y}: you own ${pct(own(y), val(y))}%, ${H(M(own(y)))}"><b>${pct(own(y), val(y))}%</b><u><i class="m" style="height:${(Math.min(l, base) / base * 100).toFixed(2)}%"></i><i class="o" style="height:${(Math.max(0, own(y)) / base * 100).toFixed(2)}%"></i></u><em>${CY + y}</em></button>`).join('')}</div></section>`;
   }
   function sell(f, v){
     const s = f.sale, a = `<p class="nlq-age"><label>I sell it when I am <input type="text" inputmode="numeric" id="nlq-age" data-nl-keep="no" value="${H(v.age)}" oninput="NLQ.type('age',this.value)" onchange="NLQ.done()"></label></p>`;
@@ -147,8 +157,8 @@
     const f = now();
     if(f.why) return { headline:H(f.why), graphic:say('Nothing is saved until this is right.'), groups:[], button:{ label:'Put it back', onclick:'NLQ.drop()' } };
     if(f.wrong) return { headline:f.owe ? 'Only the mortgage is counted.' : 'Your home is not counted yet.', graphic:NLP.receipt([['Savings and investments', rest]].concat(f.owe ? [['Mortgage left', -f.owe]] : [], [['Net worth', rest - f.owe]]), true) + say('Type what the home is worth. It counts in your net worth, not in your retirement odds.'), groups:[], button:{ label:'Start with the value', onclick:"NLQ.focus('value')" } };
-    const y = Math.min(year, f.left.length - 1), own = f.value - f.left[y], p = pct(own, f.value), b = f.base.odds, o = f.odds;
-    const rows = [[worth(f), f.value], ['Mortgage left', -f.left[y]], ['Net worth in the home', own]].concat(y ? [['More than today', own - f.own]] : []);
+    const y = Math.min(year, f.left.length - 1), val = valueIn(f, y), own = val - f.left[y], p = pct(own, val), b = f.base.odds, o = f.odds;
+    const rows = [[y && val !== f.value ? `Home worth in ${CY + y}` : worth(f), val], ['Mortgage left', -f.left[y]], ['Net worth in the home', own]].concat(y ? [['More than today', own - f.own]] : []);
     const odds = f.sale ? `The sale at ${f.sale.age} is counted, about ${H(MS(f.sale.real))}.${b != null && o != null && o !== b ? ` Your odds go from ${b} to ${o} in 100.` : o != null ? ` Your odds are ${o} in 100.` : ''}` : f.sellAge ? (f.unk ? 'The sale is not counted until you type what is left on the mortgage.' : `You planned to sell at ${f.sellAge}. The sale is not counted until you say if it is sold.`) : `The home is not counted. You keep it.${b != null && o != null && o !== b ? ` Your odds go from ${b} to ${o} in 100.` : ''}`;
     return { headline:y ? `In ${CY + y} you own ${p}% of your home.` : f.unk ? 'Type what is left on the mortgage.' : `You own ${p}% of your home today.`, graphic:NLP.receipt(rows, true) + (y ? '' : `<h3 class="nlx-sec">Your total net worth</h3>` + NLP.receipt([['Savings and investments', rest], ['Net worth in the home', own], ['Net worth', rest + own]], true)) + `<h3 class="nlx-sec">Your retirement odds</h3>` + say(odds), groups:[],
       button:d ? { label:'Save', onclick:'NLQ.save()' } : f.line ? { label:'Open the mortgage line', onclick:'NLQ.openLine()' } : null, links:d ? [{ label:'Put it back', short:'Put it back', onclick:'NLQ.drop()' }] : y ? [{ label:'Back to today', short:'Today', onclick:'NLQ.year(0)' }] : [] };
@@ -164,6 +174,9 @@
   Q.set = (k, v) => { edit({ [k]:v }); redraw(); };
   Q.line = v => { pick = false; edit({ line:v }); redraw(); };
   Q.other = () => { pick = true; NLP.renderPage(P); Q.focus('line'); };
+  const setGraph = (o, quiet) => { const x = X.store(); x.homeGraph = Object.assign({}, x.homeGraph, o); if(!quiet) save(); };
+  Q.years = (n, live) => { setGraph({ years:n }, live); year = 0; if(!live) return redraw(); const b = document.getElementById('nlq-yv'); if(b) b.textContent = n; };
+  Q.grow = n => { setGraph({ grow:n }); redraw(); };
   Q.year = y => { year = y === year ? 0 : y; redraw(); };
   Q.drop = () => { d = null; pick = false; redraw(); };
   Q.focus = id => setTimeout(() => { const e = document.getElementById('nlq-' + id); if(e){ e.scrollIntoView({ block:'center' }); e.focus({ preventScroll:true }); if(e.select) e.select(); } }, 80);
@@ -197,12 +210,13 @@ html.nl.nl-phone .nlq-wait { position:sticky; bottom:2px; z-index:5; box-shadow:
 html.nl .nlq-key { display:flex; gap:18px; font-size:13px; color:var(--nl-quiet); margin-top:8px; } html.nl .nlq-key i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:7px; vertical-align:-1px; }
 html.nl .nlq-ch { display:flex; gap:5px; height:clamp(230px,30vh,420px); margin-top:14px; align-items:stretch; }
 html.nl .nlq-ch button { all:unset; box-sizing:border-box; cursor:pointer; flex:1; min-width:0; display:flex; flex-direction:column; text-align:center; font-size:12px; color:var(--nl-detail); border-radius:6px; padding-top:4px; } html.nl .nlq-ch button:hover { background:#F3F8F6; } html.nl .nlq-ch button.on { background:var(--nl-chosen); color:var(--nl-ink); font-weight:600; } html.nl .nlq-ch button:focus-visible { outline:2px solid var(--nl-accent); }
-html.nl .nlq-ch b { font-weight:500; color:#1F6847; } html.nl .nlq-ch u { flex:1; display:flex; flex-direction:column; justify-content:flex-end; margin:3px 0 5px; text-decoration:none; } html.nl .nlq-ch u i { display:block; } html.nl .nlq-ch .m { background:#C5CCDF; border-radius:3px 3px 0 0; } html.nl .nlq-ch .o { background:#2C8875; } html.nl .nlq-ch em { font-style:normal; white-space:nowrap; }
+html.nl .nlq-ch b { font-weight:500; color:#1F6847; } html.nl .nlq-ch u { flex:1; display:flex; flex-direction:column; justify-content:flex-end; margin:3px 0 5px; text-decoration:none; } html.nl .nlq-ch u i { display:block; } html.nl .nlq-ch .m { background:#C5CCDF; border-radius:3px 3px 0 0; } html.nl .nlq-ch .o { background:#2C8875; } html.nl .nlq-ch em { font-style:normal; white-space:nowrap; } html.nl .nlq-ch button.h1:not(.on) :is(b,em) { visibility:hidden; } html.nl .nlq-ch.many { gap:2px; } html.nl .nlq-ch.many :is(b,em) { margin:0 -14px; }
+html.nl .nlq-say { font-size:15px; margin:12px 0 4px; } html.nl .nlq-yrs { display:flex; align-items:center; gap:8px 22px; flex-wrap:wrap; margin:10px 0; font-size:13px; color:var(--nl-quiet); } html.nl .nlq-yrs .nl-chips { margin:0; flex-wrap:wrap; } html.nl .nlq-rg { display:flex; align-items:center; gap:10px; } html.nl .nlq-rg input { all:revert; accent-color:#2C8875; width:180px; min-height:32px; } html.nl .nlq-rg b { min-width:2ch; color:var(--nl-ink); }
 html.nl .nlq-sell { margin:28px 0; border-top:1px solid var(--nl-line); padding-top:20px; } html.nl .nlq-sell .nl-chips { margin:12px 0; } html.nl .nlq-sell p { max-width:70ch; color:var(--nl-quiet); margin:8px 0; } html.nl .nlq-sell input { width:60px; }
 html.nl .nlq-tot { border-top:1px solid var(--nl-line); padding-top:20px; }
 html.nl .nlq-go { cursor:pointer; } html.nl .nlq-go:hover td { background:#F3F8F6; } html.nl .nlq-go:focus-visible { outline:2px solid var(--nl-accent); outline-offset:-2px; }
 html.nl .nlf-acct tr.nlq-sec td { padding-top:22px; font-size:13px; font-weight:600; color:var(--nl-quiet); }
 @container (max-width:900px){ html.nl .nlq-set { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @container (max-width:560px){ html.nl .nlq-set { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 16px; } html.nl .nlq-eq { display:grid; grid-template-columns:18px minmax(0,1fr); gap:4px 8px; } html.nl .nlq-eq > div:first-child { grid-column:2; } html.nl .nlq-eq b, html.nl .nlq-eq > i { font-size:20px; } html.nl .nlq-own div { padding:12px 10px; }
- html.nl .nlq-ch { gap:2px; height:210px; } html.nl .nlq-ch button { font-size:11px; } html.nl .nlq-ch button:nth-child(even):not(.on) em, html.nl .nlq-ch button:nth-child(even):not(.on) b { visibility:hidden; } html.nl .nlq-ch button:nth-child(odd) :is(b,em), html.nl .nlq-ch .on :is(b,em) { margin:0 -8px; } }`);
+ html.nl .nlq-ch { gap:2px; height:210px; } html.nl .nlq-ch button { font-size:11px; } html.nl .nlq-ch button.h2:not(.on) :is(b,em) { visibility:hidden; } html.nl .nlq-ch button.h1:not(.h2) :is(b,em) { visibility:visible; } html.nl .nlq-ch button :is(b,em) { margin:0 -12px; } html.nl .nlq-ch.many { gap:1px; } html.nl .nlq-rg { width:100%; } html.nl .nlq-rg input { flex:1; } }`);
 })();

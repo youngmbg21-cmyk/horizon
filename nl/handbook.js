@@ -107,7 +107,7 @@ window.NL_HANDBOOK = [
   // ── Future ──
   { id:'goal', title:'Set a goal in your own words', steps:['@go',
     ['Press **+ New goal**.', '+ New goal'],
-    'Write the goal the way you would say it, like “Retire at 60” or “600 000 kr by 2030”, then press **Save this goal**.',
+    'Write the goal the way you would say it, like “Retire at 60” or a sum and a year, then press **Save this goal**.',
     'Horizon lists every change the plan needs. Press **Apply** in the side panel when you agree. It can be undone.'] },
   { id:'life-change', title:'Tell Horizon about a life change', steps:['@go',
     ['Under **Something happened**, press what it was, like **A new job** or **Moving home**.', 'A new job'],

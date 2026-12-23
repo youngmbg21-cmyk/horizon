@@ -117,7 +117,7 @@
   };
   const short = v => { const r = (typeof rate === 'function' ? Number(rate()) : 1) || 1, a = Math.abs(v * r); return (v < 0 ? '−' : '') + (a >= 999500 ? (a / 1e6).toFixed(a >= 99.5e6 ? 0 : 1) + 'M' : Math.round(a / 1000) + 'K'); };
   const isBig = v => Math.max(...v.map(Math.abs)) * ((typeof rate === 'function' ? Number(rate()) : 1) || 1) >= 999500;
-  F.unit = sav => (isBig(sav ? F.put() : F.bal()) ? 'in ' : 'thousand ') + ({ SEK:'kr', USD:'dollars', EUR:'euro', KES:'shillings' }[state.currency] || state.currency);
+  F.unit = sav => (isBig(sav ? F.put() : F.bal()) ? 'in ' : 'thousand ') + NLX.curWord();
   F.showing = () => { const p = F.picked(); return p ? `. Showing: ${p.label}` : ''; };
 
   // ── The panel: what is behind it, and the ways out ───────────────────────
