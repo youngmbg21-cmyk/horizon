@@ -908,8 +908,10 @@
   }
   NLM.askYear = () => { const st = ui(); st.askYear = !st.askYear; NLP.renderPage(PANEL); if(st.askYear) setTimeout(() => document.getElementById('nlm-year')?.focus(), 0); };
   NLM.openYear = y => { const st = ui(); st.askYear = false; st.chosen = String(y); if(st.open !== String(y)){ st.open = null; openRow(String(y)); } else NLP.renderPage(PANEL); setTimeout(() => document.querySelector(`#nlm-yr [data-nl-row="${y}"]`)?.scrollIntoView({ block:'start' }), 0); };
+  const hasPlan = NLM.hasPlan = () => [].concat(state.baseIncome || [], state.baseExpenses || []).some(x => Number(x && x.amount) > 0);
   NLP.kpiRow('nl-money/years', () => {
     const { rows, retireYear } = yearsModel(), C = NLP.C; if(!rows.length) return [];
+    if(!hasPlan()) return [NLP.kpi({ icon:'inbox-tray', tone:'amber', label:'Years that fit', value:'Not known', note:'add what comes in and your costs', noteTone:'amber', graphic:NLP.track([0, C.g]), go:'NLM.addLine()' }), NLP.kpi({ icon:'footprints', tone:'steel', label:'Until you retire', value:`${retireYear - CY} years`, note:String(retireYear), graphic:NLP.track([0, C.s]) })];
     const bad = rows.filter(r => r.net < 0), ok = rows.length - bad.length, left = retireYear - CY, age = Number(state.currentAge) || 0, ra = Number(state.retirementAge) || 0, go = y => `NLP.choose('${PANEL}','${y}')`, firstOk = rows.find(r => r.net >= 0);
     return [
       NLP.kpi({ icon:'check-mark-button', tone:'green', label:'Years that fit', value:`${ok} of ${rows.length}`, note:'until you retire', noteTone:ok ? 'green' : 'ruby', graphic:NLP.cells(rows.map(r => r.net < 0 ? C.r : C.m)), go:firstOk && go(firstOk.year) }),
@@ -1221,7 +1223,6 @@
 #panel-nl-money .nlm-mon .nl-gp:disabled { color:var(--nl-edge); cursor:default; background:var(--nl-pill); }
 #panel-nl-money .nlm-mon-l { font:500 13px var(--nl-sans); white-space:nowrap; min-width:64px; text-align:center; font-variant-numeric:tabular-nums; }
 #panel-nl-money .nl-head { flex-wrap:nowrap; }
-#panel-nl-money .nlm-narrow { display:none; margin-top:-3px; flex-shrink:0; }
 #panel-nl-money .nl-head .nl-tabs-row { flex:1 1 auto; }
 #panel-nl-money .nlm-was { color:var(--nl-detail); font-size:13px; }
 #panel-nl-money .nlm-savehint { margin:0 8px 0 0; }
@@ -1264,7 +1265,6 @@ html.nl .nl-side .nlm-mbl span { flex:1; text-align:center; white-space:nowrap; 
 #panel-nl-money .nlm-top { margin:0 0 6px; } #panel-nl-money .nlm-bd { display:flex; gap:6px; flex-wrap:wrap; margin-top:3px; } #panel-nl-money .nlm-bk { font-size:13px; }
 #panel-nl-money .nlm-ask { display:flex; align-items:center; gap:12px; flex-wrap:wrap; background:var(--nl-ground); border:1px solid var(--nl-line); border-radius:10px; padding:10px 14px; margin:0 0 14px; font-size:13.5px; } #panel-nl-money .nlm-ask .nl-note { margin:0; }
 #panel-nl-money .nlm-foot { margin:10px 0 0; }
-#panel-nl-money .nlm-neg { color:#8F2A22; }
 #panel-nl-money .nlm-pos { color:#1F4D3B; }
 #panel-nl-money .nlm-m0 { margin:0; }
 #panel-nl-money .nlm-when { color:var(--nl-detail); font-size:13px; }

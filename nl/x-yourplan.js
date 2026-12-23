@@ -85,7 +85,6 @@
   const byId = id => ROWS.find(r => r.id === String(id)) || null;
   const stOf = r => { try { return r.status(); } catch(_){ return 'opt'; } };
   const isOpen = r => ['needed', 'check', 'unsaved'].includes(stOf(r));
-  const isOpt = r => stOf(r) === 'opt';
   const vis = () => ROWS.filter(r => !r.hidden || !r.hidden());
   const minOf = e => typeof e.min === 'function' ? e.min() : e.min;
   const maxOf = e => typeof e.max === 'function' ? e.max() : e.max;

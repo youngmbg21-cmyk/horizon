@@ -132,8 +132,13 @@
     });
     const act = r => {
       const id = r.dataset.nlRow;
-      if(String(st.chosen) === id){ if(onOpen) onOpen(id); return; }
-      st.chosen = id;
+      if(String(st.chosen) === id){
+        // Horizon chose this row itself: one press opens it, and "press twice" must not close it again.
+        const g = st.grace; st.grace = null; if(g && g.id === id && Date.now() - g.at < 2500) return;
+        if(st.pressed !== id){ st.pressed = id; if(onOpen) st.grace = { id, at:Date.now() }; }
+        if(onOpen) onOpen(id); return;
+      }
+      st.chosen = id; st.pressed = id; st.grace = null;
       container.querySelectorAll('[data-nl-row].on').forEach(x => x.classList.remove('on'));
       r.classList.add('on');
       if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); else NLP.refreshPanel();
@@ -150,11 +155,11 @@
     });
   };
   // A page whose panel always speaks about one row: the first one, until the person picks another.
-  NLP.firstRow = (panel, ids) => { const u = NLP.ui(panel); if(u.chosen != null && ids.some(id => String(id) === String(u.chosen))) return; const next = ids.length ? ids[0] : null; if(u.chosen === next) return; u.chosen = next; if(window.NLXE && NLXE.follow) NLXE.follow(); };
+  NLP.firstRow = (panel, ids) => { const u = NLP.ui(panel); if(u.chosen != null && ids.some(id => String(id) === String(u.chosen))) return; const next = ids.length ? ids[0] : null; if(u.chosen === next) return; u.chosen = next; u.pressed = null; if(window.NLXE && NLXE.follow) NLXE.follow(); };
   // Go to a page with one row chosen.
-  NLP.to = (panel, tab, row) => { NLP.view(panel, tab); NLP.ui(panel).chosen = row; NLP.renderPage(panel); };
+  NLP.to = (panel, tab, row) => { NLP.view(panel, tab); NLP.ui(panel).chosen = row; NLP.ui(panel).pressed = null; NLP.renderPage(panel); };
   NLP.chosen = panel => NLP.ui(panel).chosen ?? null;
-  NLP.choose = (panel, id) => { NLP.ui(panel).chosen = id; NLP.rerender(); };
+  NLP.choose = (panel, id) => { NLP.ui(panel).chosen = id; NLP.ui(panel).pressed = null; NLP.rerender(); };
   document.addEventListener('keydown', e => {
     if(e.key !== 'Escape' || e.nlDone || !NLP.isOn()) return;
     if(typeof window.nlFace === 'function' && (window.nlFace() === 'chat' || window.nlLeaf && nlLeaf())) return;
@@ -190,7 +195,6 @@
   NLP.legend = items => `<div class="nl-legend">${items.map(i => `<span><i class="${i.dash ? 'dash' : i.dot ? 'dots' : ''}" style="${i.dash || i.dot ? (i.color ? 'border-color:' + i.color : '') : 'background:' + i.color}"></i>${H(i.label)}</span>`).join('')}</div>`;
   NLP.empty = (text, actionHtml) => `<div class="nl-empty"><p>${H(text)}</p>${actionHtml || ''}</div>`;
   NLP.counts = items => `<div class="nl-counts">${items.map(i => `<div class="${i.kind || ''}"><b>${H(i.value)}</b>${H(i.label)}</div>`).join('')}</div>`;
-  NLP.minibars = (values, labels) => { const mx = Math.max(1, ...values.map(v => Math.abs(v))); return `<div class="nl-minibars">${values.map(v => v < 0 ? '<i class="neg" title="below zero"></i>' : `<i style="height:${Math.max(3, Math.round(v / mx * 100))}%"></i>`).join('')}</div>${labels ? `<div class="nl-mbl"><span>${H(labels[0])}</span><span>${H(labels[1])}</span></div>` : ''}`; };
 
   // ── Charts: SVG drawn at real size, redrawn when the box changes size ─────
   // NLP.chart({ w, h, x:[min,max], y:[min,max], pad, xt:[[v,label]], yt:[[v,label]], label, draw:(k)=>svg })
@@ -367,7 +371,24 @@
   }
   // Re-mount charts after every page draw.
   const _render = NLP.renderPage;
-  NLP.renderPage = function(panel){ _render(panel); NLP.mountCharts(document.getElementById('panel-' + panel)); rememberTab(panel); };
+  NLP.renderPage = function(panel){ _render(panel); NLP.mountCharts(document.getElementById('panel-' + panel)); rememberTab(panel); clearTimeout(markT); markT = setTimeout(mark, 0); };
+  // ── Back remembers the tab ───────────────────────────────────────────────
+  // Each step in the browser's history carries its page AND tab, so Back
+  // returns to Trips (not Places), and to Today from the full review.
+  let markT = null, wentBack = false;
+  function mark(){
+    if(!NLP.isOn() || typeof state === 'undefined') return;
+    const p = state.activePanel; if(!pages[p] || (location.hash || '').slice(1).split('/')[0] !== p) return;
+    const cur = p + '/' + (NLP.ui(p).tab || ''), h = history.state, back = wentBack; wentBack = false;
+    if(h && h.nl === cur) return;
+    try { if(!h || !h.nl || back || h.nl.split('/')[0] !== p || h.nl === p + '/') history.replaceState({ nl:cur }, ''); else { history.pushState({ nl:cur }, ''); if(window.nlMoved) nlMoved(); } } catch(_){}
+  }
+  window.addEventListener('popstate', e => {
+    const v = e.state && e.state.nl; if(!v || !NLP.isOn()) return;
+    const [p, tab] = v.split('/'), u = NLP.ui(p); wentBack = true;
+    u.chosen = null; u.open = null; u.edit = null; if(tab) u.tab = tab;
+    if(state.activePanel === p){ if(window.nlWentBack) nlWentBack(); if(window.nlFlip && (nlFace() === 'chat' || window.nlLeaf && nlLeaf())) nlFlip('overview'); NLP.renderPage(p); if(window.nlSyncBar) nlSyncBar(); }
+  });
   // ── One press is enough ──────────────────────────────────────────────────
   // Pressing a button while a box has focus makes the box save and redraw
   // the page and side panel during the press; the button under the pointer was
@@ -484,8 +505,6 @@ html.nl .nl-nav button:hover { background:rgba(255,255,255,.08); color:#fff; }
 html.nl .nl-nav button[aria-current="page"] { background:rgba(255,255,255,.14); color:#fff; }
 html.nl .nl-bar .nl-pill { background:rgba(255,255,255,.1); color:#fff; }
 html.nl .nl-bar .nl-pill:hover, html.nl .nl-bar .nl-pill[aria-expanded="true"] { background:rgba(255,255,255,.18); color:#fff; }
-html.nl .nl-bar .nl-icon { color:rgba(255,255,255,.72); }
-html.nl .nl-bar .nl-icon:hover, html.nl .nl-bar .nl-icon[aria-current="page"] { background:rgba(255,255,255,.14); color:#fff; }
 html.nl .nl-bar .cur-toggle, html.nl .nl-bar .mode-toggle { background:rgba(255,255,255,.08) !important; }
 html.nl .nl-bar .cur-btn, html.nl .nl-bar .mode-btn { color:rgba(255,255,255,.62) !important; }
 html.nl .nl-bar .cur-btn:hover, html.nl .nl-bar .mode-btn:hover { color:#fff !important; }
@@ -593,17 +612,10 @@ svg.nl-svg .gl { stroke:#EDEDF1; stroke-width:1; }
 .nl-legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
 .nl-legend i.dash { height:0; width:14px; border-top:2px dashed #48639A; border-radius:0; vertical-align:3px; }
 .nl-legend i.dots { height:12px; width:0; border-left:2px dotted #48639A; border-radius:0; vertical-align:-1px; margin:0 8px 0 4px; background:none; }
-.nl-fcards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:0 0 12px; }
-.nl-fcards > div { border:1px solid var(--nl-line); border-radius:12px; padding:14px 16px; min-width:0; box-shadow:0 1px 2px rgba(17,17,19,.04); background:var(--nl-surface); }
-.nl-fcards span { display:block; font-size:12.5px; color:var(--nl-detail); }
-.nl-fcards b { display:block; font-size:19px; font-weight:600; letter-spacing:-.01em; margin:3px 0 6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .nl-two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
 @media (max-width:1100px){ .nl-two { grid-template-columns:minmax(0,1fr); } }
 .nl-empty { padding:28px 16px; text-align:center; color:var(--nl-detail); }
 .nl-empty p { margin:0 0 10px; }
-.nl-minibars { display:flex; gap:4px; align-items:flex-end; height:46px; }
-.nl-minibars i { flex:1; background:var(--nl-accent); opacity:.75; border-radius:2px 2px 0 0; }
-.nl-minibars i.neg { background:#8F2A22; height:6px; align-self:flex-start; margin-top:40px; }
 .nl-mbl { display:flex; justify-content:space-between; font-size:11.5px; color:var(--nl-detail); margin-top:3px; }
 .nl-field { display:grid; grid-template-columns:170px minmax(0,1fr) auto; gap:12px; align-items:baseline; padding:11px 0; border-bottom:1px solid var(--nl-line); }
 .nl-field > .lb { color:var(--nl-detail); font-size:13.5px; }

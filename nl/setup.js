@@ -705,13 +705,11 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 
   // ══ Styles (scoped to the two pages) ═════════════════════════════════════
   NLP.css('nl-setup-css', `
-#panel-nl-setup .nls-fields { max-width:none; }
 /* Wide screens: Setup's form and its chart sit side by side instead of leaving empty space. */
 @media (min-width:1700px){
   #panel-nl-setup .nl-wrap { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:0 32px; align-items:start; }
   #panel-nl-setup .nl-wrap > * { grid-column:1; }
   #panel-nl-setup .nl-wrap > .nl-head { grid-column:1 / -1; }
-  #panel-nl-setup .nl-wrap > .nls-chart { grid-column:2; grid-row:2 / span 8; margin-top:0; }
 }
 #panel-nl-setup .nl-field, #panel-nl-settings .nl-field { align-items:start; grid-template-columns:150px minmax(0,1fr) auto; }
 #panel-nl-setup .nl-field > .lb, #panel-nl-settings .nl-field > .lb { padding-top:3px; }
@@ -724,7 +722,6 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 #panel-nl-setup .nls-sub { margin-top:3px; font-size:13.5px; }
 #panel-nl-setup .nls-sub .nl-q { font-size:14px; }
 .nl-page .nls-hint { color:#8A5A0A; font-size:13px; }
-#panel-nl-setup .nls-age-why { margin:8px 0 0; }
 .nl-page .nls-det { font-size:13px; color:var(--nl-detail); margin-top:3px; overflow-wrap:anywhere; }
 .nl-page .nls-val { font-weight:500; overflow-wrap:anywhere; }
 .nl-page .nls-num { display:inline-flex; align-items:baseline; gap:6px; color:var(--nl-detail); font-size:13.5px; white-space:nowrap; }
@@ -735,7 +732,6 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
 #panel-nl-setup .nls-inc-name { width:220px !important; max-width:100%; border-bottom:1px solid var(--nl-edge) !important; }
 #panel-nl-setup .nls-inc-name:focus { border-bottom-color:var(--nl-accent) !important; }
 #panel-nl-setup .nls-inc .nl-num-in { width:110px; text-align:right; }
-#panel-nl-setup .nls-chart { margin-top:18px; max-width:none; }
 #panel-nl-setup .nls-date { width:150px !important; border:0; border-bottom:1px solid var(--nl-edge) !important; background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); padding:4px 0; }
 #panel-nl-setup .nls-date:focus { outline:none; border-bottom-color:var(--nl-accent) !important; }
 #panel-nl-setup .nls-pair { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }

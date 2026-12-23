@@ -20,8 +20,6 @@ html.nl.nl-phone .nl-nav, html.nl.nl-phone #nl-right .cur-toggle, html.nl.nl-pho
 html.nl.nl-phone .nl-logo { margin-right:4px; }
 html.nl.nl-phone .nl-where { display:inline; font-size:14px; color:var(--nl-detail); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .nl-where { display:none; }
-html.nl.nl-phone .nl-menu { right:12px; width:min(300px, calc(100vw - 24px)); }
-html.nl.nl-phone .nl-tabs { padding:0 12px; }
 html.nl.nl-phone .main-row { flex-direction:column; position:relative; }
 html.nl.nl-phone .content { padding-bottom:calc(var(--nl-sheet-closed, 132px) + 60px + env(safe-area-inset-bottom,0px)); scrollbar-gutter:auto; }
 /* The tab bar */
@@ -56,7 +54,6 @@ html.nl.nl-phone .nl-title { font-size:22px; padding-bottom:4px; }
 html.nl.nl-phone .nl-head .nl-tabs-row { order:3; flex-basis:100%; }
 html.nl.nl-phone .nl-acts { padding-bottom:4px; flex-wrap:wrap; min-width:0; max-width:100%; }
 html.nl.nl-phone .nl-two { grid-template-columns:minmax(0,1fr); }
-html.nl.nl-phone .nl-fcards { grid-template-columns:repeat(2,minmax(0,1fr)); }
 html.nl.nl-phone .nl-field { grid-template-columns:minmax(0,1fr) auto; }
 html.nl.nl-phone .nl-field > .lb { grid-column:1 / -1; }
 html.nl.nl-phone .nl-paper { padding:18px 16px; }

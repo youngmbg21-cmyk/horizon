@@ -98,8 +98,6 @@
     Object.values(s.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = Math.max(0, (Number(o.savings) || 0) + d); });
   };
   // Pension income each month at an age (before tax), and when the first one starts.
-  X.pensionAt = (f, age) => (f.pensions || []).reduce((t, p) => (age >= p.start && (p.end == null || age < p.end)) ? t + p.monthly : t, 0);
-  X.pensionFull = f => (f.pensions || []).reduce((t, p) => t + p.monthly, 0);
   X.lastPension = f => (f.pensions || []).filter(p => p.monthly > 0).reduce((m, p) => Math.max(m, p.start), -Infinity);
   X.of100 = p => p == null ? 'no answer yet' : `${p} of 100`;
   X.SC = { lean:'Lean', baseline:'Baseline', comfortable:'Comfortable' };
@@ -140,6 +138,5 @@ html.nl .nl-side .nlx-two u { display:block; height:10px; border-radius:5px; bac
 html.nl .nl-side .nlx-two b { display:block; height:100%; border-radius:5px; background:var(--nl-accent); }
 html.nl .nl-side .nlx-two b.soft { background:#9FD0C0; }
 html.nl .nl-side .nlx-two em { font-style:normal; color:var(--nl-ink); font-variant-numeric:tabular-nums; white-space:nowrap; }
-html.nl .nl-side .nlx-small { font-size:12.5px; color:var(--nl-detail); margin:0 0 6px; }
 `);
 })();

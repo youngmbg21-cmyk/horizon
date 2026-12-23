@@ -194,6 +194,10 @@
       why:'Horizon uses these to size taxes, places and your retirement.',
       badge:{ text:'Missing', kind:'amber' }, act:'Fill in your profile', go:"NLP.today.go('profile')",
     } : null, onlyName = miss.length === 1 && miss[0] === 'your name';
+    if(window.NLM && NLM.hasPlan && !(state.baseIncome || []).some(x => num(x && x.amount) > 0)) out.push({
+      id:'income', text:'No income is added yet', detail:'Every number in Horizon starts from what comes in',
+      why:'Without it, Horizon can’t say if your months or years fit.', badge:{ text:'Missing', kind:'amber' }, act:'Add your income', go:"NLP.view('nl-yourplan');NLY.pick_row('income')",
+    });
     if(profile && !onlyName) out.push(profile);
     if(state.pendingRates) out.push({
       id:'rates', text:'New exchange rates are ready',
@@ -300,7 +304,7 @@
             return out; },
           y:i => { const out = [{ v:r.pts[i][1], color:'var(--nl-accent)' }]; if(alt){ const q = alt.life.pts.reduce((b, p) => Math.abs(p[0] - r.pts[i][0]) < Math.abs(b[0] - r.pts[i][0]) ? p : b, alt.life.pts[0]); if(q) out.push({ v:q[1], color:'#48639A' }); } return out; } },
         draw:({ sx, sy, line, area }) => {
-          const acc = r.pts.slice(0, r.retStart), all2 = r.pts;
+          const all2 = r.pts;
           let s = `<rect x="${sx(r.ret).toFixed(1)}" y="${sy(T.max).toFixed(1)}" width="${Math.max(0, sx(r.L) - sx(r.ret)).toFixed(1)}" height="${(sy(T.min) - sy(T.max)).toFixed(1)}" class="tdy-ret"/>`;
           s += `<text x="${(sx(r.ret) + 6).toFixed(1)}" y="${(sy(T.max) + 14).toFixed(1)}" class="am">Retired, from ${r.ret}</text>`;
           s += `<path d="${area(all2, 0)}" class="tdy-area"/><path d="${line(all2)}" class="tdy-line"/>`;
@@ -371,7 +375,7 @@
       : `<div class="nl-cell mid tdy-ok">${NLP.sap('green')}<div><span class="nm">Nothing needs you right now.</span></div></div>`;
     const n = NLFX.shorts();
     host.innerHTML = `<div class="nl-wrap tdy">${NLP.head({ title:'Today', panel:P, tabs:[{ key:'now', on:true }], actions:NLP.review ? NLP.pill('Write a full review', 'NLP.today.report()') : '' })}${table}
-      <section class="nl-block"><h2 class="nl-h2">${n ? `The Fun Fund is below zero for ${n} ${plural(n, 'month', 'months')}` : 'The Fun Fund stays above zero all year'}</h2><span class="nl-sub2">At the end of each month, ${NLFX.unit()}${H(NLFX.showing())}</span>${NLFX.chart()}</section></div>`;
+      <section class="nl-block"><h2 class="nl-h2">${n ? `The Fun Fund is below zero for ${n} ${plural(n, 'month', 'months')}` : NLM.hasPlan() ? 'The Fun Fund stays above zero all year' : 'The Fun Fund shows here once you add what comes in'}</h2><span class="nl-sub2">At the end of each month, ${NLFX.unit()}${H(NLFX.showing())}</span>${NLFX.chart()}</section></div>`;
     NLP.rows(host.querySelector('.tdy-needs tbody'), P, id => { const it = listOf(model()).find(x => x.id === String(id)); if(it) NLP.today.act(it.id); });
   }
   // The number cards: how the retirement, the saving and the life wall are doing.

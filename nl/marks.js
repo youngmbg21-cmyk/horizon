@@ -49,5 +49,4 @@
   const GL = { green:'M5 12.5l4.5 4.5L19 7.5', amber:'M12 5v8M12 18.5v.1', ruby:'M7 7l10 10M17 7L7 17', steel:'M12 11v8M12 5.5v.1' };
   NLP.mk = (name, tone, cls) => `<span class="nl-mk t-${tone || 'grey'}${cls ? ' ' + cls : ''}" aria-hidden="true"><svg viewBox="0 0 32 32">${ART[name] || ''}</svg></span>`;
   NLP.sap = tone => `<span class="nl-sap ${GL[tone] ? tone : 'steel'}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${GL[tone] || GL.steel}"/></svg></span>`;
-  NLP.markNames = Object.keys(ART);
 })();

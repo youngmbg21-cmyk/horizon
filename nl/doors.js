@@ -50,6 +50,8 @@
     if(window.nlSyncBar) nlSyncBar();
     const c = document.querySelector('#app .content'); if(c) c.scrollTop = 0;
   };
+  // A device last left on Plans › Goals or Life changes opens where those live now.
+  { const u = NLP.ui('nl-plans'), mv = MOVED['nl-plans/' + u.tab]; if(mv){ u.tab = 'trips'; NLP.ui(mv[0]).tab = mv[1]; const b0 = NLP.boot; NLP.boot = function(){ b0.apply(this, arguments); if(NLP.isOn() && state.activePanel === 'nl-plans') NLP.go(mv[0]); }; } }
   NLP.openDoor = key => { const d = DOORS.find(x => x.key === key); if(d) NLP.view(first(d)[1], first(d)[2]); };
 
   // ── The number cards ─────────────────────────────────────────────────────

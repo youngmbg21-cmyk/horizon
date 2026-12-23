@@ -31,10 +31,15 @@
     const m = NLFX.model(), no = m.cause && m.cause.id === t.id && m.shorts.length;
     return { text:no ? `${t.name}: not yet. ${NLFX.names(m.shorts.slice(0, 3).map(x => NLFX.monthLong(x.key)))} would end short` : `${t.name}: yes, no month ends short because of it`, kind:'Answer', go:() => NLP.to('nl-plans', 'trips', t.id) };
   }
-  function change(q){
+  const FILL = /\b(about|around|roughly|ungefar|cirka|now|nu|only)\b/g;
+  function change(q, raw){
+    // The amount is read from what was typed, so 8 500.50 and 8,500 keep their marks.
+    const raw0 = String(raw || '').toLowerCase().trim().replace(/[?!]+$/, ''), am = /(?:^|\s)((?:kr|sek|\$|€|usd|eur|kes)\s*)?(\d[\d\s.,]*)(k\b)?\s*(kr|sek|\$|€|usd|eur|kes)?(?=\s|$)/.exec(raw0); if(!am) return null;
+    const cw = (am[1] || am[4] || '').trim(), cur = { kr:'SEK', sek:'SEK', '$':'USD', usd:'USD', '€':'EUR', eur:'EUR', kes:'KES' }[cw]; if(cur && cur !== String(state.currency || 'SEK')) return null;
+    q = fold(raw0.slice(0, am.index) + ' 1 ' + raw0.slice(am.index + am[0].length)).replace(FILL, ' ').replace(/\s+/g, ' ').trim();
     const m = /^(?:change |set |make |andra |satt )?(?:our |my |the )?(.+?) (?:to |are |is |till |ar )?(\d[\d ]*)(?: ?(?:kr|sek|eur|usd|kes))?(?: (?:a|per|i) (?:month|manaden|manad))?$/.exec(q); if(!m || m[1].length < 3) return null;
-    const v0 = Number(m[2].replace(/ /g, '')), l = lines().find(x => fold(x.x.name) === m[1]) || lines().find(x => fold(x.x.name).startsWith(m[1])); if(!l) return null;
-    const v = NLX.typed(String(v0)), was = num(l.x.amount); if(v == null) return null;
+    const l = lines().find(x => fold(x.x.name) === m[1]) || lines().find(x => fold(x.x.name).startsWith(m[1])); if(!l) return null;
+    const v = NLX.typed(am[2].trim().replace(/[.,]$/, '') + (am[3] ? 'k' : '')), was = num(l.x.amount); if(v == null) return null;
     if(Math.round(v) === Math.round(was)) return { text:`${l.x.name} is ${M(was)} already`, kind:'Line', go:() => openLine(l) };
     let eff = ''; try { const a = bals(), b = NLP.whatIf(s => { const y = (l.list === 'income' ? s.baseIncome : s.baseExpenses).find(z => z.id ? z.id === l.x.id : z.name === l.x.name); if(y) y.amount = v; }, bals), d = Math.round(b[0] - a[0]); eff = d ? ` ${NLFX.monthLong(NLFX.model().keys[0])} ends ${M(Math.abs(d))} ${d < 0 ? 'lower' : 'higher'}.` : ''; } catch(_){}
     return { text:`${l.x.name}: ${M(was)} to ${M(v)}.${eff}`, kind:'Change', go:() => { const r = NLP.propose(`${l.x.name}: ${M(was)} to ${M(v)} a month.`, [{ kind:'set_amount', where:'plan', list:l.list, name:l.x.name, amount:v, why:'You typed it in the Ask box.' }]); if(r && r.error) NLP.toast('Nothing was prepared: ' + r.error, 'warn'); } };
@@ -47,7 +52,7 @@
   }
   // The list for what is typed. Also used by the tests.
   function list(text){
-    const q = fold(text).replace(/\b(about|around|roughly|ungefar|cirka|now|nu|only)\b/g, ' ').replace(/\s+/g, ' ').trim(), out = [], ask = { text:`Ask the assistant: “${text.trim()}”`, kind:'Ask', ask:true };
+    const q = fold(text).replace(FILL, ' ').replace(/\s+/g, ' ').trim(), out = [], ask = { text:`Ask the assistant: “${text.trim()}”`, kind:'Ask', ask:true };
     if(!q){
       const s = short(), food = lines().find(l => l.list === 'expenses' && /grocer|food|mat|livs/i.test(l.x.name)) || lines().find(l => l.list === 'expenses'), age = num(state.retirementAge) - 3, ex = [];
       if(s) ex.push({ text:`Why is ${s.mon} short?`, kind:'Answer', go:() => NLM.goMonth(s.key) });
@@ -55,7 +60,7 @@
       if(age > num(state.currentAge)) ex.push({ text:`What if we retire at ${age}?`, kind:'Try', go:() => { const t = tryAge(age); if(t) t.go(); } });
       return ex;
     }
-    const c = change(q); if(c) out.push(c);
+    const c = change(q, text); if(c) out.push(c);
     const s = short(), mon = s && fold(s.mon), why = /^(why|varfor)\b/.test(q);
     if(s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))) || q === mon)) out.push({ text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) });
     const af = afford(q); if(af) out.push(af);

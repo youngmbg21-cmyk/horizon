@@ -185,7 +185,7 @@
       if(pl.p === 'nl-notebook' && KIND_TAB[pl.tab]){ NLP.ui(pl.p).tab = pl.tab; NLP.renderPage(pl.p); }
       if(pl.p === 'nl-money' && pl.tab === 'years' && pl.row != null) NLP.ui(pl.p).yearsAll = true;
       if(pl.month && window.NLM) NLM.goMonth(pl.month);
-      if(pl.row != null){ NLP.ui(pl.p).chosen = String(pl.row); NLP.renderPage(pl.p); }
+      if(pl.row != null){ NLP.ui(pl.p).chosen = String(pl.row); NLP.ui(pl.p).pressed = null; NLP.renderPage(pl.p); }
     }
     if(pl.note && window.NBK) NBK.openNote(pl.note);
     if(pl.file && window.NBK) NBK.openFile(pl.file);
