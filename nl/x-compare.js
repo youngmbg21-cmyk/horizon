@@ -85,7 +85,7 @@
 
   // ── The side panel ───────────────────────────────────────────────────────
   function overview(){
-    const t = current(), f = X.figNow(), n = X.store().goals.length, goals = n ? [{ label:`Your goals (${n})`, onclick:"NLP.view('nl-future','goals')" }] : [{ label:'Write a goal', onclick:'NLG.add(true)' }];
+    const t = current(), f = X.figNow(), n = X.store().goals.length, goals = [{ label:n ? `Your goals (${n})` : 'Your goals', onclick:"NLP.view('nl-future','goals')" }];
     if(t.ev) return Object.assign(NLL.panel(), { links:goals });
     if(t.same) return { headline:'Type an age, an amount or a lifestyle.', graphic:'<p class="nl-say">The table shows it next to your plan. Nothing is saved.</p>', groups:[], button:{ label:'Use this in my plan', disabledWhy:'Change a number first.' }, links:goals };
     if(!(f.spendM > 0)) return { headline:'Add what you’ll spend when retired first.', graphic:'<p class="nl-say">Without it, Horizon cannot say how sure a change is.</p>', groups:[], button:{ label:'Add your first line', onclick:'NLF.rxOpen()' } };
@@ -94,7 +94,7 @@
     const notes = []; if(t.place) notes.push(`Uses ${t.place.name}’s living costs, ${M(t.place.effCostOfLiving)} a month, with the tax you pay today.`);
     if(!(f.pensions || []).some(p => p.monthly > 0)) notes.push('No pension is counted yet.');
     return { headline, graphic:(g.pct == null ? '' : NLF.dots(g.pct) + `<p class="nl-say" style="margin-top:8px">Green futures last to ${L}. Amber ones run out.</p>`) + notes.map(x => `<p class="nl-say" style="margin-top:8px">${H(x)}</p>`).join(''), groups:[],
-      button:{ label:'Use this in my plan', onclick:'NLC.use()' }, links:(t.goal ? [{ label:'Keep as a goal', onclick:'NLC.goal()' }] : []).concat(n ? goals : []) };
+      button:{ label:'Use this in my plan', onclick:'NLC.use()' }, links:(t.goal ? [{ label:'Keep as a goal', onclick:'NLC.goal()' }] : []).concat(goals) };
   }
 
   const show = () => { const u = U(); if(state.activePanel !== P || u.tab !== 'change') NLP.view(P, 'change'); else NLP.renderPage(P); };

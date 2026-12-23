@@ -222,6 +222,7 @@
   let tT = null;
   window.NLY = {
     discard(){ NLP.ui('nl-setup').draft = {}; NLP.renderPage(P); NLP.toast('Changes not saved'); },
+    partOf(id){ const r = byId(id) || ROWS[0]; return { id:part(r.step), name:STEPS[r.step], setting:r.name }; },
     back(){ const u = U(); u.set = null; u.pick = null; u.editFor = null; NLP.renderPage(P); },
     pick_row(id){ const u = U(), q = byId(id); if(!q) return; u.chosen = part(q.step); u.set = q.id; u.pick = null; u.editFor = null; NLP.renderPage(P); const row = document.querySelector(`#panel-${P} [data-nl-row="${u.chosen}"]`); if(row) row.scrollIntoView({ block:'nearest' }); setTimeout(() => { const i = document.getElementById('nly-in'); if(i){ i.focus(); if(i.select) i.select(); } }, 30); },
     pick(v){ U().pick = v; NLP.refreshPanel(); },

@@ -24144,6 +24144,7 @@ if(_origNav){
 <script src="nl/lesson.js"></script>
 <script src="nl/handbook.js"></script>
 <script src="nl/directions.js"></script>
+<script src="nl/suggest.js"></script>
 <!-- ══ NEW LOOK (L+S) · Phase 0 ══════════════════════════════════════════
      The switch, the one-time backup, and the new top bar. The choice is
      kept per device (not synced). Old pages show inside the new look until
@@ -24201,7 +24202,7 @@ if(_origNav){
     const copy = { at:new Date().toISOString(), data:fullPayload() };
     try {
       await idbSet('backup', copy);
-      toast('Your data is backed up. Restore it any time from New look ▾.');
+      toast('Your data is backed up. Restore it any time from Settings, This app.');
     } catch(_){
       // No IndexedDB here: hand the copy over as a file instead.
       downloadJSON('horizon-backup-before-new-look.json', copy.data);

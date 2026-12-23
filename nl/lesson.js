@@ -186,7 +186,7 @@
     const done = cur >= L.steps.length - 1;
     const dots = `<span class="nlw-dots" aria-hidden="true">${L.steps.map((_, k) => `<i class="${k <= cur ? 'on' : ''}"></i>`).join('')}</span>`;
     const acts = done
-      ? `<button class="nl-link" type="button" onclick="NLW.replay('${id}')">Replay</button><button class="nl-link" type="button" onclick="NLW.save('${id}')">Save to Notebook</button>`
+      ? `<button class="nl-link" type="button" onclick="NLW.replay('${id}')">Replay</button><button class="nl-link" type="button" onclick="NLW.save('${id}')">Save to Papers</button>`
       : `<button class="nlw-next" type="button" onclick="NLW.next('${id}')">Next</button><button class="nl-link" type="button" onclick="NLW.all('${id}')">Show it all</button>`;
     return `<div class="nl-msg nlw" data-nlw="${id}"><p class="nlw-ttl">${H(L.title)}</p>${body}<div class="nlw-foot"><span class="nlw-acts">${acts}</span><span class="nlw-prog">${dots}<span class="nlw-n">${cur + 1} of ${L.steps.length}</span></span></div></div>`;
   }
@@ -207,7 +207,7 @@
       const vid = 'wt' + Date.now().toString(36);
       state.vault.unshift({ id:vid, type:'analysis', category:'walk-through', title:L.title, generatedAt:Date.now(), markdown:md });
       if(typeof saveVault === 'function') saveVault(); save();
-      NLP.toast('Saved to Notebook → Reports', '', { label:'Undo', fn:() => { state.vault = state.vault.filter(v => v.id !== vid); if(typeof saveVault === 'function') saveVault(); save(); } });
+      NLP.toast('Saved to Papers', '', { label:'Undo', fn:() => { state.vault = state.vault.filter(v => v.id !== vid); if(typeof saveVault === 'function') saveVault(); save(); } });
     },
   };
 

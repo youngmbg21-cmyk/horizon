@@ -177,7 +177,7 @@
   // ── What if one of us dies (asked of the assistant, never a page) ─────
   // Two steps, both drawn in the conversation only:
   //   1. survivor_picture reads the plan (next 12 months, not just today),
-  //      ALWAYS searches every Notebook file for cover, and returns what it
+  //      ALWAYS searches every file in Papers for cover, and returns what it
   //      found, the answers saved before and the questions that must be asked.
   //      show_survivor_questions then shows those questions as a small form.
   //   2. With the answers, survivor_picture works out the money over time
@@ -225,7 +225,7 @@
 
   NLP.addTool({
     def:{ name:'survivor_picture',
-      description:'Work out what happens to the household if one partner dies. Read-only; nothing is saved. Call it FIRST with only person_name, owner and survivor_name: it reads the plan (12-month averages), searches every Notebook file for cover and returns the passages, saved_answers and must_ask. Then ask with show_survivor_questions. Once answered, call it again with every payout from the files (payments, lump_sums), costs that end and not_counted, then call show_survivor_card. Amounts are SEK.',
+      description:'Work out what happens to the household if one partner dies. Read-only; nothing is saved. Call it FIRST with only person_name, owner and survivor_name: it reads the plan (12-month averages), searches every file in Papers for cover and returns the passages, saved_answers and must_ask. Then ask with show_survivor_questions. Once answered, call it again with every payout from the files (payments, lump_sums), costs that end and not_counted, then call show_survivor_card. Amounts are SEK.',
       input_schema:{ type:'object', properties:{
         person_name:{ type:'string', description:'The partner who dies, as named in the budget lines.' },
         owner:{ type:'string', enum:['me','spouse'], description:'Owner their accounts and pensions are filed under.' },
@@ -343,7 +343,7 @@
         income_stops:incStops.map(i => ({ line:i.name, monthly:r0(i.amount) })),
         survivor_age_used:survAge || null, survivor_age_source:Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? 'your answer' : knownSurvAge ? (own === 'me' ? 'partner date of birth in Setup' : 'age in Setup') : 'not known: ask',
         children:state.hasChildren === false ? 'none' : (Array.isArray(state.children) && state.children.length ? state.children.map(c => ({ name:c.name || 'a child', age:c.birthYear ? new Date().getFullYear() - c.birthYear : null })) : 'not said in Setup: ask'),
-        owners_not_set:ownerUnset.length ? `Nobody has said whose these are, so they are counted as the first person's: ${ownerUnset.join(', ')}. Ask the person whose each one is (they can also choose it on Future › Accounts, under Whose) before you rely on what stops.` : undefined,
+        owners_not_set:ownerUnset.length ? `Nobody has said whose these are, so they are counted as the first person's: ${ownerUnset.join(', ')}. Ask the person whose each one is (they can also choose it on Future, Accounts) before you rely on what stops.` : undefined,
         income_note:incUnclear ? `No income line is named "${who}". The unnamed income lines are treated as stopping, so only ${surv}'s own income (your answer) is counted. Ask the person whose income each line is if that is wrong.` : undefined,
         survivor_income:{ used:r0(survIncome), plan_average:r0(survPlan), this_month:r0(survNow), source:lastSurv.survSource },
         costs_end:ends.map(x => ({ line:x.name, monthly:r0(x.amount), why:x.why })), costs_continue_total:r0(expAfter),
@@ -436,7 +436,7 @@
       else ctl = `<div class="nl-svq-in"><input type="text" value="${H(saved)}" aria-label="${H(q.text)}"></div>`;
       return `<div class="nl-svq-q" data-id="${H(q.id)}" data-kind="${H(q.kind)}" data-text="${H(q.text)}"><span class="t">${i + 1}. ${H(q.text)}</span>${q.quote ? `<span class="w">${H(q.quote)}</span>` : ''}${ctl}</div>`;
     };
-    return `<div class="nl-svq"><p class="nl-sv-hl">${H(c.intro)}${c.files ? ` I read your ${c.files} Notebook file${c.files > 1 ? 's' : ''} first.` : ''}</p>
+    return `<div class="nl-svq"><p class="nl-sv-hl">${H(c.intro)}${c.files ? ` I read your ${c.files} file${c.files > 1 ? 's' : ''} first.` : ''}</p>
       ${c.found && c.found.length ? `<div class="nl-svq-found">Found in your files: ${H(c.found.join(', '))}.</div>` : ''}
       ${c.questions.map(qh).join('')}
       <button type="button" class="nl-black nl-svq-go" onclick="nlSvSave(this)">Save answers and work it out</button>
@@ -458,9 +458,9 @@
       <p class="nl-sv-hl">${head}</p>
       <div class="nl-sv-ph">${ph.slice(0, 3).map(p => `<div><span>${H(label(p))}</span><b class="${p.left < 0 ? 'neg' : 'pos'}">${sg(p.left)}${Mo(p.left)}</b></div>`).join('')}</div>
       <table><tbody>
-        ${c.incStops.map(i => row(`${H(i.name)}’s income`, `Money plan line “${H(i.name)}”`, b('Stops', 'r'), '−' + Mo(i.amount))).join('')}
+        ${c.incStops.map(i => row(`${H(i.name)}’s income`, `Your line “${H(i.name)}”`, b('Stops', 'r'), '−' + Mo(i.amount))).join('')}
         ${row(`${H(c.surv)}’s income`, H(c.survSource || ''), b('Continues', 'g'), Mo(c.survIncome))}
-        ${c.incOther.map(i => row(H(i.name), 'Money plan', b('Continues', 'g'), Mo(i.amount))).join('')}
+        ${c.incOther.map(i => row(H(i.name), 'Your plan', b('Continues', 'g'), Mo(i.amount))).join('')}
         ${c.payments.map(p => row(H(p.name) + (p.years ? `, ${p.years} years` : ', for life'), `${H(p.source)} · ${p.before_tax === false ? 'after tax' : p.before_tax === true ? 'before tax' : 'tax not stated, counted as before tax'}`, b('Pays', 'g'), Mo(p.monthly))).join('')}
         ${ownEnds.length ? row(H(ownEnds.map(x => x.name).join(', ')), `${H(c.who)}’s own costs`, b('End', 'q'), '−' + Mo(ownEnds.reduce((t, x) => t + x.amount, 0))) : ''}
         ${otherEnds.map(e => row(H(e.name), H(e.why[0].toUpperCase() + e.why.slice(1)), b('Ends', 'q'), '−' + Mo(e.amount))).join('')}
@@ -471,7 +471,7 @@
       ${c.notCounted.length ? `<p><b>Not counted, and why:</b> ${c.notCounted.map(n => `${H(n.what)}: ${H(n.why)} (${H(n.source)})`).join('; ')}.</p>` : ''}
       <p><b>Retirement for ${H(c.surv)} alone:</b> with ${c.pensStop ? `${H(c.who)}’s pension${c.pensStop > 1 ? 's' : ''} stopped` : 'the pensions you have'} and spending at ${Math.round(c.share * 100)}% of what you planned together, the money ${lasts}.</p>
       ${c.contacts.length ? `<p class="nl-sv-sec">Who to contact, and what to ask</p>${c.contacts.map(x => `<div class="nl-sv-call">${H(x.institution)} ${b('Ask', 'a')}<br><span class="q">“${H(x.question.replace(/^["“]|["”]$/g, ''))}”</span></div>`).join('')}` : ''}
-      <p class="nl-sv-small">I read ${c.files && c.files.files_checked ? `all ${c.files.files_checked} Notebook file${c.files.files_checked > 1 ? 's' : ''}` : 'your Notebook (it has no files yet)'}. A planning picture from your numbers, not legal advice. No ID, account or policy numbers are shown.</p>
+      <p class="nl-sv-small">I read ${c.files && c.files.files_checked ? `all ${c.files.files_checked} file${c.files.files_checked > 1 ? 's' : ''}` : 'your Papers (there are no files yet)'}. A planning picture from your numbers, not legal advice. No ID, account or policy numbers are shown.</p>
     </div>`;
   }
   window.nlCardHtml = function(c){
@@ -484,7 +484,7 @@
   // The assistant may PREPARE a pension; the person adds it with one press.
   NLP.addTool({
     def:{ name:'prepare_pension',
-      description:'Prepare a pension for the person to add to their retirement plan. Nothing is saved: it shows on the Future page (Runway and Accounts) marked Suggested, with an Add button. Use it when they tell you about a pension, or when a pension statement in their files states one. Amounts are SEK a month before tax.',
+      description:'Prepare a pension for the person to add to their retirement plan. Nothing is saved: it shows on Future, Accounts marked Suggested, with an Add button. Use it when they tell you about a pension, or when a pension statement in their files states one. Amounts are SEK a month before tax.',
       input_schema:{ type:'object', properties:{
         name:{ type:'string', description:'Short name, e.g. "Allmän pension" or the provider.' },
         monthly_payout:{ type:'number', description:'SEK a month before tax.' },
@@ -503,7 +503,7 @@
       U().penSug = { name:String(input.name || 'Pension').slice(0, 60), monthlyPayout:pay, startAge:age, endAge:end,
         quote:String(input.quote || '').slice(0, 240), source:String(input.source || '').slice(0, 120) };
       setTimeout(() => { if(NLP.isOn() && state.activePanel === P) NLP.renderPage(P); else NLP.refreshPanel(); }, 0);
-      return { ok:true, note:'Shown on the Future page (Runway and Accounts) marked Suggested, with an "Add this pension to my plan" button. Nothing is saved until they press it. Do not say it is saved or added.' };
+      return { ok:true, note:'Shown on Future, Accounts marked Suggested, with an "Add this pension to my plan" button. Nothing is saved until they press it. Do not say it is saved or added.' };
     }
   });
   NLP.addSystem(`
@@ -707,7 +707,7 @@
     const sw = c => `<span class="nlf-sw" style="background:${c}"></span>`, ed = html => `<tr class="nlf-openrow"><td colspan="4">${html}</td></tr>`;
     const edSav = () => `<div class="nlf-ed nlf-acc">
         <label>Growth<input type="text" inputmode="decimal" class="nl-num-in nlf-short" id="nlf-sv-g" value="${state.growthRate ?? 0}" onchange="NLF.savGrowth(this.value)"><span class="nlf-u">% a year</span></label>
-        <p class="nlf-sv-note">What you save each month comes from your Money plan.</p>
+        <p class="nlf-sv-note">What you save each month comes from Money, This month.</p>
         <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div>`;
     const edAcc = a => `<div class="nlf-ed nlf-acc">
         <label class="nlf-wide">Name<input type="text" id="nlf-ac-n-${H(a.id)}" value="${H(a.name)}" onchange="NLF.accSet('${H(a.id)}','name',this.value)"></label>

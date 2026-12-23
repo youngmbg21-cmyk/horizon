@@ -10,7 +10,7 @@
   if(!window.NLP) return;
   const NLP = window.NLP;
   const isPhone = () => document.documentElement.classList.contains('nl') && document.documentElement.classList.contains('nl-phone');
-  const SECTIONS = [['today','Today'],['money','Money'],['plans','Plans'],['future','Future'],['notebook','Notebook']];
+  const SECTIONS = [['today','Today'],['money','Money'],['future','Future'],['papers','Papers'],['settings','Settings']];
 
   NLP.css('nl-phone-css', `
 html.nl.nl-phone body > .app { display:flex !important; height:100%; }
@@ -40,6 +40,12 @@ html.nl.nl-phone .nl-sheet-peek { display:block; font:600 15px/1.3 var(--nl-seri
 .nl-sheet-peek { display:none; }
 html.nl.nl-phone .nl-side.open .nl-sheet-peek { display:none; }
 html.nl.nl-phone .nl-ask textarea { font-size:16px; }
+/* Settings is in the tab bar here; the closed sheet needs no picture. */
+html.nl.nl-phone #nl-gear { display:none; }
+html.nl.nl-phone .nl-side:not(.open) .nl-face-hd { padding-bottom:0; }
+html.nl.nl-phone #panel-nl-money .nl-head { flex-wrap:wrap; }
+html.nl.nl-phone .nl-head .nl-acts { margin-left:auto; justify-content:flex-end; }
+html.nl.nl-phone table.nl-tbl td.st { margin-left:auto; }
 @media (prefers-reduced-motion:reduce){ html.nl.nl-phone .nl-side { transition:none; } }
 /* Pages on a phone */
 html.nl.nl-phone .nl-page .nl-wrap { padding:12px 16px 24px; }
@@ -76,8 +82,7 @@ html.nl.nl-phone table.nl-tbl td[colspan] { flex:1 1 100%; }
       bar.innerHTML = SECTIONS.map(s => `<button type="button" data-nl-sec="${s[0]}">${s[1]}</button>`).join('');
       bar.addEventListener('click', e => {
         const b = e.target.closest('button[data-nl-sec]'); if(!b) return;
-        const top = document.querySelector(`#nl-nav button[data-nl-sec="${b.dataset.nlSec}"]`);
-        if(top) top.click(); else { const t = NLP.sectionTarget(b.dataset.nlSec); if(t) nav(t); }
+        NLP.openDoor(b.dataset.nlSec);
         closeSheet();
       });
       document.body.appendChild(bar);
@@ -106,17 +111,17 @@ html.nl.nl-phone table.nl-tbl td[colspan] { flex:1 1 100%; }
     if(!isPhone()) return;
     const b = e.target.closest && e.target.closest('#nl-side [onclick]'); if(!b) return;
     const oc = b.getAttribute('onclick') || '';
-    if(/^(NLF|NLM|NBK|NLPplans|NLS)\.|^NLP\.(tab|go|choose|today|review)\b|^nlSetup/.test(oc) && !/NLP\.ask|propose|prepare/i.test(oc)) setTimeout(closeSheet, 0);
+    if(/^(NLF|NLM|NLG|NLC|NLDC|NLMP|NBK|NLPplans|NLS)\.|^NLP\.(tab|go|view|to|choose|today|review)\b|^nlSetup/.test(oc) && !/NLP\.ask|propose|prepare/i.test(oc)) setTimeout(closeSheet, 0);
   }, true);   // capture: the button may be redrawn (and so detached) by its own action
 
   function sync(){
     if(!isPhone()) return;
     ensureChrome();
-    const cur = document.querySelector('#nl-nav button[aria-current="page"]');
+    const cur = document.querySelector('#nl-bar [data-nl-sec][aria-current="page"]');
     const sec = cur ? cur.dataset.nlSec : null;
     document.querySelectorAll('#nl-tabbar button').forEach(b => { if(b.dataset.nlSec === sec) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     const where = document.getElementById('nl-where');
-    if(where){ const p = NLP.activePage(); where.textContent = p ? (p.label || '') : (cur ? cur.textContent : ''); }
+    if(where){ const p = NLP.activePage(); const v = p && NLP.viewOf(p.panel, NLP.tabOf(p.panel)); where.textContent = v ? (v.sub || v.tab[0]) : p ? (p.label || '') : (cur ? cur.textContent : ''); }
     const peek = document.getElementById('nl-sheet-peek'), hl = document.querySelector('#nl-ov .nl-hl');
     if(peek) peek.textContent = (window.nlFace && window.nlFace() === 'chat') ? 'Conversation with Horizon' : (hl ? hl.textContent : 'Overview');
   }

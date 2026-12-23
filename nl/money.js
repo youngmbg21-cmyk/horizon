@@ -1091,6 +1091,17 @@
   const door = (text, badge, link, why) => ({ text, badge, link, why });
   const plan0 = r => Number(r.amount) || 0;
 
+  // A line's total over the calendar year of the month shown (each month as it really is).
+  function yearLineTotals(y){
+    const out = { e:{}, i:{}, sav:0, inc:0, cost:0 };
+    for(let m = 0; m < 12; m++){
+      let e; try { e = monthEntry(y, m); } catch(_){ e = null; } if(!e) continue;
+      (e.expenseItems || []).forEach(x => { if(x.carryForward) return; const k = norm(x.fromTrip ? 'trip:' + x.id : x.name); out.e[k] = (out.e[k] || 0) + (Number(x.amount) || 0); out.cost += Number(x.amount) || 0; });
+      (e.incomeItems || []).forEach(x => { if(x.carryForward) return; const k = norm(x.name); out.i[k] = (out.i[k] || 0) + (Number(x.amount) || 0); out.inc += Number(x.amount) || 0; });
+      out.sav += Number(e.savings) || 0;
+    }
+    return out;
+  }
   // Where a line's number comes from: this month, the year, and the bank's rows.
   function lineOverview(r, v){
     const groups = [], inPlan = (state.baseExpenses || []).some(x => norm(x.name) === norm(r.name)), Y = yearLineTotals(v.y), b = r.bank, s = r.status || {};

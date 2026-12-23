@@ -7,7 +7,7 @@
    and after (no AI, no key), so it is instant and the same every time.
    It only explains: it never changes anything. Changes made in a row become
    one explanation. It goes away when you choose a row, change tab or page,
-   or press Close. "Turn these off" (or Settings › General) stops it; the
+   or press Close. "Turn these off" (or Settings, This app) stops it; the
    choice is saved in state.nl.x.explainOff.                               */
 (function(){
   'use strict';
@@ -203,16 +203,16 @@
     // Now: the next 12 months.
     let now;
     if(f0.shortN !== f1.shortN){ const better = f1.shortN < f0.shortN;
-      now = X.door(better ? 'More room in the Fun Fund' : 'Less room in the Fun Fund', { text:`${f1.shortN} short, was ${f0.shortN}`, kind:better ? 'green' : 'amber' }, null, H('Money plan › Forecast')); }
+      now = X.door(better ? 'More room in the Fun Fund' : 'Less room in the Fun Fund', { text:`${f1.shortN} short, was ${f0.shortN}`, kind:better ? 'green' : 'amber' }, null, H('Money, Next 12 months')); }
     else if(Math.round(f0.ffLow) !== Math.round(f1.ffLow)){ const better = f1.ffLow > f0.ffLow;
-      now = X.door(better ? 'A little more room in the Fun Fund' : 'A little less room in the Fun Fund', { text:f1.shortN ? `Still ${f1.shortN} short` : 'Never short', kind:f1.shortN ? 'amber' : 'green' }, null, H('Money plan › Forecast')); }
-    else now = X.door('Nothing changes in the next 12 months', { text:'Same', kind:'grey' }, null, H('Money plan › Forecast'));
+      now = X.door(better ? 'A little more room in the Fun Fund' : 'A little less room in the Fun Fund', { text:f1.shortN ? `Still ${f1.shortN} short` : 'Never short', kind:f1.shortN ? 'amber' : 'green' }, null, H('Money, Next 12 months')); }
+    else now = X.door('Nothing changes in the next 12 months', { text:'Same', kind:'grey' }, null, H('Money, Next 12 months'));
     // Your savings: what you have when you stop work.
     let sav, savWords = '';
     const moved = f1.retAge !== f0.retAge, when = moved ? ` at ${f1.retAge} than at ${f0.retAge}` : ' when you stop work';
-    if(Math.abs(dRet) < 0.005) sav = X.door(H(moved ? `The same at ${f1.retAge} as at ${f0.retAge}` : 'The same when you stop work'), { text:'Same', kind:'grey' }, null, H('Future › Runway'));
+    if(Math.abs(dRet) < 0.005) sav = X.door(H(moved ? `The same at ${f1.retAge} as at ${f0.retAge}` : 'The same when you stop work'), { text:'Same', kind:'grey' }, null, H('Future, Retirement'));
     else { const p = Math.max(1, Math.round(Math.abs(dRet) * 100)); savWords = `About ${p}% ${dRet > 0 ? 'more' : 'less'}${when}`;
-      sav = X.door(H(savWords), { text:dRet > 0 ? 'Higher' : 'Lower', kind:dRet > 0 ? 'green' : 'amber' }, null, H('Future › Runway')); }
+      sav = X.door(H(savWords), { text:dRet > 0 ? 'Higher' : 'Lower', kind:dRet > 0 ? 'green' : 'amber' }, null, H('Future, Retirement')); }
     // Each year: income, savings and Fun Fund over a whole year, when the change reaches one.
     const y0 = f0.yr, y1 = f1.yr, M = v => NLP.money(Math.round(v)), sgn = v => (v > 0 ? '+' : '−') + M(Math.abs(v));
     const dI = y0 && y1 ? y1.inc - y0.inc : 0, dS = y0 && y1 ? y1.sav - y0.sav : 0, dF = y0 && y1 ? y1.fun - y0.fun : 0;
@@ -224,10 +224,10 @@
         : y1.fun < 0 ? { text:'Short', kind:'ruby', why:`Costs and saving are ${M(-y1.fun)} more than what comes in, in ${y1.year}.` }
         : pc < 5 ? { text:'Tight', kind:'amber', why:`Only ${M(y1.fun)} a year left for fun, ${pc}% of what comes in.` }
         : { text:'OK', kind:'green', why:`${M(y1.fun)} a year left for fun, ${pc}% of what comes in.` };
-      const shortWhy = f0.shortN !== f1.shortN ? `${f1.shortN} short months instead of ${f0.shortN} · Money plan › Forecast` : 'Money plan › Years ahead';
+      const shortWhy = f0.shortN !== f1.shortN ? `${f1.shortN} short months instead of ${f0.shortN} · Money, Next 12 months` : 'Money, Years ahead';
       groups.push({ title:`Each year, from ${y1.year}`, rows:[
-        line('Income', dI, true, 'Money plan › Income'),
-        line('Savings', dS, true, savWords ? savWords + ' · Future › Runway' : 'Money plan › Savings'),
+        line('Income', dI, true, 'Money, This month'),
+        line('Savings', dS, true, savWords ? savWords + ' · Future, Retirement' : 'Money, This month'),
         line('Fun Fund', dF, true, shortWhy),
         X.door(H(`The year after the change`), { text:rail.text, kind:rail.kind }, null, H(rail.why)) ] });
       if(moved) groups.push({ title:'Your savings', rows:[sav] });
@@ -240,11 +240,11 @@
     const list = ps.map(p => `${p.name} from ${p.start}`).join(', ');
     let pen;
     if(!ps.length) pen = X.door('No pension added', { text:'Missing', kind:'amber' }, { label:'Add a pension in Future', onclick:"NLX.go('nl-future','accounts')" }, H('So your savings pay for all your retirement spending.'));
-    else if(penSame) pen = X.door(H(sh != null ? `Not touched: still ${sh}% of your spending` : 'Not touched by this change'), { text:'Same', kind:'grey' }, null, H('Future › Accounts · ' + list));
+    else if(penSame) pen = X.door(H(sh != null ? `Not touched: still ${sh}% of your spending` : 'Not touched by this change'), { text:'Same', kind:'grey' }, null, H('Future, Accounts · ' + list));
     else {
       const words = gap1 !== gap0 ? (gap1 > gap0 ? `${gap1 - gap0} more ${X.plural(gap1 - gap0, 'year', 'years')} before all your pensions pay` : `All your pensions pay ${gap0 - gap1} ${X.plural(gap0 - gap1, 'year', 'years')} sooner`) : sh != null && was != null && sh !== was ? `Pays ${sh}% of your spending, was ${was}%` : 'Your pensions changed';
       const worse = gap1 > gap0 || (sh != null && was != null && sh < was);
-      pen = X.door(H(words), { text:worse ? 'Later' : 'Changed', kind:worse ? 'amber' : 'steel' }, null, H('Future › Accounts'));
+      pen = X.door(H(words), { text:worse ? 'Later' : 'Changed', kind:worse ? 'amber' : 'steel' }, null, H('Future, Accounts'));
     }
     groups.push({ title:'Your pension', rows:[pen] });
     if(preview) return { headline, graphic, groups };
@@ -275,7 +275,7 @@
       x.explainOff = !v; if(!v) cur = null;
       base = null; settle();
       save(); NLP.refreshPanel();
-      NLP.toast(v ? 'Horizon will explain your changes' : 'Explanations turned off. Turn them on in Settings › General.', '', { label:'Undo', fn:() => { X.store().explainOff = before; save(); NLP.refreshPanel(); } });
+      NLP.toast(v ? 'Horizon will explain your changes' : 'Explanations turned off. Turn them on in Settings, This app.', '', { label:'Undo', fn:() => { X.store().explainOff = before; save(); NLP.refreshPanel(); } });
     },
     compare(){ if(!cur || !window.NLC) return; const f0 = cur.f0, f1 = cur.f1; cur = null; NLC.open({ age:f0.retAge, more:Math.round(f0.save - f1.save), sc:f0.scenario }); },
   };

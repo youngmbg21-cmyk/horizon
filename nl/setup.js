@@ -323,7 +323,7 @@
       }, required:['field','value'], additionalProperties:false } },
     label:i => 'Filling in ' + String(i && i.field || 'a line').replace(/_/g, ' '),
     run(input){
-      if(state.activePanel !== YP) return { error:'The Set up your plan page is not open. Tell the person they can open it from the gear (Settings) › Set up your plan.' };
+      if(state.activePanel !== YP) return { error:'Your plan is not open. Tell the person they can open it from Settings (top right), Your plan.' };
       const f = String(input.field || ''), raw = String(input.value == null ? '' : input.value).trim(), w = input.words ? String(input.words).slice(0, 160) : null;
       let field, v, shown;
       if(f === 'name'){ field = 'name'; v = raw.slice(0, 60); shown = v; }
@@ -354,7 +354,7 @@
         return { error:'Retire at is not filled in from here. Tell the person to press "Retire at" on this page and type the age there; it shows what the change does before it is saved.' };
       }
       else if(f === 'income'){
-        if(sumIncome() > 0) return { error:'This plan already has income lines (Money plan › Income). Change them with propose_changes (list income), not with fill_setup.' };
+        if(sumIncome() > 0) return { error:'This plan already has income lines (Money, This month). Change them with propose_changes (list income), not with fill_setup.' };
         const n = /\d/.test(String(raw)) ? parseMoney(raw) : NaN; if(!(n > 0)) return { error:'Give the monthly amount as a plain number.' };
         field = 'income'; v = n / curRate(); shown = NLP.money(v) + ' a month';
       }
@@ -668,7 +668,7 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
       if(String(SET[key].get()) === String(v)) return { ok:true, note:'It is already set to that. Nothing to suggest.' };
       tui().sug[key] = { value:v, why:input.why ? String(input.why).slice(0, 200) : '' };
       if(state.activePanel === SETTINGS) NLP.renderPage(SETTINGS); else NLP.refreshPanel();
-      return { ok:true, shown:SET[key].label + ': ' + SET[key].show(v), saved:false, note:state.activePanel === SETTINGS ? 'Shown as Suggested on the Settings page. The person presses Use it.' : 'Waiting on the Settings page (the gear at the top right). Tell the person to open it and press Use it.' };
+      return { ok:true, shown:SET[key].label + ': ' + SET[key].show(v), saved:false, note:state.activePanel === SETTINGS ? 'Shown as Suggested on the Settings page. The person presses Use it.' : 'Waiting under Settings, This app. Tell the person to open it and press Use it.' };
     }
   });
 

@@ -1,6 +1,6 @@
 /* ══ NEW LOOK (L+S) · shared page framework ════════════════════════════════
-   Loaded after the main app script. Every new page (Today, Money plan, Plans,
-   Future, Notebook, Setup, Settings) registers here and renders into its own
+   Loaded after the main app script. Every new page (Today, Money, Trips and
+   Places, Future, Papers, Settings) registers here and renders into its own
    host <div class="panel" id="panel-nl-…">. Nothing here changes the old look:
    CSS is scoped to html.nl, and new panels only show when the new look is on.
    Design rules: docs/LS-DESIGN.md.                                          */
@@ -95,6 +95,7 @@
   }
   // Draw a page. Keeps the scroll position and anything half-typed.
   NLP.renderPage = function(panel){
+    if(!NLP.ready) return;   // every file must be loaded first: NLP.boot() draws the first page
     const spec = pages[panel]; if(!spec || !NLP.isOn()) return;
     const el = host(panel); if(!el) return;
     // The page being drawn is the open one: make sure it is the one showing
@@ -177,7 +178,7 @@
   };
   NLP.tab = (panel, key) => { const st = NLP.ui(panel); if(st.tab !== key && Array.isArray(st.wif)) st.wif = [];   // a what-if is only a look: leaving the tab ends it
     st.tab = key; st.chosen = null; st.open = null; NLP.renderPage(panel); };
-  NLP.tabOf = (panel, dflt) => NLP.ui(panel).tab || dflt;
+  NLP.tabOf = (panel, dflt) => { const u = NLP.ui(panel); if(u.tab && NLP.tabNow) u.tab = NLP.tabNow(panel, u.tab); return u.tab || dflt; };
   NLP.badge = (text, kind) => `<span class="nl-b ${kind || 'grey'}">${H(text)}</span>`;
   NLP.pill = (label, onclick, attrs) => `<button type="button" class="nl-gp" onclick="${H(onclick)}" ${attrs || ''}>${H(label)}</button>`;
   NLP.blackBtn = (label, onclick, disabledWhy) => disabledWhy
@@ -326,6 +327,7 @@
 
   // The side panel's Overview asks the open page for its summary.
   window.nlPageOverview = function(){
+    if(!NLP.ready) return null;
     const p = NLP.activePage(); if(!p || !p.overview || !NLP.isOn()) return null;
     try { return p.overview() || null; } catch(err){ console.warn('[nl] overview', err); return null; }
   };
@@ -397,11 +399,11 @@
   // ── No classic pages inside the new look ─────────────────────────────────
   // Anything that would open a classic page opens its new page instead.
   NLP.CLASSIC_TO_NEW = {
-    dashboard:['nl-today'], review:['nl-money','plan'], monthly:['nl-money','plan'], yearly:['nl-money','years'],
+    dashboard:['nl-today','now'], review:['nl-money','plan'], monthly:['nl-money','plan'], yearly:['nl-money','years'],
     transactions:['nl-money','bank'], funfund:['nl-plans','trips'], retireanywhere:['nl-plans','places'], propiq:['nl-plans','places'],
     retirement:['nl-future','runway'], lifewall:['nl-future','wall'], journal:['nl-notebook','notes'], vault:['nl-notebook','reports'],
-    settings:['nl-settings'],
-    // Setup is now the About you group of Set up your plan.
+    settings:['nl-settings','app'],
+    // Setup is now Settings › Your plan.
     'nl-setup':['nl-yourplan'],
   };
   const newFor = panel => { const m = NLP.CLASSIC_TO_NEW[panel]; return (m && pages[m[0]]) ? m : null; };
@@ -460,6 +462,7 @@
   initResize();
 
   NLP.boot = function(){
+    NLP.ready = true;
     // A classic page restored from the last visit opens as its new page.
     const m0 = NLP.isOn() && typeof state !== 'undefined' ? newFor(state.activePanel) : null;
     if(m0){ nav(state.activePanel); return; }

@@ -36,7 +36,12 @@
   NLP.placeOf = function(panel, tab){ const v = NLP.viewOf(panel, tab); if(!v) return ''; return v.door.label + (v.door.tabs.length > 1 ? ' · ' + v.tab[0] : '') + (v.sub ? ' · ' + v.sub : ''); };
   NLP.defaultTab = panel => { for(const d of DOORS){ const t = d.tabs.find(x => x[1] === panel); if(t) return t[2]; } return ''; };
 
+  // Names of tabs from before the four doors (remembered on a device, or in an old link).
+  const WAS = { 'nl-today/how':'now', 'nl-today/needs':'now', 'nl-today/week':'now', 'nl-future/compare':'change', 'nl-settings/general':'app', 'nl-settings/assistant':'app', 'nl-settings/sync':'app', 'nl-yourplan/all':'', 'nl-yourplan/needed':'', 'nl-yourplan/optional':'', 'nl-yourplan/done':'', 'nl-plans/goals':'trips', 'nl-plans/life':'trips' };
+  const MOVED = { 'nl-plans/goals':['nl-future','goals'], 'nl-plans/life':['nl-future','change'] };
+  NLP.tabNow = (panel, tab) => { const k = panel + '/' + tab; return k in WAS ? WAS[k] : tab; };
   NLP.view = function(panel, tab, keep){
+    const mv = MOVED[panel + '/' + tab]; if(mv) [panel, tab] = mv; else if(tab) tab = NLP.tabNow(panel, tab);
     const u = NLP.ui(panel);
     if(!keep){ u.chosen = null; u.open = null; u.edit = null; if(u.adding) u.adding = null; }
     if(tab) u.tab = tab;

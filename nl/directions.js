@@ -54,61 +54,59 @@
   }
 
   // ── Places (pages and tabs) ──────────────────────────────────────────────
-  const PAGE = { 'nl-yourplan':'Set up your plan', 'nl-cando':'What Horizon can do', 'nl-today':'Today', 'nl-money':'Money plan', 'nl-plans':'Plans', 'nl-future':'Future', 'nl-notebook':'Notebook', 'nl-settings':'Settings' };
-  const TAB = { 'nl-today':{ how:'How are we doing', needs:'Needs you', week:'This week', review:'Full review' }, 'nl-money':{ plan:'Plan', waiting:'Waiting', forecast:'Forecast', years:'Years ahead', bank:'Bank files', history:'History' },
-    'nl-plans':{ trips:'Trips', places:'Places to retire', goals:'Goals', life:'Life changes' }, 'nl-future':{ runway:'Runway', compare:'Compare', accounts:'Accounts', wall:'Life wall' }, 'nl-notebook':{ files:'Files', notes:'Notes', reports:'Reports', decisions:'Decisions' },
-    'nl-yourplan':{ all:'All', needed:'Needed', optional:'Optional', done:'Done' }, 'nl-cando':{}, 'nl-settings':{ general:'General', assistant:'Assistant', sync:'Sync and backup' } };
-  const SEC = { 'nl-today':'today', 'nl-money':'money', 'nl-plans':'plans', 'nl-future':'future', 'nl-notebook':'notebook' };
-  const placeName = pl => pl.label || (PAGE[pl.p] + (pl.tab && TAB[pl.p][pl.tab] && TAB[pl.p][pl.tab] !== PAGE[pl.p] ? ' → ' + TAB[pl.p][pl.tab] : ''));
+  // The menu itself is nl/doors.js: names and ways in come from there, so they can never differ.
+  const KIND_TAB = { files:'Letters', notes:'Notes', decisions:'Decisions', reports:'Reports' };
+  const ROWNAME = { lang:'Language', rates:'Exchange rates', inflation:'Inflation', assistant:'Assistant', sync:'Sync', backups:'Backups', look:'Reminders and the old look' };
+  const arrow = t => String(t).replace(/ · /g, ' → ');
+  const placeName = pl => pl.label || (pl.p === 'nl-cando' ? 'What Horizon can do' : pl.p === 'nl-notebook' ? 'Papers' + (KIND_TAB[pl.tab] ? ' → ' + KIND_TAB[pl.tab] : '')
+    : arrow(NLP.placeOf(pl.p, pl.tab)) + (pl.p === 'nl-settings' && ROWNAME[pl.row] ? ' → ' + ROWNAME[pl.row] : ''));
 
   // Every page and tab, with the words for it (English and Swedish).
   const PLACES = [
-    { id:'today', p:'nl-today', tab:'how', words:['today','home','dashboard','overview','start','front page','how are we doing','idag','hem','oversikt','startsida'] },
-    { id:'needs', p:'nl-today', tab:'needs', words:['needs you','to do','todo','alerts','warnings','att gora','varningar'] },
-    { id:'week', p:'nl-today', tab:'week', words:['this week','weekly note','monday note','whats new','what is new','week summary','denna vecka','veckans nyheter','veckan'] },
+    { id:'today', p:'nl-today', tab:'now', words:['today','home','dashboard','overview','start','front page','how are we doing','idag','hem','oversikt','startsida'] },
+    { id:'needs', p:'nl-today', tab:'now', words:['needs you','to do','todo','alerts','warnings','att gora','varningar'] },
+    { id:'week', p:'nl-today', tab:'now', words:['this week','weekly note','monday note','whats new','what is new','week summary','denna vecka','veckans nyheter','veckan'] },
     { id:'review', p:'nl-today', tab:'review', words:['full review','review','financial analysis','ai analysis','analysis','report card','checkup','health check','granskning','analys'] },
-    { id:'money', p:'nl-money', tab:'plan', words:['money plan','money','budget','monthly budget','pengar','manadsbudget','budgeten'] },
+    { id:'money', p:'nl-money', tab:'plan', words:['money plan','money','this month','denna manad','budget','monthly budget','pengar','manadsbudget','budgeten'] },
     { id:'forecast', p:'nl-money', tab:'forecast', words:['forecast','cash flow','cashflow','12 months','next 12 months','twelve months','prognos','kassaflode'] },
     { id:'years', p:'nl-money', tab:'years', words:['years ahead','future budgets','future years','yearly budget','years','arsbudget','kommande ar'] },
     { id:'bank', p:'nl-money', tab:'bank', words:['bank files','bank file','bank','transactions','statements','bank statement','imports','bankfiler','transaktioner','kontoutdrag'] },
     { id:'waiting', p:'nl-money', tab:'waiting', words:['waiting','proposals','partner proposals','plan together','waiting for an answer','forslag','vantar pa svar'] },
     { id:'history', p:'nl-money', tab:'history', words:['history','change history','changes','log','audit','historik','andringar'] },
-    { id:'plans', p:'nl-plans', tab:'trips', words:['plans','planer'] },
-    { id:'trips', p:'nl-plans', tab:'trips', words:['trips','travel','holidays','vacations','fun fund','resor','semester','resa'] },
+        { id:'trips', p:'nl-plans', tab:'trips', words:['trips','plans','planer','travel','holidays','vacations','fun fund','resor','semester','resa'] },
     { id:'places', p:'nl-plans', tab:'places', words:['places to retire','places','retire abroad','cities','where to retire','where can we retire','where can i retire','retire cheaply','cheap places','compare cities','platser','pensionsort','var kan vi bo'] },
-    { id:'goals', p:'nl-plans', tab:'goals', words:['goals','my goals','goal','mal','mina mal'] },
-    { id:'life', p:'nl-plans', tab:'life', words:['life changes','life change','life events','life event','livshandelser','livsforandringar'] },
+    { id:'goals', p:'nl-future', tab:'goals', words:['goals','my goals','goal','mal','mina mal'] },
+    { id:'life', p:'nl-future', tab:'change', words:['life changes','life change','life events','life event','livshandelser','livsforandringar'] },
     { id:'future', p:'nl-future', tab:'runway', words:['future','framtid','framtiden'] },
     { id:'runway', p:'nl-future', tab:'runway', words:['runway','retirement','retirement plan','nest egg','drawdown','fire','pensionering','pensionsplan'] },
-    { id:'compare', p:'nl-future', tab:'compare', words:['compare','two futures','compare futures','side by side','second future','jamfor','tva framtider'] },
-    { id:'accounts', p:'nl-future', tab:'accounts', words:['accounts','investments','portfolio','net worth','net worth history','home value','house value','mortgage balance','assets','pensions','konton','investeringar','tillgangar','pensioner','nettoformogenhet','bostadens varde'] },
+    { id:'compare', p:'nl-future', tab:'change', words:['try a change','what if','compare','two futures','compare futures','side by side','second future','jamfor','tva framtider'] },
+    { id:'accounts', p:'nl-future', tab:'accounts', words:['accounts','investments','portfolio','assets','pensions','konton','investeringar','tillgangar','pensioner'] },
+    { id:'networth', p:'nl-future', tab:'networth', words:['net worth','net worth history','home value','house value','mortgage balance','nettoformogenhet','bostadens varde'] },
     { id:'wall', p:'nl-future', tab:'wall', words:['life wall','wall','bricks','livsvagg','vaggen'] },
-    { id:'notebook', p:'nl-notebook', tab:'files', words:['notebook','anteckningsbok'] },
-    { id:'files', p:'nl-notebook', tab:'files', words:['files','documents','uploads','docs','filer','dokument'] },
+    { id:'papers', p:'nl-notebook', tab:'papers', words:['papers','my papers','notebook','papper','anteckningsbok'] },
+    { id:'files', p:'nl-notebook', tab:'files', words:['files','letters','brev','documents','uploads','docs','filer','dokument'] },
     { id:'notes', p:'nl-notebook', tab:'notes', words:['notes','journal','diary','anteckningar','dagbok'] },
     { id:'reports', p:'nl-notebook', tab:'reports', words:['reports','saved reports','rapporter'] },
     { id:'decisions', p:'nl-notebook', tab:'decisions', words:['decisions','my decisions','decision diary','decision','beslut','mina beslut'] },
-    { id:'yourplan', p:'nl-yourplan', tab:'all', words:['set up your plan','set up my plan','all my settings','every setting','plan settings','my whole plan','stall in min plan','alla installningar','setup','set up','profile','about me','my details','onboarding','profil','mina uppgifter'] },
-    { id:'yourplan-needed', p:'nl-yourplan', tab:'needed', words:['settings still needed','unfinished settings','what is left to set up','installningar som saknas','needed details','missing details','what setup needs','saknade uppgifter'] },
-    { id:'yourplan-optional', p:'nl-yourplan', tab:'optional', words:['optional settings','optional details','valfria uppgifter','valfria installningar'] },
-    { id:'yourplan-done', p:'nl-yourplan', tab:'done', words:['finished settings','settings done','klara installningar','filled in details','what i filled in','ifyllda uppgifter'] },
+    { id:'yourplan', p:'nl-yourplan', tab:'', words:['set up your plan','set up my plan','all my settings','every setting','plan settings','my whole plan','stall in min plan','alla installningar','setup','set up','profile','about me','my details','onboarding','profil','mina uppgifter','settings still needed','unfinished settings','what is left to set up','installningar som saknas','needed details','missing details','what setup needs','saknade uppgifter','optional settings','optional details','valfria uppgifter','valfria installningar','finished settings','settings done','klara installningar','filled in details','what i filled in','ifyllda uppgifter'] },
     { id:'cando', p:'nl-cando', words:['what can horizon do','what can you do','what can this app do','features','vad kan horizon gora','funktioner'] },
-    { id:'settings', p:'nl-settings', tab:'general', words:['settings','preferences','options','installningar'] },
-    { id:'settings-assistant', p:'nl-settings', tab:'assistant', words:['assistant settings','ai settings','assistentinstallningar'] },
-    { id:'sync', p:'nl-settings', tab:'sync', words:['sync','sync and backup','backup','synk','sakerhetskopia'] },
+    { id:'settings', p:'nl-settings', tab:'app', words:['settings','preferences','options','this app','app settings','installningar'] },
+    { id:'settings-assistant', p:'nl-settings', tab:'app', row:'assistant', words:['assistant settings','ai settings','assistentinstallningar'] },
+    { id:'sync', p:'nl-settings', tab:'app', row:'sync', words:['sync','sync and backup','synk'] },
+    { id:'backups', p:'nl-settings', tab:'app', row:'backups', words:['backup','backups','sakerhetskopia','sakerhetskopior'] },
   ];
 
   // ── Tasks: everyday words → a place (and a Handbook chapter with the same id) ──
   // words: many ways people ask, incl. other apps' words, short forms and Swedish.
   const T = (id, label, place, words) => ({ id, label, place, words });
   const TASKS = [
-    T('today', 'See how you are doing', { p:'nl-today', tab:'how' }, ['how am i doing','am i on track','my situation','big picture','summary','overview of my money','hur gar det','sammanfattning']),
-    T('needs', 'See what needs you', { p:'nl-today', tab:'needs' }, ['what needs attention','what should i fix','problems','warnings','things to do','what needs me','vad behover goras']),
-    T('week', 'See what is new this week', { p:'nl-today', tab:'week' }, ['what changed this week','what is new this week','weekly summary','monday note','news about my plan','since last monday','vad har hant','veckans nyheter']),
+    T('today', 'See how you are doing', { p:'nl-today', tab:'now' }, ['how am i doing','am i on track','my situation','big picture','summary','overview of my money','hur gar det','sammanfattning']),
+    T('needs', 'See what needs you', { p:'nl-today', tab:'now' }, ['what needs attention','what should i fix','problems','warnings','things to do','what needs me','vad behover goras']),
+    T('week', 'See what is new this week', { p:'nl-today', tab:'now' }, ['what changed this week','what is new this week','weekly summary','monday note','news about my plan','since last monday','vad har hant','veckans nyheter']),
     T('review', 'Read the full review', { p:'nl-today', tab:'review' }, ['full review','financial review','analyse my finances','ai financial analysis','health check','review my plan','granska min ekonomi']),
-    T('expenses', 'Change a monthly expense', { p:'nl-money', tab:'plan', filt:'expenses' }, ['change an expense','edit expenses','my expenses','mina utgifter','vara utgifter','costs','spending','bills','budget lines','monthly costs','categories','groceries budget','utgifter','kostnader','andra utgift']),
-    T('income', 'Change your income', { p:'nl-money', tab:'plan', filt:'income' }, ['change my income','edit income','salary','pay','wages','earnings','paycheck','inkomst','lon','andra inkomst']),
-    T('savings-target', 'Change how much you save each month', { p:'nl-money', tab:'plan', filt:'savings', row:'sav' }, ['savings target','savings','my savings','monthly savings','save more','save less','how much i save','what i save','what we save','savings goal','sparmal','spara mer','manadssparande']),
+    T('expenses', 'Change a monthly expense', { p:'nl-money', tab:'plan' }, ['change an expense','edit expenses','my expenses','mina utgifter','vara utgifter','costs','spending','bills','budget lines','monthly costs','categories','groceries budget','utgifter','kostnader','andra utgift']),
+    T('income', 'Change your income', { p:'nl-money', tab:'plan' }, ['change my income','edit income','salary','pay','wages','earnings','paycheck','inkomst','lon','andra inkomst']),
+    T('savings-target', 'Change how much you save each month', { p:'nl-money', tab:'plan', row:'sav' }, ['savings target','savings','my savings','monthly savings','save more','save less','how much i save','what i save','what we save','savings goal','sparmal','spara mer','manadssparande']),
     T('add-line', 'Add a new expense or income line', { p:'nl-money', tab:'plan' }, ['add an expense','new expense','add a cost','add a bill','add a line','new budget line','add income line','add subscription','lagg till utgift','ny kostnad']),
     T('month', 'Look at or change one month', { p:'nl-money', tab:'plan' }, ['change one month','just one month','this month only','a single month','next month','month by month','en manad','bara en manad']),
     T('propose', 'Propose a change to the person you plan with', { p:'nl-money', tab:'waiting' }, ['propose a change','ask my partner','suggest a change to my partner','plan together','answer a proposal','partner wants a change','foresla en andring','fraga min partner']),
@@ -122,17 +120,18 @@
     T('edit-trip', 'Change a trip’s costs or dates', { p:'nl-plans', tab:'trips' }, ['change a trip','edit trip','trip costs','move a trip','trip dates','andra resa','resekostnad']),
     T('places', 'Compare places to retire', { p:'nl-plans', tab:'places' }, ['places to retire','retire abroad','compare cities','where should i retire','cost of living','move abroad','deep dive','platser','flytta utomlands']),
     T('add-place', 'Add a place to retire', { p:'nl-plans', tab:'places' }, ['add a place','add a city','new place','add a country','lagg till plats','ny stad']),
-    T('goal', 'Set a goal in your own words', { p:'nl-plans', tab:'goals' }, ['set a goal','new goal','add a goal','i have a goal','plan for a goal','satt ett mal','nytt mal']),
-    T('life-change', 'Tell Horizon about a life change', { p:'nl-plans', tab:'life' }, ['new job','i got a new job','changing jobs','we are moving','having a baby','we are having a child','inheritance','i inherited money','lost my job','something changed in my life','nytt jobb','vi flyttar','arv','vi ska ha barn']),
-    T('compare', 'Compare two futures side by side', { p:'nl-future', tab:'compare' }, ['compare two futures','two futures side by side','compare retirement ages','what do i trade','compare my plan','second future','jamfor tva framtider']),
+    T('goal', 'Set a goal in your own words', { p:'nl-future', tab:'goals' }, ['set a goal','new goal','add a goal','i have a goal','plan for a goal','satt ett mal','nytt mal']),
+    T('life-change', 'Tell Horizon about a life change', { p:'nl-future', tab:'change' }, ['new job','i got a new job','changing jobs','we are moving','having a baby','we are having a child','inheritance','i inherited money','lost my job','something changed in my life','nytt jobb','vi flyttar','arv','vi ska ha barn']),
+    T('compare', 'Compare two futures side by side', { p:'nl-future', tab:'change' }, ['compare two futures','two futures side by side','compare retirement ages','what do i trade','compare my plan','second future','jamfor tva framtider']),
     T('runway', 'See how long your money lasts', { p:'nl-future', tab:'runway' }, ['retirement','runway','how long will my money last','will my money last','run out of money','nest egg','drawdown','withdrawal rate','4% rule','fire','pension plan','pensionering','racker pengarna']),
     T('retire-spend', 'Change what you’ll spend in retirement', { p:'nl-future', tab:'runway', row:'spend' }, ['retirement expenses','retirement spending','spend in retirement','retirement budget','cost in retirement','utgifter som pensionar']),
     T('lifestyle', 'Switch between Lean, Baseline and Comfortable', { p:'nl-future', tab:'runway' }, ['lean','baseline','comfortable','lifestyle','scenario','livsstil','scenario']),
     T('back-to-plan', 'Go back to your plan', { p:'nl-future', tab:'runway' }, ['back to my plan','original plan','reset my plan','undo scenario','reset scenario','tillbaka till min plan','aterstall']),
-    T('accounts', 'See your accounts and pensions', { p:'nl-future', tab:'accounts' }, ['my accounts','investments','portfolio','net worth','assets','pensions','isk','401k','pension pots','konton','tillgangar']),
+    T('accounts', 'See your accounts and pensions', { p:'nl-future', tab:'accounts' }, ['my accounts','investments','portfolio','assets','pensions','isk','401k','pension pots','konton','tillgangar']),
     T('add-account', 'Add an account that grows', { p:'nl-future', tab:'accounts' }, ['add an account','new account','add investment','add savings account','add isk','add brokerage','add stocks','add a fund','nytt konto','lagg till konto']),
     T('minpension', 'Bring in pensions from minPension', { p:'nl-future', tab:'accounts' }, ['minpension','min pension file','minpension file','pension statement','pension forecast file','bring in my pensions','import my pensions','import pensions','bring in from minpension','hamta fran minpension','importera pension','pensionsprognos']),
     T('add-pension', 'Add a pension', { p:'nl-future', tab:'accounts' }, ['add a pension','new pension','state pension','work pension','itp','allman pension','tjanstepension','lagg till pension']),
+    T('networth', 'See your net worth, with your home', { p:'nl-future', tab:'networth' }, ['net worth','what we own','value of my home','add my home','my mortgage balance','nettoformogenhet','vad ager vi']),
     T('growth', 'Change how fast your savings grow', { p:'nl-future', tab:'accounts', row:'sav' }, ['savings growth','growth rate','return rate','expected return','interest rate on savings','change growth','avkastning','tillvaxt']),
     T('edit-account', 'Change an account', { p:'nl-future', tab:'accounts' }, ['change an account','edit account','account balance','monthly contribution','contribution','andra konto','insattning']),
     T('wall', 'Read your life wall', { p:'nl-future', tab:'wall' }, ['life wall','bricks','my whole life','year by year life','livsvagg']),
@@ -141,26 +140,26 @@
     T('notes', 'Write a note', { p:'nl-notebook', tab:'notes' }, ['write a note','new note','journal entry','diary','notes','skriv anteckning','dagbok']),
     T('decision', 'Write down a decision and why', { p:'nl-notebook', tab:'decisions' }, ['write a decision','write down a decision','why did i decide','record a decision','decision diary','reason for a decision','skriv ett beslut','varfor bestamde jag']),
     T('reports', 'Find a saved report', { p:'nl-notebook', tab:'reports' }, ['saved reports','my reports','saved analysis','old reviews','rapporter']),
-    T('yourplan', 'Set up your plan', { p:'nl-yourplan', tab:'all' }, ['set up my plan','where do i set things up','change my settings','how do i set my savings','all my settings','plan settings','stall in min plan']),
+    T('yourplan', 'Set up your plan', { p:'nl-yourplan', tab:'' }, ['set up my plan','where do i set things up','change my settings','how do i set my savings','all my settings','plan settings','stall in min plan']),
     T('cando', 'See what Horizon can do', { p:'nl-cando' }, ['what can horizon do','what can you do','what can this app do','show me the features','what is horizon for','vad kan horizon gora']),
-    T('profile', 'Change your details', { p:'nl-yourplan', tab:'all', row:'name' }, ['my profile','my details','change my name','citizenship','home base','household','about me','profil','medborgarskap']),
-    T('birth-date', 'Change your date of birth', { p:'nl-yourplan', tab:'all', row:'age' }, ['date of birth','my date of birth','my birthday','birthday','how old am i','fodelsedatum','min fodelsedag','min alder']),
-    T('partner', 'Add or change your partner', { p:'nl-yourplan', tab:'all', row:'partner' }, ['partner','my partner','add my partner','partner date of birth','my wife','my husband','spouse','sambo','min partner','min fru','min man']),
-    T('children', 'Add or change your children', { p:'nl-yourplan', tab:'all', row:'children' }, ['children','my children','add a child','my kids','our children','kids','barn','mina barn','vara barn','lagg till barn']),
-    T('retire-age', 'Change your retirement age', { p:'nl-yourplan', tab:'all', row:'retire' }, ['retirement age','retire at','when i retire','retire earlier','retire later','pensionsalder','ga i pension']),
-    T('currency', 'Change the currency', { p:'nl-settings', tab:'general', set:'currency' }, ['currency','change currency','show in dollars','show in euros','show in kronor','sek','usd','eur','kes','valuta','byt valuta']),
-    T('rates', 'Update exchange rates', { p:'nl-settings', tab:'general', set:'rates' }, ['exchange rates','conversion rates','fx rates','currency rates','update rates','vaxelkurs','valutakurs']),
-    T('money-view', 'Show today’s money or future money', { p:'nl-settings', tab:'general', set:'displayMode' }, ['todays money','future money','nominal','real terms','inflation adjusted','dagens pengar','nominellt']),
-    T('language', 'Change the language', { p:'nl-settings', tab:'general', set:'lang' }, ['language','swedish','english','svenska','engelska','sprak','byt sprak']),
-    T('inflation', 'Change inflation', { p:'nl-settings', tab:'general', set:'inflationRate' }, ['inflation','inflation rate','price rises','inflationen']),
-    T('life-exp', 'Change how long the plan runs', { p:'nl-settings', tab:'general', set:'lifeExp' }, ['life expectancy','plan until age','how long i live','live to','livslangd','planera till']),
-    T('post-growth', 'Change growth after you retire', { p:'nl-settings', tab:'general', set:'retirementPostGrowth' }, ['growth after retiring','growth in retirement','return after retirement','avkastning efter pension']),
-    T('explain', 'See what a change means for your retirement', { p:'nl-settings', tab:'general', set:'explain' }, ['what does my change mean','explain my change','explain my changes','what does this change mean','turn off explanations','turn on explanations','impact of a change','vad betyder min andring','forklara min andring']),
-    T('claude-key', 'Add your Claude key', { p:'nl-settings', tab:'assistant', set:'key' }, ['claude key','api key','ai key','anthropic key','add my key','ai nyckel','api nyckel']),
-    T('sync', 'Sync between devices', { p:'nl-settings', tab:'sync', set:'sync' }, ['sync','sync my devices','other devices','connect supabase','cloud','sign in','log in','synka','logga in']),
-    T('backup', 'Download a backup', { p:'nl-settings', tab:'sync', set:'backup' }, ['backup','download a copy','export my data','export','sakerhetskopia','exportera']),
-    T('restore', 'Restore the backup from before the new look', { menu:true, label:'the New look menu' }, ['restore backup','restore my data','get my old data back','aterstall sakerhetskopia']),
-    T('old-look', 'Go back to the old look', { menu:true, label:'the New look menu' }, ['old look','classic look','old version','old design','switch back','gamla utseendet','gamla versionen']),
+    T('profile', 'Change your details', { p:'nl-yourplan', tab:'', row:'name' }, ['my profile','my details','change my name','citizenship','home base','household','about me','profil','medborgarskap']),
+    T('birth-date', 'Change your date of birth', { p:'nl-yourplan', tab:'', row:'age' }, ['date of birth','my date of birth','my birthday','birthday','how old am i','fodelsedatum','min fodelsedag','min alder']),
+    T('partner', 'Add or change your partner', { p:'nl-yourplan', tab:'', row:'partner' }, ['partner','my partner','add my partner','partner date of birth','my wife','my husband','spouse','sambo','min partner','min fru','min man']),
+    T('children', 'Add or change your children', { p:'nl-yourplan', tab:'', row:'children' }, ['children','my children','add a child','my kids','our children','kids','barn','mina barn','vara barn','lagg till barn']),
+    T('retire-age', 'Change your retirement age', { p:'nl-yourplan', tab:'', row:'retire' }, ['retirement age','retire at','when i retire','retire earlier','retire later','pensionsalder','ga i pension']),
+    T('currency', 'Change the currency', { p:'nl-settings', tab:'app', row:'rates', set:'currency' }, ['currency','change currency','show in dollars','show in euros','show in kronor','sek','usd','eur','kes','valuta','byt valuta']),
+    T('rates', 'Update exchange rates', { p:'nl-settings', tab:'app', row:'rates', set:'rates' }, ['exchange rates','conversion rates','fx rates','currency rates','update rates','vaxelkurs','valutakurs']),
+    T('money-view', 'Show today’s money or future money', { p:'nl-settings', tab:'app', row:'rates', set:'displayMode' }, ['todays money','future money','nominal','real terms','inflation adjusted','dagens pengar','nominellt']),
+    T('language', 'Change the language', { p:'nl-settings', tab:'app', row:'lang', set:'lang' }, ['language','swedish','english','svenska','engelska','sprak','byt sprak']),
+    T('inflation', 'Change inflation', { p:'nl-settings', tab:'app', row:'inflation', set:'inflationRate' }, ['inflation','inflation rate','price rises','inflationen']),
+    T('life-exp', 'Change how long the plan runs', { p:'nl-settings', tab:'app', row:'inflation', set:'lifeExp' }, ['life expectancy','plan until age','how long i live','live to','livslangd','planera till']),
+    T('post-growth', 'Change growth after you retire', { p:'nl-settings', tab:'app', row:'inflation', set:'retirementPostGrowth' }, ['growth after retiring','growth in retirement','return after retirement','avkastning efter pension']),
+    T('explain', 'See what a change means for your retirement', { p:'nl-settings', tab:'app', row:'assistant', set:'explain' }, ['what does my change mean','explain my change','explain my changes','what does this change mean','turn off explanations','turn on explanations','impact of a change','vad betyder min andring','forklara min andring']),
+    T('claude-key', 'Add your Claude key', { p:'nl-settings', tab:'app', row:'assistant', set:'key' }, ['claude key','api key','ai key','anthropic key','add my key','ai nyckel','api nyckel']),
+    T('sync', 'Sync between devices', { p:'nl-settings', tab:'app', row:'sync', set:'sync' }, ['sync','sync my devices','other devices','connect supabase','cloud','sign in','log in','synka','logga in']),
+    T('backup', 'Download a backup', { p:'nl-settings', tab:'app', row:'backups', set:'backup' }, ['backup','download a copy','export my data','export','sakerhetskopia','exportera']),
+    T('restore', 'Restore the backup from before the new look', { p:'nl-settings', tab:'app', row:'look' }, ['restore backup','restore my data','get my old data back','aterstall sakerhetskopia']),
+    T('old-look', 'Go back to the old look', { p:'nl-settings', tab:'app', row:'look' }, ['old look','classic look','old version','old design','switch back','gamla utseendet','gamla versionen']),
     T('assistant', 'Talk to Horizon', { chat:true, label:'the conversation' }, ['assistant','chat','ask horizon','talk to the ai','ai','assistenten','chatt']),
     T('how-assistant', 'How the assistant works', { info:'how', label:'How the assistant works' }, ['how does the assistant work','what can the assistant do','is it safe','help','hjalp']),
     T('changes', 'See what the assistant changed', { info:'history', label:'the assistant’s History' }, ['assistant history','what did the assistant change','undo assistant','applied changes','historik assistent']),
@@ -177,21 +176,19 @@
     if(pl.chat){ if(typeof window.nlFlip === 'function') nlFlip('chat'); setTimeout(() => document.getElementById('nl-ask-input')?.focus(), 60); return { ok:true }; }
     if(pl.info === 'how'){ nlShowHow(); return { ok:true }; }
     if(pl.info === 'history'){ nlShowHistory(); return { ok:true }; }
-    if(pl.menu){ const m = document.getElementById('nl-menu'); if(m && m.hidden) nlMenu(); return { ok:true }; }
-    if(!['nl-setup','nl-yourplan','nl-settings'].includes(pl.p) && !onboardOK()) return { blocked:'setup' };
-    const ui = NLP.ui(pl.p);
-    if(pl.tab) ui.tab = pl.tab;
-    ui.chosen = pl.row != null ? pl.row : null; ui.open = null;
-    if(pl.filt) ui.filt = pl.filt;
-    if(pl.p === 'nl-money' && pl.tab === 'years' && pl.row != null) ui.yearsAll = true;
-    if(state.activePanel !== pl.p) nav(pl.p); else NLP.renderPage(pl.p);
-    if(pl.month && window.NLM){ NLM.goMonth(pl.month); if(pl.row != null){ NLP.ui(pl.p).chosen = pl.row; NLP.renderPage(pl.p); } }
-    if(pl.p === 'nl-plans' && pl.row != null && window.NLPplans) NLPplans.choose(pl.row);
+    if(!['nl-setup','nl-yourplan','nl-settings','nl-cando'].includes(pl.p) && !onboardOK()) return { blocked:'setup' };
+    if(pl.p === 'nl-yourplan' && pl.row != null && window.NLY){ NLP.view(pl.p); NLY.pick_row(pl.row); }
+    else if(pl.p === 'nl-settings' && pl.row != null) nlSettingsOpen(pl.set || pl.row);
+    else {
+      NLP.view(pl.p, pl.tab);
+      if(pl.p === 'nl-notebook' && KIND_TAB[pl.tab]){ NLP.ui(pl.p).tab = pl.tab; NLP.renderPage(pl.p); }
+      if(pl.p === 'nl-money' && pl.tab === 'years' && pl.row != null) NLP.ui(pl.p).yearsAll = true;
+      if(pl.month && window.NLM) NLM.goMonth(pl.month);
+      if(pl.row != null){ NLP.ui(pl.p).chosen = String(pl.row); NLP.renderPage(pl.p); }
+    }
     if(pl.note && window.NBK) NBK.openNote(pl.note);
     if(pl.file && window.NBK) NBK.openFile(pl.file);
     if(pl.report && window.NBK) NBK.openReport(pl.report);
-    if(pl.setup && window.nlSetupFocus) setTimeout(() => nlSetupFocus(pl.setup), 80);
-    if(pl.set) setTimeout(() => document.getElementById('nlst-row-' + pl.set)?.scrollIntoView({ block:'center' }), 80);
     if(pl.row != null) setTimeout(() => { const r = document.querySelector(`#panel-${pl.p} [data-nl-row="${CSS.escape(String(pl.row))}"]`); if(r) r.scrollIntoView({ block:'center' }); }, 80);
     if(isPhone() && NLP.closeSheet && !opts.keepSheet) NLP.closeSheet();
     return { ok:true };
@@ -218,13 +215,13 @@
     try {
       const m = (typeof get12Months === 'function' ? get12Months() : [])[0];
       if(m){
-        (m.expenseItems || []).filter(x => !x.fromTrip && !x.carryForward).forEach(x => out.push({ kind:'plan', name:x.name, pl:{ p:'nl-money', tab:'plan', filt:'expenses', row:'e:' + String(x.name).trim().toLowerCase() } }));
-        (m.incomeItems || []).filter(x => !x.carryForward).forEach(x => out.push({ kind:'plan', name:x.name, pl:{ p:'nl-money', tab:'plan', filt:'income', row:'i:' + String(x.name).trim().toLowerCase() } }));
+        (m.expenseItems || []).filter(x => !x.fromTrip && !x.carryForward).forEach(x => out.push({ kind:'plan', name:x.name, pl:{ p:'nl-money', tab:'plan', row:'e:' + String(x.name).trim().toLowerCase() } }));
+        (m.incomeItems || []).filter(x => !x.carryForward).forEach(x => out.push({ kind:'plan', name:x.name, pl:{ p:'nl-money', tab:'plan', row:'i:' + String(x.name).trim().toLowerCase() } }));
       }
     } catch(_){}
     return out;
   }
-  const KIND = { trips:'trip', places:'place to retire', accounts:'account or pension', notes:'note', files:'file', reports:'report', plan:'line in your Money plan' };
+  const KIND = { trips:'trip', places:'place to retire', accounts:'account or pension', notes:'note', files:'file', reports:'report', plan:'line in This month' };
   // Returns a decision, or null.
   function things(qAll, qContent){
     // Months
@@ -241,10 +238,10 @@
       const n = now(); let y = year || (mi + 1 >= n.m ? n.y : n.y + 1);
       const key = keyOf(y, mi + 1), off = (y - n.y) * 12 + (mi + 1 - n.m);
       if(hints.has('forecast')){
-        if(off < 0 || off > 11) return { kind:'say', text:`The forecast shows the next 12 months, from ${monLabel(keyOf(n.y, n.m))}. ${monLabel(key)} is not in it.`, buttons:[{ label:'Open the forecast', go:{ p:'nl-money', tab:'forecast' } }] };
+        if(off < 0 || off > 11) return { kind:'say', text:`Next 12 months starts in ${monLabel(keyOf(n.y, n.m))}. ${monLabel(key)} is not in it.`, buttons:[{ label:'Open Next 12 months', go:{ p:'nl-money', tab:'forecast' } }] };
         return { kind:'go', pl:{ p:'nl-money', tab:'forecast', row:key }, what:monLabel(key) };
       }
-      if(off < -1 || off > 35) return { kind:'say', text:`The Money plan goes from last month to 3 years ahead. ${monLabel(key)} is outside that.${off > 35 ? ' For later years, use Years ahead.' : ''}`, buttons:[{ label:'Open Years ahead', go:{ p:'nl-money', tab:'years' } }] };
+      if(off < -1 || off > 35) return { kind:'say', text:`This month can show last month and up to 3 years ahead. ${monLabel(key)} is outside that.${off > 35 ? ' For later years, use Years ahead.' : ''}`, buttons:[{ label:'Open Years ahead', go:{ p:'nl-money', tab:'years' } }] };
       return { kind:'go', pl:{ p:'nl-money', tab:'plan', month:key }, what:monLabel(key) };
     }
     if(year && mi < 0 && !left.length){
@@ -290,7 +287,7 @@
     return null;
   }
   function brick(y, age){
-    const bricks = typeof getLifeWallData === 'function' ? getLifeWallData(NLP.ui('nl-future').gran || 2) : [];
+    const bricks = typeof getLifeWallData === 'function' ? getLifeWallData(2) : [];
     const b = bricks.find(x => y >= x.startYear && y <= x.endYear);
     if(!b) return { kind:'say', text:`Your life wall runs from ${bricks[0] ? bricks[0].startYear : 'now'} to ${bricks.length ? bricks[bricks.length - 1].endYear : 'the end of your plan'}. ${age ? 'Age ' + age : y} is outside it.`, buttons:[{ label:'Open your life wall', go:{ p:'nl-future', tab:'wall' } }] };
     return { kind:'go', pl:{ p:'nl-future', tab:'wall', row:b.startYear }, what:age ? `age ${age} (${y})` : String(y) };
@@ -337,7 +334,7 @@
       if(m.length && m[0].s >= 0.62 && (!m[1] || m[0].s - m[1].s >= 0.06)) return { kind:'guide', task:m[0].t.id };
       return null;
     }
-    // "plan" / "my plan" (one plan, not "plans") is the Money plan.
+    // "plan" / "my plan" (one plan, not "plans") is Money, This month.
     if(/^((open|show( me)?|go to|take me to|visa|oppna|ga till) )?((my|our|the|min|var|mitt) )?(plan|planen)$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'plan' } };
     // "What happens if…" (with or without "show me") is a question for the assistant.
     if(/^(show me |tell me )?what (happens|would happen|if)\b|^vad (hander|skulle handa|om)\b/.test(s)) return null;
@@ -382,7 +379,7 @@
     c.push(Object.assign({ role:'assistant', kind:'dir', id, at:Date.now(), content:text, buttons:buttons || [] }, extra || {}));
     return id;
   }
-  const RULE_SETUP = 'Horizon needs your citizenship and home base before it can open that page, because taxes and pensions depend on them. You can lift this yourself: fill in citizenship and home on Set up your plan.';
+  const RULE_SETUP = 'Horizon needs your citizenship and home base before it can open that page, because taxes and pensions depend on them. You can lift this yourself: fill in citizenship and home under Settings, Your plan.';
   // Act on a decision. Returns true when handled (the AI is not called).
   function act(d, text){
     if(!d) return false;
@@ -390,7 +387,7 @@
     const doingNote = d.doing ? ' I only take you there: pressing the button is yours to do.' : '';
     if(d.kind === 'go'){
       const r = land(d.pl);
-      if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'all', row:'home' } }]); return true; }
+      if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); return true; }
       const where = d.what ? `**${d.what}** in ${placeName(d.pl)}` : `**${placeName(d.pl)}**`;
       const book = d.task && BOOK()[d.task] ? [{ label:'How do I do it?', chapter:d.task }] : [];
       say(`Here is ${where}.${syncNote(d.pl)}${doingNote}`, book);
@@ -422,7 +419,7 @@
   });
   function press(id, j){
     const c = chat() || []; const m = c.find(x => x.id === id); const b = m && m.buttons && m.buttons[j]; if(!b) return;
-    if(b.go){ const r = land(b.go); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'all', row:'home' } }]); save(); NLP.refreshPanel(); } return; }
+    if(b.go){ const r = land(b.go); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); save(); NLP.refreshPanel(); } return; }
     if(b.chapter){ chapterMsg(b.chapter); save(); NLP.refreshPanel(); return; }
     if(b.guide){ guide(b.guide); return; }
     if(b.book){ openBook(b.book); return; }
@@ -433,7 +430,7 @@
   // ── The Handbook view ────────────────────────────────────────────────────
   function openBook(focus){
     const book = window.NL_HANDBOOK || [];
-    const groups = {}; book.forEach(c => { const t = TASK[c.id]; const g = t && t.place.p ? PAGE[t.place.p] : 'The assistant and the app'; (groups[g] = groups[g] || []).push(c); });
+    const groups = {}; book.forEach(c => { const t = TASK[c.id]; const g = t && t.place.p ? (t.place.p === 'nl-cando' ? 'Settings' : arrow(NLP.placeOf(t.place.p, t.place.tab)).split(' → ')[0]) : 'The assistant and the app'; (groups[g] = groups[g] || []).push(c); });
     const html = `<h2 id="nl-info-title">Handbook</h2><p class="nld-bk-l">How to do things in Horizon, step by step. Ask “how do I …” and Horizon opens the right chapter.</p>` +
       Object.entries(groups).map(([g, cs]) => `<h3 class="nld-bk-g">${H(g)}</h3>` + cs.map(c => { const t = TASK[c.id];
         return `<details class="nld-bk-c" id="nld-ch-${H(c.id)}"${c.id === focus ? ' open' : ''}><summary>${H(c.title)}</summary><ol>${stepsText(c, t).map(x => `<li>${mdLite(x)}</li>`).join('')}</ol><div class="nld-bs"><button type="button" class="nld-b main" onclick="nlCloseInfo();NLD.go('${H(c.id)}')">Take me there</button><button type="button" class="nld-b" onclick="nlCloseInfo();NLD.guide('${H(c.id)}')">Walk me through it</button></div></details>`; }).join('')).join('') +
@@ -444,7 +441,7 @@
 
   // ── Walk me through it: outline the next part to press; the person presses ──
   let G = null, gTimer = null;
-  const SCOPES = ['.panel.active', '#nl-side', '#nl-bar', '#nl-menu', '#nl-tabbar', '#nl-info'];
+  const SCOPES = ['.panel.active', '#nl-side', '#nl-bar', '#nl-tabbar', '#nl-info'];
   const visible = el => !!(el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   function findTarget(sel){
     if(!sel) return null;
@@ -465,25 +462,30 @@
     });
     return out;
   }
-  // The clicks a person makes to reach a place: top bar (or gear, or menu), then the tab.
+  // The clicks a person makes to reach a place: the door, the tab, then the link or the line.
+  const SUBGO = { 'nl-today/review':['Press **Write a full review** at the top right.', '#panel-nl-today [onclick*="today.report"]'], 'nl-money/bank':['Press **Bank files** under the table.'], 'nl-money/history':['Press **Changes to the plan** under the table.'], 'nl-money/waiting':['Press **Waiting for you two** under the table.'],
+    'nl-future/wall':['Press **Life wall** at the top right.'], 'nl-future/networth':['Press **Net worth, with your home and mortgage** under the table.'], 'nl-future/goals':['Press **Your goals** under the side panel.', '#nl-side [onclick*="goals"]'] };
   function navSteps(pl){
     const s = [];
-    if(pl.menu){ s.push({ t:'Press **New look ▾** in the black bar.', target:'#nl-menu-btn', done:() => !document.getElementById('nl-menu')?.hidden }); return s; }
     if(pl.chat || pl.info) return s;
-    const at = () => state.activePanel;
-    if(SEC[pl.p]) s.push({ t:`Press **${PAGE[pl.p]}**${isPhone() ? "" : " at the top"}.`, target:`[data-nl-sec="${SEC[pl.p]}"]`, done:() => at() === pl.p });
-    else if(pl.p === 'nl-settings') s.push({ t:'Press the gear (**Settings**) at the top right.', target:'#nl-gear', done:() => at() === 'nl-settings' });
-    else if(pl.p === 'nl-yourplan'){ s.push({ t:'Press the gear (**Settings**) at the top right.', target:'#nl-gear', done:() => at() === 'nl-settings' || at() === 'nl-yourplan' });
-      s.push({ t:'Press **Set up your plan**.', target:'#nlst-yourplan', done:() => at() === 'nl-yourplan' }); }
-    else if(pl.p === 'nl-cando'){ s.push({ t:'Press **New look ▾** in the black bar.', target:'#nl-menu-btn', done:() => !document.getElementById('nl-menu')?.hidden || at() === 'nl-cando' });
-      s.push({ t:'Press **What Horizon can do**.', target:'#nl-menu-cando', done:() => at() === 'nl-cando' }); }
-    if(pl.tab && TAB[pl.p][pl.tab]) s.push({ t:`Press the **${TAB[pl.p][pl.tab]}** tab.`, target:`.panel.active button[role=tab][onclick*="'${pl.tab}')"]`, done:() => at() === pl.p && NLP.tabOf(pl.p, Object.keys(TAB[pl.p])[0]) === pl.tab });
+    const at = (panel, tab) => state.activePanel === panel && (!tab || NLP.tabOf(panel, NLP.defaultTab(panel)) === tab), phone = isPhone();
+    const doorStep = d => s.push({ t:`Press **${d.label}**${phone ? '' : d.key === 'settings' ? ' at the top right' : ' at the top'}.`, target:`[data-nl-sec="${d.key}"]`, done:() => NLP.doorOf(state.activePanel) === d.key });
+    if(pl.p === 'nl-cando'){ doorStep(NLP.DOORS.find(d => d.key === 'settings')); s.push({ t:'Press **What Horizon can do** under the side panel.', target:`#nl-side [onclick="NLP.go('nl-cando')"]`, done:() => at('nl-cando') }); return s; }
+    const v = NLP.viewOf(pl.p, pl.tab), t = v.tab; doorStep(v.door);
+    if(v.door.tabs.length > 1) s.push({ t:`Press the **${t[0]}** tab.`, target:`.panel.active button[role=tab][onclick="NLP.view('${t[1]}','${t[2]}')"]`, done:() => state.activePanel === t[1] && NLP.viewOf(t[1], NLP.tabOf(t[1], t[2])).tab === t });
+    const key = pl.p + '/' + pl.tab, sg = SUBGO[key];
+    if(sg) s.push({ t:sg[0], target:sg[1] || `#panel-${pl.p} [onclick="NLP.view('${pl.p}','${pl.tab}')"]`, done:() => at(pl.p, pl.tab) });
+    if(pl.p === 'nl-settings' && pl.row) s.push({ t:`Press **${ROWNAME[pl.row]}**.`, target:`#panel-nl-settings [data-nl-row="${pl.row}"]`, done:() => at(pl.p) && NLP.chosen(pl.p) === pl.row });
+    if(pl.p === 'nl-yourplan' && pl.row && window.NLY){ const pt = NLY.partOf(pl.row);
+      s.push({ t:`Press **${pt.name}**.`, target:`#panel-nl-yourplan [data-nl-row="${pt.id}"]`, done:() => at(pl.p) && NLP.chosen(pl.p) === pt.id });
+      s.push({ t:`Press **Change** next to **${pt.setting}** in the side panel.`, target:`#nl-side [onclick="NLY.pick_row('${pl.row}')"]`, done:() => at(pl.p) && NLP.ui(pl.p).set === pl.row }); }
+    if(pl.p === 'nl-notebook' && KIND_TAB[pl.tab]){ const k = { files:'Letter', notes:'Note', decisions:'Decision', reports:'Report' }[pl.tab]; s.push({ t:`Press **${KIND_TAB[pl.tab]}** to show only those.`, target:`#panel-nl-notebook [onclick="NBK.kind('${k}')"]`, done:() => at(pl.p) && NLP.ui(pl.p).kind === k }); }
     return s;
   }
   function guide(id){
     stopGuide(true);
     const steps = guideSteps(id); if(!steps.length) return;
-    if(TASK[id].place.p && !['nl-setup','nl-yourplan','nl-settings'].includes(TASK[id].place.p) && !onboardOK()){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'all', row:'home' } }]); save(); NLP.refreshPanel(); return; }
+    if(TASK[id].place.p && !['nl-setup','nl-yourplan','nl-settings','nl-cando'].includes(TASK[id].place.p) && !onboardOK()){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); save(); NLP.refreshPanel(); return; }
     G = { id, steps, i:0, el:null };
     if(isPhone() && NLP.closeSheet) NLP.closeSheet();
     advanceDone(); paint();
@@ -553,8 +555,8 @@
 
   // ── For other files and the tests ────────────────────────────────────────
   window.NLD = {
-    read, PLACES, TASKS, press, openBook, guide:id => guide(id), next, stop:() => stopGuide(),
-    go(id){ const t = TASK[id], p = PLACES.find(x => x.id === id); const pl = t ? t.place : p; if(!pl) return; const r = land(pl); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'all', row:'home' } }]); save(); NLP.refreshPanel(); } },
+    read:t => { const d = read(t); if(d && (d.kind === 'chapter' || d.kind === 'guide')) d.title = (BOOK()[d.task] || TASK[d.task] || {}).title || TASK[d.task].label; return d; }, placeName, PLACES, TASKS, press, openBook, guide:id => guide(id), next, stop:() => stopGuide(),
+    go(id){ const t = TASK[id], p = PLACES.find(x => x.id === id); const pl = t ? t.place : p; if(!pl) return; const r = land(pl); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); save(); NLP.refreshPanel(); } },
     guideState:() => G ? { id:G.id, i:G.i, n:G.steps.length, step:G.steps[G.i] && G.steps[G.i].t, target:!!G.el } : null,
     guideSteps, findTarget, placeName, misses,
     missesHtml(){ const m = misses(); if(!m.length) return '<div class="nls-val">None yet</div><p class="nl-cs">When Horizon cannot place what you typed, the words are kept here for 90 days, so the task list can learn them.</p>';

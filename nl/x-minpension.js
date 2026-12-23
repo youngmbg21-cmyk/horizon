@@ -2,7 +2,7 @@
    Future › Accounts › "Bring in from minPension". The person downloads the
    "Simulera" page from minpension.se as a PDF (BankID; Horizon can't log in)
    and chooses the file. Horizon reads it ON THIS DEVICE (pdf.js, the reader
-   the Notebook uses), lists each pension it found right in the Accounts table
+   Papers uses), lists each pension it found right in the Accounts table
    (highlighted, New / Update), asks in the side panel only what it can't work
    out (whose pensions, an account that may be the same money), shows what it
    would do to retirement, and the black button saves it all through History.
@@ -169,9 +169,9 @@
         const text = await pdfText(file);
         res = parse(text);
         if(!res.pensions.length && keyOk() && text.trim()){ res = await askClaude([{ type:'text', text:mask(text).slice(0, 60000) }]); how = 'claude'; }
-        if(!res.pensions.length && !text.trim()) throw new Error(keyOk() ? 'This PDF has no words in it, only a picture.' : 'This PDF has no words in it, only a picture. With your Claude key saved (Settings › Assistant), Horizon can read pictures.');
+        if(!res.pensions.length && !text.trim()) throw new Error(keyOk() ? 'This PDF has no words in it, only a picture.' : 'This PDF has no words in it, only a picture. With your Claude key saved (Settings, This app), Horizon can read pictures.');
       } else if(isImg){
-        if(!keyOk()) throw new Error('To read a picture Horizon needs your Claude key (Settings › Assistant). A PDF works without it.');
+        if(!keyOk()) throw new Error('To read a picture Horizon needs your Claude key (Settings, This app). A PDF works without it.');
         const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
         res = await askClaude([{ type:'image', source:{ type:'base64', media_type:file.type, data:b64 } }]); how = 'claude';
       } else throw new Error('Choose the PDF you saved from minPension.');

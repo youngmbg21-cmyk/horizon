@@ -1,4 +1,4 @@
-/* ══ NEW LOOK (L+S) · Notebook ═══════════════════════════════════════════
+/* ══ NEW LOOK (L+S) · Papers ═══════════════════════════════════════════
    The fifth top-bar page. Three tabs: Files · Notes · Reports.
    - Files: the person's own documents (PDF, Word, Excel, CSV, text, pictures).
      Each file is kept on this device in IndexedDB ('horizon-notebook'), with
@@ -431,7 +431,7 @@
   // the plan and notes but not these files, so this is how to keep them safe.
   NBK.downloadAll = async function(){
     const list = (Array.isArray(state.nlFiles) ? state.nlFiles : []).filter(m => m && m.id);
-    if(!list.length){ NLP.toast('There are no files in Notebook yet.'); return; }
+    if(!list.length){ NLP.toast('There are no files in Papers yet.'); return; }
     let got = 0, missing = 0;
     NLP.toast(`Downloading ${plural(list.length, 'file')}… your browser may ask to allow several downloads.`);
     for(const m of list){

@@ -12,25 +12,25 @@
   const U = () => NLP.ui(P);
   const GROUPS = [
     ['Know where you stand', [
-      { id:'today', q:'Am I on track?', type:'Am I on track?', where:'Today › How are we doing', does:'Your money over your whole life on one chart, and whether it lasts.' },
-      { id:'week', q:'What is new this week?', type:'What is new this week?', where:'Today › This week', does:'What changed since last Monday, in a few lines, with where Horizon saw it.' },
+      { id:'today', q:'Am I on track?', type:'Am I on track?', where:'Today', does:'Your money over your whole life on one chart, and whether it lasts.' },
+      { id:'week', q:'What is new this week?', type:'What is new this week?', where:'Today', does:'What changed since last Monday, in a few lines, with where Horizon saw it.' },
     ]],
     ['Try things before you decide', [
-      { id:'trips', q:'Can we afford this trip?', type:'Can we afford Cape Town?', where:'Plans › Trips', does:'Each trip against your Fun Fund, month by month, with ways to make it fit.' },
-      { id:'compare', q:'What if I retire earlier?', type:'What if I retire at 66?', where:'Future › Compare', does:'Your plan and a second one on one chart, and a table of what you trade. Nothing is saved until you say so.' },
-      { id:'goal', q:'Plan a goal', type:'Retire in Lisbon at 62', where:'Plans › Goals', does:'Say a goal in your own words; Horizon prepares every change it needs.' },
-      { id:'life-change', q:'Something changed in my life', type:'I got a new job', where:'Plans › Life changes', does:'Every line of your plan that a new job, a move or a child touches.' },
+      { id:'trips', q:'Can we afford this trip?', type:'Can we afford Cape Town?', where:'Money, Trips', does:'Each trip against your Fun Fund, month by month, with ways to make it fit.' },
+      { id:'compare', q:'What if I retire earlier?', type:'What if I retire at 66?', where:'Future, Try a change', does:'Your odds today and with the change, side by side. Nothing is saved until you say so.' },
+      { id:'goal', q:'Plan a goal', type:'Retire in Lisbon at 62', where:'Future, Try a change', does:'Say a goal in your own words; Horizon prepares every change it needs.' },
+      { id:'life-change', q:'Something changed in my life', type:'I got a new job', where:'Future, Try a change', does:'Every line of your plan that a new job, a move or a child touches.' },
     ]],
     ['Let Horizon read and prepare', [
-      { id:'bank', q:'Read my bank file', type:'Upload my bank statement', where:'Money plan › Bank files', does:'Reads a bank file and shows each line next to what you planned.' },
-      { id:'files', q:'Read my letters', type:'What does my pension letter say?', where:'Notebook › Files', does:'Reads letters and statements, and finds the figures that belong in your plan.' },
+      { id:'bank', q:'Read my bank file', type:'Upload my bank statement', where:'Money, This month', does:'Reads a bank file and shows each line next to what you planned.' },
+      { id:'files', q:'Read my letters', type:'What does my pension letter say?', where:'Papers', does:'Reads letters and statements, and finds the figures that belong in your plan.' },
       { id:'assistant', q:'Prepare changes for me', type:'Groceries are about 8 500 now', where:'The Ask box', does:'Tell Horizon in your own words; it prepares the change and you press Apply.' },
       { id:'explain', q:'Explain what a change means', type:'What does my change mean?', where:'The side panel, after you save', does:'After each change: the next 12 months, your savings, your pension and your retirement.' },
     ]],
     ['Keep track, together', [
-      { id:'propose', q:'Plan together', type:'Propose a change to my partner', where:'Money plan › Waiting', does:'One of you proposes a change; it is saved only when the other says yes.' },
-      { id:'decision', q:'Remember why I decided', type:'Why did I choose 69?', where:'Notebook › Decisions', does:'Your big choices and your reasons, with a nudge when the plan has moved.' },
-      { id:'yourplan', q:'Set up my plan', type:'Set up my plan', where:'Set up your plan', does:'Every setting in one list, in the order you set them up, each changed in the side panel.' },
+      { id:'propose', q:'Plan together', type:'Propose a change to my partner', where:'Money, This month', does:'One of you proposes a change; it is saved only when the other says yes.' },
+      { id:'decision', q:'Remember why I decided', type:'Why did I choose 69?', where:'Papers', does:'Your big choices and your reasons, with a nudge when the plan has moved.' },
+      { id:'yourplan', q:'Set up my plan', type:'Set up my plan', where:'Settings, Your plan', does:'Your plan in six parts, with what is missing. Change each thing in the side panel.' },
     ]],
   ];
   const tasks = () => (window.NLD && NLD.TASKS) ? new Set(NLD.TASKS.map(t => t.id)) : null;

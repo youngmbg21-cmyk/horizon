@@ -5,7 +5,9 @@
    3. Every button in a page's head row is covered by a Handbook chapter or a task.
    4. Every Handbook chapter can be walked: each step's button exists where it says.
    5. A direction never changes the person's data (moving is never doing).
-   Needs Playwright (npm i playwright) with Chromium. */
+   Needs Playwright (npm i playwright) with Chromium.
+   PART=1/4 walks only a quarter of the Handbook (for running parts side by side);
+   without PART, everything is walked. */
 const path = require('path');
 const { chromium } = require('playwright');
 const EXAM = require('./exam.js');
@@ -35,7 +37,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
     else if(d.kind === 'choose') got = 'choose';
     else if(d.kind === 'say') got = 'say';
     else if(d.kind === 'go'){ const p = d.pl; const nm = id => { const all = [].concat(state.trips || [], state.externalAssets || [], typeof retirePlaces === 'function' ? retirePlaces() : []); const e = all.find(x => String(x.id) === String(id)); return e ? e.name : id; };
-      got = p.menu ? 'menu' : p.info ? 'info' : p.chat ? 'chat' : `${p.p}/${p.tab || ''}` + (p.month ? '@' + p.month : '') + (p.row != null ? '#' + nm(p.row) : ''); }
+      got = p.info ? 'info' : p.chat ? 'chat' : `${p.p}/${p.tab || ''}` + (p.month ? '@' + p.month : '') + (p.row != null ? '#' + nm(p.row) : ''); }
     const ok = got === want || (!want.includes('#') && !want.includes('@') && got.split(/[#@]/)[0] === want);
     return { text, want, got, ok, choices:d && d.options ? d.options.map(o => o.label).join(' | ') : '' };
   }), EXAM);
@@ -46,13 +48,16 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
 
   // 2. Reachability: every page/tab is a known place; every place and task is asked for in the exam.
   const appTabs = await page.evaluate(async () => {
-    const out = [];
-    for(const p of ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-settings','nl-yourplan','nl-cando']){
-      NLP.ui(p).tab = undefined; nav(p); await new Promise(r => setTimeout(r, 150));
-      const tabs = [...document.querySelectorAll(`#panel-${p} button[role=tab]`)].map(b => (/'([a-z]+)'\)$/.exec(b.getAttribute('onclick') || '') || [])[1]).filter(Boolean);
-      if(!tabs.length) out.push(`${p}/`); else tabs.forEach(t => out.push(`${p}/${t}`));
+    // Every tab a person can press behind each door, read from the page itself, plus the views under a tab and the pages without tabs.
+    const out = new Set(['nl-cando/']);
+    for(const d of NLP.DOORS){
+      NLP.openDoor(d.key); await new Promise(r => setTimeout(r, 150));
+      const tabs = [...document.querySelectorAll('.panel.active button[role=tab]')].map(b => /NLP\.view\('([a-z-]+)','([a-z]*)'\)$/.exec(b.getAttribute('onclick') || '')).filter(Boolean);
+      if(d.tabs.length > 1 && tabs.length !== d.tabs.length) out.add(`${d.key}: ${tabs.length} tabs drawn, ${d.tabs.length} in the menu`);
+      tabs.forEach(t => out.add(`${t[1]}/${t[2]}`));
+      d.tabs.forEach(t => { out.add(`${t[1]}/${t[2]}`); (t[3] || []).forEach(x => out.add(`${t[1]}/${x}`)); });
     }
-    return out;
+    return [...out];
   });
   const known = await page.evaluate(() => NLD.PLACES.map(p => `${p.p}/${p.tab || ''}`));
   appTabs.filter(t => !known.includes(t)).forEach(t => fail(`the page/tab ${t} has no place words`));
@@ -62,7 +67,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
   const taskIds = await page.evaluate(() => NLD.TASKS.map(t => t.id));
   const taskHit = await page.evaluate(exam => { const hit = new Set(); exam.forEach(([text]) => { const d = NLD.read(text);
     if(d && d.task) hit.add(d.task); if(d && d.options) d.options.forEach(o => o.task && hit.add(o.task)); });
-    const same = (a, b) => ['p','tab','row','set','setup','menu','info','chat'].every(k => (a[k] ?? null) === (b[k] ?? null));
+    const same = (a, b) => ['p','tab','row','set','info','chat'].every(k => (a[k] ?? null) === (b[k] ?? null));
     NLD.TASKS.forEach(t => t.words.concat([t.label]).forEach(w => { const d = NLD.read(w); if(d && (d.task === t.id || (d.options || []).some(o => o.task === t.id) || (d.kind === 'go' && (same(d.pl, t.place) || (d.pl.p === t.place.p && d.pl.tab === t.place.tab && !t.place.row && !t.place.set && !t.place.setup))))) hit.add(t.id); }));
     return [...hit]; }, EXAM);
   taskIds.filter(id => !taskHit.includes(id)).forEach(id => fail(`the task “${id}” cannot be reached by its own words`));
@@ -71,31 +76,27 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
   // "What Horizon can do" only lists things that exist: every row is a task with a Handbook chapter.
   const canGone = await page.evaluate(() => window.NLC2 ? NLC2.ids().filter(id => !NLD.TASKS.some(t => t.id === id) || !(window.NL_HANDBOOK || []).some(c => c.id === id)) : []);
   canGone.forEach(id => fail(`"What Horizon can do" lists “${id}”, which has no task or Handbook chapter`));
-  console.log(`2. Reachability: ${appTabs.length} pages/tabs, ${placesAsked.length ? 'missing places' : 'all places asked for'}, ${taskIds.length} tasks`);
+  console.log(`2. Reachability: ${appTabs.length} pages, tabs and views, ${placesAsked.length ? 'missing places' : 'all places asked for'}, ${taskIds.length} tasks`);
 
   // 3. Every head-row button is covered by a chapter or a task.
   const heads = await page.evaluate(async () => {
     const out = []; const text = (window.NL_HANDBOOK || []).map(c => c.title + ' ' + c.steps.map(s => Array.isArray(s) ? s[0] : s).join(' ')).join(' ') + ' ' + NLD.TASKS.map(t => t.label + ' ' + t.words.join(' ')).join(' ');
     const fold = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, '').replace(/\d[\d\s]*/g, '').replace(/[·]/g, '').replace(/\s+/g, ' ').trim();
     const book = fold(text);
-    for(const p of ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-settings','nl-yourplan','nl-cando']){
-      nav(p); await new Promise(r => setTimeout(r, 120));
-      const tabs = [...document.querySelectorAll(`#panel-${p} button[role=tab]`)];
-      for(const tb of (tabs.length ? tabs : [null])){
-        if(tb){ tb.click(); await new Promise(r => setTimeout(r, 120)); }
-        document.querySelectorAll(`#panel-${p} .nl-head button:not([role=tab])`).forEach(b => { const l = fold(b.textContent); if(l && !book.includes(l)) out.push(`${p}: “${b.textContent.trim()}”`); });
-      }
-    }
+    const look = where => document.querySelectorAll('.panel.active .nl-head button:not([role=tab]), .panel.active .nl-crumb ~ .nl-acts button').forEach(b => { const label = (b.querySelector('b') || b).textContent /* a menu line: its name, not its explanation */, l = fold(label); if(l && !book.includes(l)) out.push(`${where}: “${label.trim()}”`); });
+    for(const d of NLP.DOORS) for(const t of d.tabs) for(const x of [t[2]].concat(t[3] || [])){ NLP.view(t[1], x); await new Promise(r => setTimeout(r, 120)); look(`${t[1]}/${x}`); }
+    NLP.go('nl-cando'); await new Promise(r => setTimeout(r, 120)); look('nl-cando');
     return [...new Set(out)];
   });
   heads.forEach(h => fail(`head button not in the Handbook or task words: ${h}`));
   console.log(`3. Head buttons: ${heads.length ? heads.length + ' not covered' : 'all covered'}`);
 
   // 4. Walk every chapter: each outlined button must exist; nav steps are pressed for real.
-  const NO_PRESS = ['#nlf-minpension','Back to the old look','Restore the backup','Connect and sign in','Download a copy','Choose a bank file','+ Upload','Save to Notebook','#nlst-row-rates button','Add this pension','Save trip','Fill a template','#nl-ask-input','[onclick="nlShowHow()"]','#nl-links [onclick="nlShowHistory()"]'];
+  const NO_PRESS = ['A minPension file','A file','Back to the old look','Restore the backup','Connect and sign in','Download a copy now','Choose a bank file','Save to Papers','#nlst-row-rates button','Add this pension','Save trip','Change to','#nl-ask-input','[onclick="nlShowHow()"]','#nl-links [onclick="nlShowHistory()"]'];
   let walked = 0;
-  for(const id of chapters){
-    await page.evaluate(() => { NLD.stop(); document.getElementById('nl-info-back')?.classList.remove('on'); const m = document.getElementById('nl-menu'); if(m && !m.hidden) nlMenu(); ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-settings','nl-yourplan','nl-cando'].forEach(p => { NLP.ui(p).open = null; NLP.ui(p).chosen = null; }); nav('nl-today'); });
+  const [part, parts] = (process.env.PART || '1/1').split('/').map(Number);
+  for(const id of chapters.filter((_, i) => i % parts === part - 1)){
+    await page.evaluate(() => { NLD.stop(); document.getElementById('nl-info-back')?.classList.remove('on'); ['nl-today','nl-money','nl-plans','nl-future','nl-notebook','nl-settings','nl-yourplan','nl-cando'].forEach(p => { NLP.ui(p).open = null; NLP.ui(p).chosen = null; NLP.ui(p).set = null; NLP.ui(p).tab = NLP.defaultTab(p); }); nav('nl-today'); });
     await page.waitForTimeout(150);
     await page.evaluate(id => NLD.guide(id), id);
     for(let guard = 0; guard < 12; guard++){
@@ -113,7 +114,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
     }
     walked++;
   }
-  console.log(`4. Handbook: ${walked} chapters walked`);
+  console.log(`4. Handbook: ${walked} of ${chapters.length} chapters walked`);
 
   // 5. Moving is never doing: acting on directions leaves the data unchanged.
   const same = await page.evaluate(async () => {
