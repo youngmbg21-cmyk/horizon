@@ -266,7 +266,7 @@
     }
     // Every other drawing says its numbers in its own label: the same words show on hover and tap.
     const pic = el && el.closest && el.closest('[role="img"][aria-label]');
-    if(pic && !pic.querySelector('[data-hv]') && pic.closest('html.nl .nl-page, html.nl .nl-side')){
+    if(pic && !pic.closest('[data-own-tip]') && !pic.querySelector('[data-hv]') && pic.closest('html.nl .nl-page, html.nl .nl-side')){
       const t = pic.getAttribute('aria-label').split(/, (?=\S)/).map(x => x.charAt(0).toUpperCase() + x.slice(1));
       if(/\d/.test(t.join(''))){ showTip(tipRows(t[0], t.slice(1).map(x => ({ name:x, value:'' }))), e.clientX, e.clientY); return; }
     }
@@ -274,11 +274,13 @@
   }
   document.addEventListener('pointermove', onHover, { passive:true });
   document.addEventListener('pointerdown', e => { if(e.pointerType !== 'mouse') onHover(e); }, { passive:true });
-  document.addEventListener('scroll', hideTip, { passive:true, capture:true });
+  // A tap can redraw the page and put its scroll back: that is not the person scrolling away.
+  let tapAt = 0; document.addEventListener('pointerdown', e => { if(e.pointerType !== 'mouse') tapAt = Date.now(); }, { passive:true, capture:true }); document.addEventListener('pointerup', e => { if(e.pointerType !== 'mouse') tapAt = Date.now(); }, { passive:true, capture:true });
+  document.addEventListener('scroll', () => { if(Date.now() - tapAt > 700) hideTip(); }, { passive:true, capture:true });
   // A tap keeps its numbers on screen until the next tap or a scroll. With the keyboard they show on focus.
   document.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse' || !e.pointerType) hideTip(); });
   document.addEventListener('focusin', e => { const el = e.target; if(el && el.matches && el.matches('[data-tip]:focus-visible')){ const b = el.getBoundingClientRect(); onHover({ target:el, clientX:b.left + b.width / 2, clientY:b.top }); } });
-  document.addEventListener('focusout', e => { if(e.target && e.target.matches && e.target.matches('[data-tip]')) hideTip(); });
+  document.addEventListener('focusout', e => { if(Date.now() - tapAt > 700 && e.target && e.target.matches && e.target.matches('[data-tip]')) hideTip(); });
 
   // Round tick values for an axis 0…max (or min…max).
   NLP.ticks = function(min0, max0, count, fmtFn){

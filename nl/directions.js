@@ -419,6 +419,8 @@
   // Act on a decision. Returns true when handled (the AI is not called).
   function act(d, text){
     if(!d) return false;
+    // minPension is only for people with a Swedish pension: anyone else is taken to the pension paper.
+    if(d.task === 'minpension' && window.NLMP && !NLMP.sweden()) d = Object.assign({}, d, { task:'pension-paper' }, d.what ? { what:'A pension paper' } : {});
     if(d.kind === 'miss'){ remember(text); return false; }
     const doingNote = d.doing ? ' I only take you there: pressing the button is yours to do.' : '';
     if(d.kind === 'go'){

@@ -8284,12 +8284,14 @@ window.syncPullClick = async function(){
 function baseCur() { return (state && state.baseCurrency) || 'SEK'; }
 function _perKrona(cur) { return (state.exchangeRates&&state.exchangeRates[cur])||DEFAULT_RATES[cur]||0; }
 function hzHasRate(cur) { return cur === baseCur() || !!(_perKrona(cur) && _perKrona(baseCur())); }
-function rate(cur) { cur=cur||state.currency; const b=baseCur(); if(cur===b) return 1; return b==='SEK' ? (_perKrona(cur)||1) : ((_perKrona(cur)/_perKrona(b))||1); }
+function rate(cur) { cur=cur||state.currency; const b=baseCur(); if(cur===b||!_perKrona(b)) return 1; return b==='SEK' ? (_perKrona(cur)||1) : ((_perKrona(cur)/_perKrona(b))||1); }
 function sym(cur) { cur=cur||state.currency; return CURRENCY_SYMBOLS[cur]||cur||'kr'; }
 // The built-in lists (cities, money words) are written in kronor: into the plan's own currency.
 function fromSEK(v) { return baseCur()==='SEK' ? v : v/(rate('SEK')||1); }
 const _round2 = v => { const n=Number(v)||0, p=n>=100000?1000:n>=1000?100:n>=100?10:1; return Math.round(n/p)*p; };
-function cityCost(v) { return v==null||baseCur()==='SEK' ? v : _round2(fromSEK(v)); }
+function cityCost(v) { return v==null||baseCur()==='SEK' ? v : hzHasRate('SEK') ? _round2(fromSEK(v)) : null; }   // null: no rate for the plan's currency yet
+// An amount typed in a weaker currency keeps enough decimals that the same amount shows again.
+function hzTidy(v, r) { const p=Math.pow(10, r>1 ? Math.min(6, Math.ceil(Math.log10(r))+1) : 0); return Math.round(v*p)/p; }
 // The few currencies offered as buttons: the plan's own first, then the ones added.
 function hzCurrencies() { const l=Array.isArray(state.myCurrencies)&&state.myCurrencies.length ? state.myCurrencies : baseCur()==='SEK' ? ['SEK','USD','EUR','KES'] : [baseCur(),'USD','EUR','GBP'];
   return [...new Set(l.concat([baseCur(), state.currency]))].filter(Boolean); }
@@ -8297,11 +8299,14 @@ function hzCurrencies() { const l=Array.isArray(state.myCurrencies)&&state.myCur
 let _curAll=null, _curAllLang='';
 function hzAllCurrencies() { const lg=state.lang==='sv'?'sv':'en'; if(_curAll&&_curAllLang===lg) return _curAll; let dn=null; try { dn=new Intl.DisplayNames([lg],{type:'currency'}); } catch(_){}
   _curAllLang=lg; return _curAll=[...new Set(Object.keys(CURRENCY_SYMBOLS).concat(Object.values(COUNTRY_CURRENCY)))].map(c=>({code:c,name:(()=>{try{return (dn&&dn.of(c))||c;}catch(_){return c;}})()})).sort((a,b)=>a.name.localeCompare(b.name,lg)); }
+// Amounts that Undo could bring back are in the plan's currency, so it stays.
+function hzUndoHasMoney() { const some=l=>Array.isArray(l)&&l.some(x=>Number(x&&(x.amount||x.balance||x.monthlyPayout))); return ((state.nl&&state.nl.history)||[]).some(e=>e&&e.undo&&!e.undone&&(some(e.undo.baseIncome)||some(e.undo.baseExpenses)||some(e.undo.externalAssets)||some(e.undo.retirementExpenses))); }
 // Has any amount been entered yet? Until then the plan can still take the home country's currency.
 function hzPlanEmpty() { const some=l=>(l||[]).some(x=>Number(x&&(x.amount||x.balance||x.monthlyPayout||x.monthlyContribution||x.costOfLiving))); return !some(state.baseIncome)&&!some(state.baseExpenses)&&!some(state.externalAssets)&&!some(state.retirementExpenses)&&!some(state.places)&&!(state.trips||[]).length&&!Number(state.baseSavings)&&!Number(state.savingsNow)&&!(state.home&&Number(state.home.value))&&!Object.keys(state.monthlyOverrides||{}).length&&!Object.keys(state.yearlyBases||{}).length; }
-function hzSetBase(cur) { if(!cur||!hzPlanEmpty()) return false; state.baseCurrency=cur; state.currency=cur; state.myCurrencies=[...new Set([cur,'USD','EUR','GBP'])]; return true; }
+function hzSetBase(cur) { if(!cur||!hzPlanEmpty()||hzUndoHasMoney()) return false; state.baseCurrency=cur; state.currency=cur; state.myCurrencies=[...new Set([cur,'USD','EUR','GBP'])]; if(!_perKrona(cur)) setTimeout(()=>hzFetchRateFor(cur),0); return true; }
 // AI texts are written in kronor; when the plan is kept in another currency, they say that one.
-function hzMoneyWords(txt) { const b=baseCur(); if(b==='SEK') return txt; const sg=sym(b); return String(txt).replace(/\bkronor\b/g,()=>b).replace(/\bSEK\b/g,()=>b).replace(/\bkr\b/g,()=>sg); }
+// @@SHOWN and @@SIGN stand for the currency on screen, which can be kronor for a plan kept in another one.
+function hzMoneyWords(txt) { const b=baseCur(), sg=sym(b); let s=txt; if(b!=='SEK') s=String(s).replace(/\bkronor\b/g,()=>b).replace(/\bSEK\b/g,()=>b).replace(/\bkr\b/g,()=>sg); return typeof s==='string' && s.includes('@@S') ? s.replace(/@@SHOWN/g,()=>state.currency||b).replace(/@@SIGN/g,()=>sym(state.currency||b)) : s; }
 // Negatives put the minus sign (U+2212, as sv-SE's toLocaleString does
 // for SEK) before the currency symbol: "−$1,234", "−KSh 306,020".
 function fmt(v, cur) {
@@ -8369,7 +8374,7 @@ async function fetchLatestRates({ silent = false } = {}) {
     if(data.result && data.result !== 'success') throw new Error(data['error-type'] || 'feed error');
     const feed = data.rates || {};
     const next = {};
-    for(const cur of new Set(FX_CURRENCIES.concat(hzCurrencies(), Object.keys(DEFAULT_RATES), _fxAlso))) {
+    for(const cur of new Set(FX_CURRENCIES.concat(hzCurrencies(), baseCur(), Object.keys(DEFAULT_RATES), _fxAlso))) {
       if(cur === FX_BASE) continue;
       const v = Number(feed[cur]);
       if(fxRateValid(v)) next[cur] = v;
@@ -8414,16 +8419,19 @@ function applyPendingRates() {
 // Show money in any currency. One without a rate yet gets today's rate first; if that
 // can't be fetched nothing changes. The other currencies' rates still wait for approval.
 window.hzFetchRateFor = async function(c){
-  if(!hzHasRate(c)){
-    _fxAlso = [c]; const had = { r:state.pendingRates, a:state.pendingRatesAt, s:state.pendingRatesSource };
-    const res = await fetchLatestRates({ silent:true }), v = state.pendingRates && state.pendingRates[c];
-    if(res.ok && fxRateValid(v)) state.exchangeRates[c] = v;
+  const need = () => [c, baseCur()].filter(x => x !== 'SEK' && !_perKrona(x));   // the plan's own currency needs one too
+  if(need().length){
+    _fxAlso = need(); const had = { r:state.pendingRates, a:state.pendingRatesAt, s:state.pendingRatesSource };
+    const res = await fetchLatestRates({ silent:true }), got = state.pendingRates || {};
+    if(res.ok) need().forEach(x => { if(fxRateValid(got[x])) state.exchangeRates[x] = got[x]; });
     if(!had.r){ state.pendingRates = null; state.pendingRatesAt = null; state.pendingRatesSource = null; }
-    if(!hzHasRate(c)) return false;
-    save();
+    if(need().length){ if(!res.ok || !hzHasRate(c) || c === baseCur()) return false; }
+    save(); if(typeof renderAll === 'function') renderAll();
   }
   return true;
 };
+// A rate typed by hand is for the plan's own currency; the app keeps them all per krona.
+window.hzTypeRate = function(cur, v){ const n = parseNum(v), b = _perKrona(baseCur()); if(!(n > 0) || !b) return; if(cur === 'SEK'){ const k = 1 / (n * b); Object.keys(Object.assign({}, DEFAULT_RATES, state.exchangeRates)).forEach(c => { if(c !== 'SEK' && _perKrona(c)) state.exchangeRates[c] = _perKrona(c) * k; }); } /* the others stay the same against the plan's own */ else state.exchangeRates[cur] = n * b; state.ratesSource = 'manual'; save(); };
 window.hzPickCurrency = async function(c){
   if(!c || c === state.currency) return true;
   if(!hzPlanEmpty() && !await hzFetchRateFor(c)) return false;
@@ -8447,8 +8455,9 @@ function dismissPendingRates() {
 // light up the Settings badge. Fire-and-forget — never blocks boot.
 function autoRefreshRatesIfStale() {
   if(state.pendingRates) { updateRatesBadge(); return; } // already have something to review
-  if(!ratesAreStale()) return;
   if(typeof navigator !== 'undefined' && navigator.onLine === false) return; // offline: skip silently
+  if(baseCur() !== 'SEK' && !_perKrona(baseCur())) { hzFetchRateFor(baseCur()); return; }   // nothing can be converted without it
+  if(!ratesAreStale()) return;
   fetchLatestRates({ silent:true });
 }
 
@@ -8621,10 +8630,11 @@ const hzHasEnds = () => { const e = state.lineEnds; if (!e) return false; for (c
 // Whose a line is, and how often an income comes. Kept in state.lineInfo by the same names:
 //   { who:'me' | 'spouse' | 'both' | '?', share:how much of a shared line goes on if one of the two is gone (1, 0.5, 0),
 //     how:'month' (the default) | 'year' (once a year) | 'once', at:'YYYY-MM' the month it comes, name, amt }
+//     skip:['YYYY-MM'] months a yearly one was taken out of
 // 'once' counts in its own month and never again; 'year' once a year in the same month. Never spread out.
 const hzTimed = e => !!e && (e.how === 'once' || e.how === 'year') && _hzIdx(e.at) != null;
 const hzHasOften = () => { const I = state.lineInfo; if (!I) return false; for (const k in I) if (hzTimed(I[k])) return true; return false; };
-function hzDue(id, i) { const e = (state.lineInfo || {})[id]; if (!hzTimed(e)) return true; const a = _hzIdx(e.at); return e.how === 'once' ? i === a : i >= a && (i - a) % 12 === 0; }
+function hzDue(id, i) { const e = (state.lineInfo || {})[id]; if (!hzTimed(e)) return true; if (Array.isArray(e.skip) && e.skip.includes(_hzKey(i))) return false; const a = _hzIdx(e.at); return e.how === 'once' ? i === a : i >= a && (i - a) % 12 === 0; }
 // One month's income as it really comes: timed lines only in their own months, also when that month's list lacks them.
 function hzOften(items, i) {
   if (!hzHasOften()) return items;
@@ -8746,10 +8756,15 @@ function hzEndsTidy(renamed) {
   Object.keys(E).forEach(id => { if (!have.has(id)) { hzHomeKeep(state, id); delete E[id]; } });
   if (!hzHasEnds()) delete state.lineEnds;
 }
+// A yearly or one time income that gets a new name gets it in every year and month, or it would count twice.
+function hzTimedRename(id, name) {
+  if (id[0] !== 'i' || !hzTimed((state.lineInfo || {})[id])) return;
+  Object.values(state.yearlyBases || {}).concat(Object.values(state.monthlyOverrides || {})).forEach(b => { ((b && b.income) || []).forEach(x => { if (hzEndId('income', x.name) === id) x.name = name; }); });
+}
 // The same for whose a line is and how often it comes. A one-time or yearly line stays known after its month has passed.
 function hzInfoTidy(renamed) {
   const I = state.lineInfo; if (!I) return;
-  Object.keys(renamed || {}).forEach(a => { const b = renamed[a]; if (a !== b && I[a] && !I[b]) { I[b] = I[a]; if (I[b].name) I[b].name = b.slice(2); delete I[a]; } });
+  Object.keys(renamed || {}).forEach(a => { const b = renamed[a]; if (a !== b && I[a] && !I[b]) { const nm = ((state[b[0] === 'i' ? 'baseIncome' : 'baseExpenses'] || []).find(x => hzEndId(b[0] === 'i' ? 'income' : 'expenses', x.name) === b) || {}).name || b.slice(2); hzTimedRename(a, nm); I[b] = I[a]; if (I[b].name) I[b].name = nm; delete I[a]; } });
   const have = new Set(), add = (l, list) => (Array.isArray(l) ? l : []).forEach(x => have.add(hzEndId(list, x.name)));
   [{ income:state.baseIncome, expenses:state.baseExpenses }].concat(Object.values(state.yearlyBases || {}), Object.values(state.monthlyOverrides || {}), Object.values(state.planThen || {})).forEach(b => { if (b) { add(b.income, 'income'); add(b.expenses, 'expenses'); } });
   Object.keys(I).forEach(id => { if (!have.has(id) && !(hzTimed(I[id]) && I[id].how === 'year')) delete I[id]; });
@@ -12273,7 +12288,7 @@ window.applyDisplayMode = function(m){
 window.applyCurrency = function(c){
   if(!c || state.currency === c) return;
   if(hzPlanEmpty() && hzSetBase(c)) { /* nothing entered yet: the plan is simply kept in this currency */ }
-  if(!hzHasRate(c)) return;
+  if(!hzHasRate(c)) { hzPickCurrency(c).then(ok => { if(ok) return; const w = `Today’s rate for ${c} couldn’t be fetched, so nothing changed. Try again when you are online.`; if(document.documentElement.classList.contains('nl') && window.NLP) NLP.toast(w, 'warn'); else alert(w); }); return; }
   if(!hzCurrencies().includes(c)) state.myCurrencies = hzCurrencies().concat([c]);
   state.currency = c;
   if(typeof invalidateSelectors === 'function') invalidateSelectors();
@@ -12626,7 +12641,7 @@ function updateLineItem(key,id,field,val) {
   hzAnchor(state);
   // A line with an end keeps it under its new name.
   if(field==='name' && key==='baseExpenses' && state.home && state.home.line && hzEndId('expenses',state.home.line)===hzEndId('expenses',item.name)) state.home.line=val;
-  if(field==='name' && state.lineInfo && (key==='baseIncome'||key==='baseExpenses')) { const l=key==='baseIncome'?'income':'expenses', a=hzEndId(l,item.name), b=hzEndId(l,val), I=state.lineInfo; if(a!==b && I[a] && !I[b] && !arr.some(i=>i!==item && hzEndId(l,i.name)===a)) { I[b]=I[a]; if(I[b].name) I[b].name=val; delete I[a]; } }
+  if(field==='name' && state.lineInfo && (key==='baseIncome'||key==='baseExpenses')) { const l=key==='baseIncome'?'income':'expenses', a=hzEndId(l,item.name), b=hzEndId(l,val), I=state.lineInfo; if(a!==b && I[a] && !I[b] && !arr.some(i=>i!==item && hzEndId(l,i.name)===a)) { hzTimedRename(a,val); I[b]=I[a]; if(I[b].name) I[b].name=val; delete I[a]; } }
   if(field==='name' && state.lineEnds && (key==='baseIncome'||key==='baseExpenses')) { const l=key==='baseIncome'?'income':'expenses', a=hzEndId(l,item.name), b=hzEndId(l,val), E=state.lineEnds; if(a!==b && E[a] && !E[b] && !arr.some(i=>i!==item && hzEndId(l,i.name)===a)) { E[b]=E[a]; delete E[a]; } }
   item[field]=field==='amount'?parseNum(val):val;
   save();
@@ -12648,7 +12663,9 @@ window.resetCarryOverride = function(monthKey){
 };
 function removeLineItem(key,id) {
   const arr=resolveKey(key); if(!arr) return;
-  const idx=arr.findIndex(i=>i.id===id); if(idx>-1) arr.splice(idx,1);
+  const idx=arr.findIndex(i=>i.id===id), gone=idx>-1 ? arr.splice(idx,1)[0] : null;
+  // A yearly or one time income goes with its line, or it would go on counting with nothing on the page.
+  if(gone && key==='baseIncome' && state.lineInfo && !arr.some(i=>hzEndId('income',i.name)===hzEndId('income',gone.name))) { delete state.lineInfo[hzEndId('income',gone.name)]; if(!Object.keys(state.lineInfo).length) delete state.lineInfo; }
   save(); renderPanel(state.activePanel);
 }
 function resolveKey(key) {
@@ -19321,7 +19338,7 @@ function renderSettings() {
 
         <p style="font-size:11px;color:var(--text3);margin:14px 0 8px">${esc2(t('settings.rates.manualHint'))}</p>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
-          ${hzCurrencies().filter(cur=>cur!=='SEK').map(cur=>`<div style="display:flex;align-items:center;gap:10px"><span style="font-family:var(--fm);min-width:50px;font-weight:600">${sym(cur)} ${cur}</span><span style="color:var(--text2)">${esc2(t('settings.rates.oneSekEquals'))}</span><div style="display:flex;align-items:center;gap:3px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:0 10px;flex:1;max-width:140px"><input type="text" inputmode="decimal" data-lang-num="1" style="background:transparent;border:none;color:var(--text);font-family:var(--fm);font-size:13px;padding:6px 0;outline:none;width:100%" value="${state.exchangeRates[cur]||DEFAULT_RATES[cur]}" oninput="state.exchangeRates['${cur}']=parseNum(this.value);state.ratesSource='manual';save()" onchange="commitRender('renderAll')"></div><span style="font-size:11px;color:var(--text3)">≈ ${Math.round(1/(state.exchangeRates[cur]||DEFAULT_RATES[cur]))} SEK/${cur==='KES'?'KSh':cur==='EUR'?'€':'$'}</span></div>`).join('')}
+          ${baseCur()!=='SEK' ? hzCurrencies().filter(cur=>cur!==baseCur()).map(cur=>`<div style="display:flex;align-items:center;gap:10px"><span style="font-family:var(--fm);min-width:50px;font-weight:600">${sym(cur)} ${cur}</span><span style="color:var(--text2)">1 ${baseCur()} =</span><input type="text" inputmode="decimal" data-lang-num="1" style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--fm);font-size:13px;padding:6px 10px;max-width:140px" value="${hzHasRate(cur)?+rate(cur).toPrecision(5):''}" oninput="hzTypeRate('${cur}',this.value)" onchange="commitRender('renderAll')"></div>`).join('') : hzCurrencies().filter(cur=>cur!=='SEK').map(cur=>`<div style="display:flex;align-items:center;gap:10px"><span style="font-family:var(--fm);min-width:50px;font-weight:600">${sym(cur)} ${cur}</span><span style="color:var(--text2)">${esc2(t('settings.rates.oneSekEquals'))}</span><div style="display:flex;align-items:center;gap:3px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:0 10px;flex:1;max-width:140px"><input type="text" inputmode="decimal" data-lang-num="1" style="background:transparent;border:none;color:var(--text);font-family:var(--fm);font-size:13px;padding:6px 0;outline:none;width:100%" value="${state.exchangeRates[cur]||DEFAULT_RATES[cur]}" oninput="state.exchangeRates['${cur}']=parseNum(this.value);state.ratesSource='manual';save()" onchange="commitRender('renderAll')"></div><span style="font-size:11px;color:var(--text3)">≈ ${Math.round(1/(state.exchangeRates[cur]||DEFAULT_RATES[cur]))} SEK/${cur==='KES'?'KSh':cur==='EUR'?'€':'$'}</span></div>`).join('')}
         </div>
       </div>
       <!-- AI Keys -->
@@ -20201,8 +20218,9 @@ window.importSlice=function(input, sliceKey){
         // Amounts kept in another currency can't be mixed into this plan one part at a time.
         const MONEY = ['baseline','retirement','places','trips','overrides'];
         if(MONEY.includes(slice.key) && (d.baseCurrency || 'SEK') !== baseCur() && !hzPlanEmpty()) throw new Error(`its amounts are in ${d.baseCurrency || 'SEK'} and this plan is kept in ${baseCur()}. Restore the full backup instead.`);
-        if(MONEY.includes(slice.key) && hzPlanEmpty()) { state.baseCurrency = d.baseCurrency || 'SEK'; if(!hzHasRate(state.currency)) state.currency = state.baseCurrency; }
+        if(MONEY.includes(slice.key) && hzPlanEmpty()) { state.baseCurrency = d.baseCurrency || 'SEK'; state.currency = state.baseCurrency; }
         slice.fields.forEach(f => { if(d[f] !== undefined) state[f] = d[f]; });
+        if(slice.key === 'baseline' && d.baseIncome !== undefined && d.lineInfo === undefined) delete state.lineInfo;   // it belongs to the lines that were replaced
         // Older Preferences backups still carry aiKeys — take only non-empty ones.
         if(slice.key === 'settings' && d.aiKeys) state.aiKeys = _mergeImportedAiKeys(state.aiKeys, d.aiKeys);
       }
@@ -20954,16 +20972,16 @@ VALUE BASIS — IMPORTANT
 Every monetary retirement figure below is in TODAY'S MONEY (real, inflation-adjusted). When you quote retirement income, portfolio balance, withdrawals, or pension payouts in your response, use these real figures as the headline value. If you want to mention nominal/future kr for context, label it explicitly as "nominal" or "future value". Never present a nominal figure as the headline.
 
 CURRENCY — CRITICAL OUTPUT RULE
-The user's SELECTED DISPLAY CURRENCY is ${dispCur} (${dispSym}). Present EVERY monetary amount in your ENTIRE response in ${dispCur} — always, even when the user does not mention currency, and including the headline figures, tables, and any charts.
+The user's SELECTED DISPLAY CURRENCY is @@SHOWN (@@SIGN). Present EVERY monetary amount in your ENTIRE response in @@SHOWN — always, even when the user does not mention currency, and including the headline figures, tables, and any charts.
 ${dispCur===baseCur()
   ? `All figures in this snapshot are already in SEK (kr) — quote them in kr.`
-  : `The figures in this snapshot are the app's source data, stored in SEK (kr). Convert each SEK figure to ${dispCur} BEFORE quoting it, using EXACTLY this rate — never a market/training-data rate:
-  • 1 SEK = ${dispRate} ${dispCur}   (equivalently 1 ${dispCur} = ${(1/dispRate).toFixed(4)} kr)
-  • Worked example: a figure shown as "20 000 kr" must be quoted as ${dispSym}${Math.round(20000*dispRate).toLocaleString()}.
-  • Any amount ALREADY written with the "${dispSym}" symbol is already in ${dispCur} — quote it as-is, do NOT convert it a second time.
+  : `The figures in this snapshot are the app's source data, stored in SEK (kr). Convert each SEK figure to @@SHOWN BEFORE quoting it, using EXACTLY this rate — never a market/training-data rate:
+  • 1 SEK = ${dispRate} @@SHOWN   (equivalently 1 @@SHOWN = ${(1/dispRate).toFixed(4)} kr)
+  • Worked example: a figure shown as "20 000 kr" must be quoted as @@SIGN${Math.round(20000*dispRate).toLocaleString()}.
+  • Any amount ALREADY written with the "@@SIGN" symbol is already in @@SHOWN — quote it as-is, do NOT convert it a second time.
   • Do NOT write "kr" or "SEK" anywhere in your answer unless the user explicitly asks to see the SEK value.`}
 Reference exchange rates (use ONLY these, never a training-data rate) for any other currency the user might ask about:
-${hzCurrencies().filter(c=>c!==baseCur()).map(c=>[c,rate(c)]).map(([c,r])=>`- 1 SEK = ${r} ${c}  (1 ${c} = ${(1/r).toFixed(2)} kr)`).join('\n')}
+${hzCurrencies().filter(c=>c!==baseCur()).map(c=>[c,rate(c)]).map(([c,r])=>`- 1 SEK = ${r} ${c===state.currency?'@@SHOWN':c}  (1 ${c===state.currency?'@@SHOWN':c} = ${(1/r).toFixed(2)} kr)`).join('\n')}
 
 CRITICAL — TWO DIFFERENT "EXPENSES" EXIST IN THIS APP
 The word "expenses" (and the word "baseline") is overloaded in this product. There are TWO completely separate expense figures, stored in two different state slices, controlled from two different tabs. NEVER conflate them:
@@ -25148,7 +25166,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
       if(m.kind === 'error'){ html += `<div class="nl-msg warn">${h(m.content)} <button class="nl-link" type="button" onclick="nlRetry(${i})">Try again</button></div>`; return; }
       if(m.kind === 'nokey'){ html += `<div class="nl-msg ai"><p>${h(m.content)}</p><p><button class="nl-link" type="button" onclick="nlFlip('overview');(typeof nlSettingsKey==='function')?nlSettingsKey():nav('settings')">Open Settings</button></p></div>`; return; }
       // After a drawn answer the card says it all: the words are capped at two sentences.
-      const words = m.card ? (String(m.content || '').replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+/g) || [String(m.content || '')]).slice(0, 2).join(' ').trim() : m.content;
+      const words = m.card ? (String(m.content || '').replace(/(^|\n)[ \t#*]*(Where this comes from|Var det h[äa]r kommer ifr[åa]n)[\s\S]*$/i, '').replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+/g) || [String(m.content || '')]).slice(0, 2).join(' ').trim() : m.content;
       html += `<div class="nl-msg ai">${m.card && typeof window.nlCardHtml === 'function' ? window.nlCardHtml(m.card) : ''}${withSource(words)}${m.links && typeof window.nlLinksHtml === 'function' ? window.nlLinksHtml(m.links) : ''}${m.proposal && n.proposals[m.proposal] ? proposalCard(n.proposals[m.proposal]) : ''}</div>`;
       if(m.choices && i === n.chat.length - 1 && !busy) html += `<div class="nl-choices">${m.choices.options.map(o => `<button type="button" onclick="nlChoose(this.textContent)">${h(o)}</button>`).join('')}</div>`;
     });

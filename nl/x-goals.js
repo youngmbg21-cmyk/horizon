@@ -48,9 +48,13 @@
     // "kr" / "SEK" / "mkr" written by the person means kronor, whatever currency is shown.
     const kr = v => X.sym() === 'kr' ? v / X.rate() : fromSEK(v);
     const inKr = /\d\s*(kr|sek|kronor|mkr|tkr)\b|\b(kr|sek)\s*\d/.test(t);
-    if(best && year && year >= CY){ g.type = 'sum'; g.amount = Math.round(inKr ? kr(best) : best / X.rate()); g.year = year; return g; }
+    // "£80 000" or "80 000 USD": the currency the person wrote, whatever is shown. "$" is the shown currency when that is a dollar.
+    const raw = String(words), sg = /[£€]|US\$|\$|KSh|₹|¥|₦|R\$/i.exec(raw), code = hzAllCurrencies().map(c => c.code).find(c => new RegExp(`\\b${c}\\b`).test(raw)), word = /\bpounds?\b/i.test(raw) ? 'GBP' : /\beuros?\b/i.test(raw) ? 'EUR' : /\bdollars?\b/i.test(raw) ? '$' : '';
+    const s1 = code || (sg ? { '£':'GBP', '€':'EUR', 'US$':'USD', 'KSH':'KES', '₹':'INR', '₦':'NGN', '¥':'JPY', 'R$':'BRL', '$':'$' }[sg[0].toUpperCase()] : word), wrote = s1 === '$' ? (/\$/.test(sym(state.currency)) ? state.currency : /\$/.test(sym(baseCur())) ? baseCur() : 'USD') : s1 === 'SEK' ? '' : s1;
+    const plan = v => inKr ? kr(v) : wrote && hzHasRate(wrote) ? v / rate(wrote) : v / X.rate();
+    if(best && year && year >= CY){ g.type = 'sum'; g.amount = Math.round(plan(best)); g.year = year; return g; }
     // "Save 3 000 kr more a month": the saving to reach is fixed on the day it is said.
-    const moreM = /\b(?:save|spara)\b.*?(\d[\d\s.,]*).*\b(?:more|mer)\b/.exec(t); if(moreM){ const n = Number(moreM[1].replace(/[^\d]/g, '')); if(n > 0){ g.type = 'save'; g.amount = Math.round(X.figNow().save + (inKr ? kr(n) : n / X.rate())); g.said = words; return g; } }
+    const moreM = /\b(?:save|spara)\b.*?(\d[\d\s.,]*).*\b(?:more|mer)\b/.exec(t); if(moreM){ const n = Number(moreM[1].replace(/[^\d]/g, '')); if(n > 0){ g.type = 'save'; g.amount = Math.round(X.figNow().save + plan(n)); g.said = words; return g; } }
     if(g.place) g.type = 'place';
     return g;
   }

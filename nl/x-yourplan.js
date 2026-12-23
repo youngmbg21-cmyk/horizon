@@ -35,7 +35,7 @@
   const ROWS = [
     { id:'name', step:0, name:'Your name', what:'What Horizon calls you', setup:['name'],
       status:() => setupStatus(['name']), value:() => short(S() ? S().val('name') : state.userName, 28) || 'Not given' },
-    { id:'home', step:0, name:'Citizenship and home', what:'Sets the tax and pension rules', setup:['citizenship','homeBase'],
+    { id:'home', step:0, name:'Citizenship and home', what:'So the assistant looks up the right country’s rules', setup:['citizenship','homeBase'],
       status:() => setupStatus(['citizenship','homeBase']), value:() => { const s = S(), c = s ? s.val('citizenship') : state.citizenship, h = s ? s.val('homeBase') : state.homeBase; return c || h ? [c, h !== c ? h : ''].filter(Boolean).map(x => s ? s.countryName(x) : x).join(' · ') : 'Not given'; } },
     { id:'age', step:0, name:'Your date of birth', what:'Counts the years until you retire', setup:['age'],
       status:() => setupStatus(['age']), value:() => { const a = S() ? S().curAge() : num(state.currentAge); return a ? String(a) : 'Not given'; } },
@@ -167,7 +167,7 @@
     if(!r && s && s.firstRun() && pi === 0){
       // The first visit: Horizon needs citizenship and home base before anything else.
       const home = byId('home'), nd = s.draftCount(), block = s.saveBlock();
-      return { headline:'Welcome to Horizon. Start with About you: citizenship and home base set the tax and pension rules.',
+      return { headline:'Welcome to Horizon. Start with About you: citizenship and home base tell Horizon which country’s rules to look up.',
         groups:[{ title:'Start here', rows:all.filter(x => x.step === 0 && ['needed', 'unsaved'].includes(stOf(x))).map(x => X.door(H(x.name), { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] }, { label:'Show me', onclick:`NLY.pick_row('${x.id}')` }, H(txt(x, 'what')))) },
           talkGroup()],
         button:nd ? (block ? { label:'Save and start', disabledWhy:block } : { label:'Save and start', onclick:'nlSetupSave()' }) : { label:'Show citizenship and home', onclick:`NLY.pick_row('${home.id}')` },

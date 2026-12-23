@@ -45,7 +45,7 @@
   O.put = (s, list, name, d, amount) => {
     const all = s.lineInfo && typeof s.lineInfo === 'object' ? s.lineInfo : (s.lineInfo = {}), id = hzEndId(list, name), was = all[id] || {}, e = {};
     if(d.who) e.who = d.who; if(d.who === 'both') e.share = d.share == null ? 1 : num(d.share);
-    if(list === 'income' && d.how && d.how !== 'month'){ e.how = d.how; e.at = keyOf(d.at); e.name = name; e.amt = amount > 0 ? amount : num(was.amt); }
+    if(list === 'income' && d.how && d.how !== 'month'){ e.how = d.how; e.at = keyOf(d.at); e.name = name; e.amt = amount > 0 ? amount : num(was.amt); if(d.how === 'year' && Array.isArray(was.skip)) e.skip = was.skip; }
     if(Object.keys(e).length) all[id] = e; else { delete all[id]; if(!Object.keys(all).length) delete s.lineInfo; }
   };
   const when = (how, at) => { const m = O.MON()[at % 12]; return how === 'once' ? T(`one time, in ${m} ${Math.floor(at / 12)}`, `en gång, i ${m} ${Math.floor(at / 12)}`) : T(`once a year, in ${m}`, `en gång om året, i ${m}`); };
@@ -58,9 +58,10 @@
   // ── The income line's editor (Money › This month) ────────────────────────
   // ed.oWho, ed.oHow, ed.oM (0-11), ed.oY, ed.oShare
   function start(r, ed){
-    if(ed.oHow != null) return;
+    if(ed.oHow != null){ const was = r !== 'add' && r ? O.saved(r.name) : {}, i = ed.oY * 12 + ed.oM; if(ed.oHow === 'once' && i < NOW() && !(was.how === 'once' && was.at === i)) ed.oY = Math.floor(O.nextAt(ed.oM) / 12); return; }   // a month that has passed means the next one
     const s = r === 'add' || !r ? { who:null, how:'month', at:null, share:1 } : O.saved(r.name), off = num(NLP.ui('nl-money').ym), at = s.at != null ? s.at : Math.max(NOW(), NOW() + off);
     ed.oWho = s.who; ed.oHow = s.how; ed.oM = at % 12; ed.oY = Math.floor(at / 12); ed.oShare = s.share;
+    if(ed.oHow === 'once') start(r, ed);
   }
   O.draft = (r, ed) => { start(r, ed); return { who:ed.oWho, how:ed.oHow, at:ed.oHow === 'year' ? (() => { const s = r !== 'add' && r ? O.saved(r.name) : {}; return s.how === 'year' && s.at % 12 === ed.oM ? s.at : O.nextAt(ed.oM); })() : ed.oY * 12 + ed.oM, share:ed.oShare }; };
   O.changed = (r, d) => { if(r === 'add' || !r) return !!d.who || d.how !== 'month'; const s = O.saved(r.name); return s.who !== d.who || s.how !== d.how || (d.how !== 'month' && s.at !== d.at) || (d.who === 'both' && s.share !== d.share); };

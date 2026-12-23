@@ -25,7 +25,7 @@
   const rateNow = () => (typeof rate === 'function' ? rate() : 1) || 1;
   const curSym = () => sym();
   const toShown = v => Math.round((Number(v) || 0) * rateNow());
-  const fromShown = v => Math.round(parseMoney(v) / rateNow());
+  const fromShown = v => hzTidy(parseMoney(v) / rateNow(), rateNow());
   const nlHistory = () => (state.nl && Array.isArray(state.nl.history)) ? state.nl.history : [];
   const txs = () => Array.isArray(state.transactions) ? state.transactions : [];
   const LISTF = { expenses:{ base:'baseExpenses', eff:'expenseItems' }, income:{ base:'baseIncome', eff:'incomeItems' } };
@@ -317,15 +317,16 @@
     clearTimeout(typingT); typingT = setTimeout(() => NLP.refreshPanel(), 500);
   };
   function editAmount(){ const el = document.getElementById('nlm-amt'); const raw = el ? el.value.trim() : ''; return raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0 ? fromShown(raw) : null; }
+  const perWords = how => how === 'once' ? ', one time' : how === 'year' ? ' a year' : ' a month';
   function editLabel(){
     const st = ui(); if(!st.open) return null;
     const a = editAmount();
     const ed = st.edit || {};
-    if(st.open === 'add') return window.NLE && NLE.shortWhy('add', ed.list || 'expenses', ed) || (a != null ? `Add ${money(a)} a month` : 'Add this line');
+    if(st.open === 'add') return window.NLE && NLE.shortWhy('add', ed.list || 'expenses', ed) || (a != null ? `Add ${money(a)}${perWords(ed.list === 'income' && ed.oHow || 'month')}` : 'Add this line');
     const r = (NLM._rows || {})[st.open]; if(!r) return null;
     if(window.NLE && r.kind === 'line' && ed.eMode != null){ const why = NLE.shortWhy(r, r.list, ed); if(why) return why; const d = NLE.draft(r, r.list, ed); if(NLE.changed(r, d) && a != null && toShown(r.plan) === parseMoney(document.getElementById('nlm-amt').value)) return 'Save when it ends'; }
     if(window.NLO && r.list === 'income' && r.kind === 'line' && ed.oHow != null){ const d = NLO.draft(r, ed); if(NLO.changed(r, d) && a != null && toShown(r.plan) === parseMoney(document.getElementById('nlm-amt').value)) return 'Save this line'; if(d.how !== 'month') return a != null ? `Save ${money(a)} each time` : `Save ${r.name}`; }
-    return a != null ? `Save ${money(a)} a month` : `Save ${r.name}`;
+    return a != null ? `Save ${money(a)}${perWords(r.list === 'income' && (ed.oHow || (window.NLO && NLO.how(r.name))) || 'month')}` : `Save ${r.name}`;
   }
   // The key "Back to …" knows a plan line by: the saving, or the line's id in your plan.
   function backKey(r){
@@ -444,11 +445,11 @@
     // Its end: saved on its own when the amount and the type are left as they were.
     const dr = window.NLE ? NLE.draft(r, r.list, ed) : { e:null }; if(dr.why){ NLP.toast(dr.why, 'warn'); return; }
     const endCh = window.NLE && NLE.changed(r, dr), inf = r.list === 'income' && window.NLO ? NLO.draft(r, ed) : null, infCh = !!inf && NLO.changed(r, inf), endPut = s => { if(endCh) NLE.put(s, r.list, r.name, dr.e); if(infCh || (inf && inf.how !== 'month')) NLO.put(s, 'income', r.name, inf, amount); };
-    if((endCh || infCh) && !typeChanged && Math.round(amount) === Math.round(r.plan)){
+    if((endCh || infCh) && !typeChanged && toShown(amount) === toShown(r.plan)){
       if(NLP.record([endCh ? NLE.toWords(r.name, r.list, dr.e) : '', infCh ? `${endCh ? '' : r.name + ': '}${NLO.words(Object.assign({ said:true }, inf))}` : ''].filter(Boolean).join(', '), endPut) !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
       return;
     }
-    const label = `${r.name}: ${money(r.plan)} → ${money(amount)} a month${typeChanged ? ', ' + type : ''} · ${whereShort(ed.where, v)}${endCh ? (dr.e ? ', with an end' : ', no end date') : ''}`;
+    const label = `${r.name}: ${money(r.plan)} → ${money(amount)}${perWords(inf && inf.how || 'month')}${typeChanged ? ', ' + type : ''} · ${whereShort(ed.where, v)}${endCh ? (dr.e ? ', with an end' : ', no end date') : ''}`;
     const ok = NLP.record(label, s => {
       endPut(s);
       if(ed.where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:amount, type, setType:true }); return; }
@@ -466,6 +467,10 @@
     const where = ed.where || defaultWhere(r, v);
     const id = hzEndId(r.list, r.name), timed = r.list === 'income' && window.NLO && NLO.how(r.name) !== 'month', inBase = (state.baseIncome || []).some(x => norm(x.name) === norm(r.name));
     const ok = NLP.record(`${r.name}: removed (was ${money(r.plan)}${timed ? '' : ' a month'}) · ${whereShort(where, v)}`, s => {
+      // A yearly one taken out of one month only: that month is remembered, the other years stay.
+      if(timed && where !== 'plan' && where !== 'year' && NLO.how(r.name) === 'year'){ const e = s.lineInfo[id], k = `${Math.floor((CY * 12 + CM + (ui().ym || 0)) / 12)}-${String((CY * 12 + CM + (ui().ym || 0)) % 12 + 1).padStart(2, '0')}`; e.skip = [...new Set((e.skip || []).concat(k))]; const o = (s.monthlyOverrides || {})[k]; if(o && Array.isArray(o.income)) o.income = o.income.filter(x => norm(x.name) !== norm(r.name)); return; }
+      // A one time income has only that one month: it goes for good.
+      if(timed && NLO.how(r.name) === 'once'){ delete s.lineInfo[id]; [s.baseIncome].concat(Object.values(s.yearlyBases || {}).concat(Object.values(s.monthlyOverrides || {})).map(b => b && b.income)).forEach(l => { if(Array.isArray(l)) for(let k = l.length - 1; k >= 0; k--) if(norm(l[k].name) === norm(r.name)) l.splice(k, 1); }); return; }
       if(timed && (where === 'plan' || r.item.timed)){ delete (s.lineInfo || {})[id]; if(!inBase || r.item.timed) { Object.values(s.monthlyOverrides || {}).forEach(b => { if(b && Array.isArray(b.income)) b.income = b.income.filter(x => norm(x.name) !== norm(r.name)); }); if(!inBase) return; } }
       if(where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:null }); return; }
       if(where === 'plan'){ if(!planPut(s, v, r.list, r.name, null, { seen:r.plan })) throw new Error(`${r.name} is not in your plan`); return; }

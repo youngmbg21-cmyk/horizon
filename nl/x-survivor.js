@@ -150,7 +150,7 @@
       home, mline, owe, toLoan, direct, canPay, payOff, unkLoan:!!mline && !(owe > 0) && !(state.home && state.home.mortgage === 0), need, gone, alt:canPay ? [sim(false), sim(true)] : null, main, f0, segs, dip:segs.some(s => s.out > s.inc + 1), missing, kinds,
       less:sim(payOff, stepV()), grow:sim(payOff, 0, .02), trying:Array.isArray(o.kids) || (!!o.cc && o.cc !== homeCC()) };
   };
-  const stepV = () => { const v = cityCost(5000); return v; };
+  const stepV = () => { return cityCost(5000) || Math.max(1, _round2((state.baseExpenses || []).reduce((t, x) => t + num(x.amount), 0) / 10)); };
 
   // ── The papers it needs ──────────────────────────────────────────────────
   V.papers = (D, loan) => { const s = S(), g = gen(D), G = cap(g), has = k => s.pays[D].some(p => p.kind === k), none = k => !!s.none[D][k];

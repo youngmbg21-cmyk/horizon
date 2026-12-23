@@ -31,10 +31,10 @@
   X.rate = () => (typeof rate === 'function' ? rate() : 1) || 1;
   X.sym = () => sym();
   X.curWord = () => ({ SEK:'kr', USD:'dollars', EUR:'euro', GBP:'pounds', KES:'shillings' }[state.currency] || state.currency);
-  X.egSum = () => state.currency === 'SEK' ? '600 000 kr' : NLP.money(cityCost(600000));   // the sum in “… by 2030” examples
-  X.step = () => cityCost(3000);   // “save … more a month”, a round sum in the plan's own money
+  X.egSum = () => state.currency === 'SEK' ? '600 000 kr' : NLP.money(cityCost(600000) || 50000);   // the sum in “… by 2030” examples
+  X.step = () => cityCost(3000) || Math.max(1, _round2((Number(state.baseSavings) || 1000) / 5));   // “save … more a month”, a round sum in the plan's own money
   X.shown = v => Math.round((Number(v) || 0) * X.rate());                       // plan amount → the number shown in a box
-  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s || !/\d/.test(s)) return null; const n = (typeof parseMoney === 'function' ? parseMoney(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? Math.round(n / X.rate()) : null; };
+  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s || !/\d/.test(s)) return null; const n = (typeof parseMoney === 'function' ? parseMoney(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? hzTidy(n / X.rate(), X.rate()) : null; };
   // The same, exact in every currency (12 345 shillings stay 12 345): for the boxes where an amount is tried.
   X.typedExact = v => { const n = X.typed(v), r = X.rate(); return n == null || r === 1 ? n : Math.round((typeof parseMoney === 'function' ? parseMoney(String(v)) : n * r) / r * 100) / 100; };   // money: "27.500" is 27 500; letters only = nothing typed
   X.plural = (n, one, many) => n === 1 ? one : many;

@@ -108,10 +108,10 @@
   const $ = s => host && host.querySelector(s), cl = t => t === 'ruby' ? 'rd' : t === 'amber' ? 'am' : '';
   const STATE = { ruby:'Needs you', amber:'To watch', '':'Fine', none:'Not known yet' }, stateOf = k => { const t = k.tone(C); return !t && now(k) === '–' ? 'none' : t; };
   function trend(k){
-    if(!k.axis){ const p = partOf(k, C); if(!p || !p[1]) return ''; return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true"><rect width="72" height="6" y="5" rx="2" fill="#2A3136"/><rect width="${72 * p[0] / p[1]}" height="6" y="5" rx="2" fill="${GR}"/></svg>`; }
+    if(!k.axis){ const p = partOf(k, C); if(!p || !p[1]) return ''; return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}\nNow: ${now(k)}\nOf the whole: ${Math.round(p[0] / p[1] * 100)}%`)}"><rect width="72" height="6" y="5" rx="2" fill="#2A3136"/><rect width="${72 * p[0] / p[1]}" height="6" y="5" rx="2" fill="${GR}"/></svg>`; }
     const v = (k.axis === 'r' ? shown() : C[k.key] || []) || [], w = v.filter(x => x != null); if(w.length < 2) return '';
     const lo = Math.min(k.axis === 'r' ? 100 : 0, ...w), hi = Math.max(...w, lo + 1), y = x => 15 - (x - lo) / (hi - lo) * 13, n = v.length;
-    return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true">${lo < 0 ? `<path d="M0 ${y(0).toFixed(1)}H72" stroke="#56636A" stroke-dasharray="2 2"/>` : ''}<path d="M${v.map((x, i) => x == null ? '' : `${(i * 70 / (n - 1) + 1).toFixed(1)} ${y(x).toFixed(1)}`).filter(Boolean).join('L')}" fill="none" stroke="${k.tone(C) === 'ruby' ? RD : GR}" stroke-width="1.6"/></svg>`;
+    const say = x => k.fmt ? k.fmt(x) : String(Math.round(x)); return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}, the trend ahead\nFirst: ${say(w[0])}\nLowest: ${say(Math.min(...w))}\nHighest: ${say(Math.max(...w))}\nLast: ${say(w[w.length - 1])}`)}">${lo < 0 ? `<path d="M0 ${y(0).toFixed(1)}H72" stroke="#56636A" stroke-dasharray="2 2"/>` : ''}<path d="M${v.map((x, i) => x == null ? '' : `${(i * 70 / (n - 1) + 1).toFixed(1)} ${y(x).toFixed(1)}`).filter(Boolean).join('L')}" fill="none" stroke="${k.tone(C) === 'ruby' ? RD : GR}" stroke-width="1.6"/></svg>`;
   }
   // While a change is tried: what it does to each number, now or by the end of the line.
   function delta(k){
@@ -176,7 +176,7 @@
   function bottom(){
     const g = NLM.monthNow().groups, col = { trip:'#F2A65A', cost:BL, sav:GR }, o = g.map(x => [x.name, x.total, 'CST', col.cost]).concat([['Saving', C.sav[0], 'SAV', col.sav], ['Trips', C.trp[0], 'TRP', col.trip]]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), m = Math.max(1, ...o.map(x => x[1]));
     $('.b1 h2').textContent = `Where ${month()} goes`;
-    $('.b1 .sc').innerHTML = o.map(x => `<button type="button" class="ln" data-k="${x[2]}"><span title="${H(x[0])}">${H(x[0])}</span><i style="width:${(x[1] / m * 100).toFixed(1)}%;background:${x[3]}"></i><span>${H(NLP.money(Math.round(x[1])))}</span></button>`).join('') || '<p class="qt">Nothing goes out yet.</p>';
+    $('.b1 .sc').innerHTML = o.map(x => `<button type="button" class="ln" data-k="${x[2]}" data-tip="${H(`${x[0]}\nThis month: ${NLP.money(Math.round(x[1]))}\nOf what goes out: ${Math.round(x[1] / o.reduce((t, z) => t + z[1], 0) * 100)}%`)}"><span title="${H(x[0])}">${H(x[0])}</span><i style="width:${(x[1] / m * 100).toFixed(1)}%;background:${x[3]}"></i><span>${H(NLP.money(Math.round(x[1])))}</span></button>`).join('') || '<p class="qt">Nothing goes out yet.</p>';
     const E = C.trips.map(x => [x.i, x.name, -x.amount, 'TRP', 'rd']); C.fun.forEach((x, i) => { if(x < -.5 && (!i || C.fun[i - 1] >= -.5)) E.push([i + .1, 'Fun Fund goes below zero', x, 'FUN', 'rd']); if(i && x >= -.5 && C.fun[i - 1] < -.5) E.push([i, 'Fun Fund is back above zero', x, 'FUN', 'gr']); });
     const rt = X.rate(), mx = top(C.fun) * rt, round = mx > 10 ? Math.pow(10, Math.floor(Math.log10(mx))) : 0, y = round ? C.fun.findIndex(x => x * rt >= round) : -1; if(y > 0) E.push([y + .2, `Fun Fund passes ${NLP.money(round / rt)}`, C.fun[y], 'FUN', 'gr']);
     if(window.NLE) NLE.coming().forEach(x => E.push([x[0] + .3, x[1], x[2], x[3] ? 'CST' : 'INC', x[3] ? 'gr' : 'rd']));
@@ -252,8 +252,8 @@
       else if(!q && e.key === 'Escape' && U().chosen){ e.nlDone = true; K.pick(null); if(r) focusRow(); }
       else if(q && e.key === 'Escape'){ if($('.q').value) e.nlDone = true; shut(); }
     });
-    const cw = $('.cw'), over = e => { const i = cw._at ? cw._at(e.clientX) : null; if(i !== hov && by[sel].axis){ hov = i; chart(); } };
-    cw.addEventListener('pointermove', over); cw.addEventListener('pointerdown', over); cw.addEventListener('pointerleave', () => { if(hov != null){ hov = null; chart(); } });
+    const cw = $('.cw'); cw.setAttribute('data-own-tip', ''); const over = e => { const i = cw._at ? cw._at(e.clientX) : null; if(i !== hov && by[sel].axis){ hov = i; chart(); } };
+    cw.addEventListener('pointermove', over); cw.addEventListener('pointerdown', over); cw.addEventListener('pointerleave', e => { if(e.pointerType !== 'touch' && hov != null){ hov = null; chart(); } });
     if(window.ResizeObserver) new ResizeObserver(() => { if(cw.isConnected && cw.clientWidth + 'x' + cw.clientHeight !== box) chart(); }).observe(cw);
   }
   const refocus = s => { const b = $(s); if(b) b.focus({ preventScroll:true }); }, focusRow = () => refocus(`tr[data-k="${sel}"]`);

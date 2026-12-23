@@ -489,12 +489,12 @@ Amounts the person says are in ${state.currency || baseCur()}.`;
 
   // ── Exchange rates: the app fetches them; nothing changes until the person approves ──
   const FXC = () => hzCurrencies().filter(c => c !== baseCur());
-  const inBase = (r, c) => { const v = Number(r && r[c]) || 0; if(baseCur() === 'SEK') return v; const b = Number(r && r[baseCur()]) || 0; return c === 'SEK' ? (b ? 1 / b : 0) : (b ? v / b : 0); };
+  const inBase = (r, c, own) => { const of = x => Number(r && r[x]) || (own && DEFAULT_RATES[x]) || 0, v = of(c); if(baseCur() === 'SEK') return v; const b = of(baseCur()); return c === 'SEK' ? (b ? 1 / b : 0) : (b ? v / b : 0); };
   const fxShow = (c, v) => { const s = typeof sym === 'function' ? sym(c) : c; const n = Number(v); return `${H(s)}${n >= 10 ? n.toFixed(2) : n.toFixed(n >= 1 ? 3 : 4)}`; };
   const fxDate = iso => { const d = new Date(iso || ''); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }); };
   function ratesRow(){
-    const list = FXC(), rel = r => r && Object.fromEntries(list.map(c => [c, inBase(r, c)])), cur = rel(state.exchangeRates || {}), pend = rel(state.pendingRates), one = baseCur() === 'SEK' ? '1 kr' : `1 ${H(baseCur())}`;
-    let v = `<div class="nls-val">${one} = ${list.map(c => fxShow(c, cur[c])).join(' · ')}</div>`;
+    const list = FXC(), rel = (r, own) => r && Object.fromEntries(list.map(c => [c, inBase(r, c, own)])), cur = rel(state.exchangeRates || {}, true), pend = rel(state.pendingRates), one = baseCur() === 'SEK' ? '1 kr' : `1 ${H(baseCur())}`;
+    let v = `<div class="nls-val">${one} = ${list.filter(c => cur[c] > 0).map(c => fxShow(c, cur[c])).join(' · ') || 'not known yet. Press Check today’s rates'}</div>`;
     v += det(state.ratesUpdatedAt ? `Updated ${H(fxDate(state.ratesUpdatedAt))}${state.ratesSource && state.ratesSource !== 'manual' ? ' from ' + H(state.ratesSource) : ''}.` : 'Set by hand; never updated from the market.');
     if(pend){
       const chg = c => { const a = Number(cur[c]), b = Number(pend[c]); if(!a || !b) return ''; const p = (b - a) / a * 100; return ` <span class="nls-det" style="display:inline">(${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%)</span>`; };

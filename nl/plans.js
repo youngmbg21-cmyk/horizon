@@ -181,7 +181,7 @@
   function placeRow(p, i){
     const st = S(), v = VERDICT[p.verdict] || VERDICT.infeasible, dd = deepDiveOf(p.id), open = String(st.open) === String(p.id), share = pct(Math.max(0, p.ratio));
     const sub = [p.country || p.notes, dd ? 'deep dive saved' : isRunning(p.id) ? 'deep dive running…' : ''].filter(Boolean).join(' · ');
-    let html = `<tr data-nl-row="${H(p.id)}" class="${open ? 'nlp-isopen' : ''}"><td>${NLP.cell(NLP.mk('globe-with-meridians', TONES[i % 4]), p.name || 'New place', sub)}</td><td>${NLP.badge(v.text, v.kind)}</td><td class="r nl-hide">${H(NLP.money(p.effCostOfLiving))}</td><td class="r"><div class="nl-pct"><span><i class="${v.cls}" style="width:${Math.min(100, share)}%"></i></span>${p.netIncome > 0 ? share + '%' : '—'}</div></td></tr>`;
+    let html = `<tr data-nl-row="${H(p.id)}" class="${open ? 'nlp-isopen' : ''}"><td>${NLP.cell(NLP.mk('globe-with-meridians', TONES[i % 4]), p.name || 'New place', sub)}</td><td>${NLP.badge(v.text, v.kind)}</td><td class="r nl-hide">${H(NLP.money(p.effCostOfLiving))}</td><td class="r"><div class="nl-pct" data-tip="${H(`${p.name || 'New place'}\nCost a month: ${NLP.money(p.effCostOfLiving)}\nIncome after tax: ${NLP.money(p.netIncome)}\nOf your income: ${p.netIncome > 0 ? share + '%' : '–'}`)}"><span><i class="${v.cls}" style="width:${Math.min(100, share)}%"></i></span>${p.netIncome > 0 ? share + '%' : '—'}</div></td></tr>`;
     if(open) html += `<tr class="nlp-openrow"><td colspan="${COLS}">${placeEditor(p)}</td></tr>`;
     return html;
   }
@@ -312,7 +312,9 @@
   // Places live outside the side panel's Undo list, so they carry their own
   // one-step Undo on the toast.
   function placesChanged(){ if(typeof invalidateSelectors === 'function') invalidateSelectors(); save(); }
-  function addPlaceNow(o){
+  async function addPlaceNow(o){
+    // The built-in living costs need a rate for the plan's own currency.
+    if(o.cost == null && !hzHasRate('SEK') && !await hzFetchRateFor(baseCur())){ NLP.toast('What it costs there is not known now. Type it yourself, or try again when you are online.', 'warn'); return; }
     const st = S();
     const dflt = (typeof _cityDbDefaults === 'function' ? _cityDbDefaults(o.name, o.country || '') : null) || {};
     if(!Array.isArray(state.places)) state.places = [];
