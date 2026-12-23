@@ -82,7 +82,10 @@
     return [...out];
   }
   const hasWord = (text, kw) => { const i = text.indexOf(kw); if(i < 0) return false; return i === 0 || /[^a-zåäöéü0-9]/.test(text[i - 1]); };
-  function bankMonths(){
+  // Both are read once until the plan or the bank rows change: every page asks for them, line by line.
+  const bankMonths = () => memoSelect('nlBankMonths', bankMonths0).slice();
+  function bankFor(name, list){ const m = memoSelect('nlBankFor', () => ({})), k = (list || '') + '|' + name; return k in m ? m[k] : (m[k] = bankFor0(name, list)); }
+  function bankMonths0(){
     const dates = txs().map(t => String(t.date || '')).filter(d => /^\d{4}-\d{2}-\d{2}/.test(d)).sort();
     let ms = [...new Set(txs().map(t => String(t.date || '').slice(0, 7)).filter(k => /^\d{4}-\d{2}$/.test(k)))].sort();
     // A file usually starts and ends part-way through a month. A part-month would
@@ -93,7 +96,7 @@
     return ms.slice(-3);
   }
   // { found, names:[bank words], avg (SEK a month), months:[keys], count }
-  function bankFor(name, list){
+  function bankFor0(name, list){
     const all = txs(); if(!all.length) return { found:false };
     const kws = keywordsFor(name), nn = norm(name);
     const last = bankMonths(); if(!last.length) return { found:false };

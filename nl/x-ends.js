@@ -12,15 +12,15 @@
 
   // ── Every line with an end ───────────────────────────────────────────────
   // { id, list, name, amount, e (hzEndOf) }, the soonest first; one that never clears is last.
-  E.all = function(){
-    if(!hzHasEnds()) return [];
+  E.all = () => hzHasEnds() ? memoSelect('nleAll', allEnds).slice() : [];
+  function allEnds(){
     const out = [], seen = new Set(), add = (l, list) => (Array.isArray(l) ? l : []).forEach(x => {
       const e = hzEndOf(list, x.name); if(!e || seen.has(e.id)) return; seen.add(e.id); out.push({ id:e.id, list, name:x.name, amount:num(x.amount), e });
     });
     const p = getPlanned(CY, CM); add(p.incomeItems, 'income'); add(p.expenseItems, 'expenses'); add(state.baseIncome, 'income'); add(state.baseExpenses, 'expenses');
     Object.values(state.yearlyBases || {}).concat(Object.values(state.monthlyOverrides || {})).forEach(b => { if(b){ add(b.income, 'income'); add(b.expenses, 'expenses'); } });
     return out.sort((a, b) => (a.e.idx ?? 1e9) - (b.e.idx ?? 1e9));
-  };
+  }
   E.live = () => E.all().filter(x => !x.e.over);
   // The words on a line, as [text, colour].
   function words(e, list){

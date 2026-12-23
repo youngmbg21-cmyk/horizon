@@ -8688,8 +8688,14 @@ function hzEffect(p) {
   return i in memo ? memo[i] : (memo[i] = _hzEffect(i, p.incomeItems, p.expenseItems));
 }
 // Everything about one line's end, for the pages. Null when it has none.
+// Worked out once for each line until the plan changes: the pages ask for it for every year and every row.
 function hzEndOf(list, name) {
-  const id = hzEndId(list, name), e = (state.lineEnds || {})[id]; if (!e) return null;
+  const id = hzEndId(list, name); if (!(state.lineEnds || {})[id]) return null;
+  const memo = memoSelect('hzEndOf', () => ({})), v = id in memo ? memo[id] : (memo[id] = _hzEndOf(id));
+  return v && Object.assign({}, v);
+}
+function _hzEndOf(id) {
+  const e = state.lineEnds[id];
   const now = CY * 12 + CM, out = { id, about:!!e.about, to:e.to || 'fun', debt:e.owe != null, end:null, over:false };
   if (!out.debt) { out.idx = _hzIdx(e.end); if (out.idx == null) return null; out.end = e.end; out.over = now > out.idx; return out; }
   const d = hzDebts()[id]; if (!d) return null;
