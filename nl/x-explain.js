@@ -102,7 +102,12 @@
       }
       if(SCALAR[key]){ s[key] = b.was; return; }
       const m = /^([ei]):(.+)$/.exec(key), it = lineMap(s[m[1] === 'e' ? 'baseExpenses' : 'baseIncome'])[m[2]];
-      if(!it) throw new Error(`${b.label} is no longer in your plan`); it.amount = b.was;
+      if(!it) throw new Error(`${b.label} is no longer in your plan`);
+      // Years and months still to come that moved with the plan go back with it; one changed since on purpose keeps its own amount.
+      const f = m[1] === 'e' ? 'expenses' : 'income', now = Math.round(Number(it.amount) || 0), nowKey = `${CY}-${String(CM + 1).padStart(2, '0')}`;
+      const own = [...Object.entries(s.yearlyBases || {}).filter(([y]) => +y >= CY), ...Object.entries(s.monthlyOverrides || {}).filter(([k]) => k >= nowKey)];
+      own.forEach(([, o]) => { const l = o && Array.isArray(o[f]) && lineMap(o[f])[m[2]]; if(l && Math.round(Number(l.amount) || 0) === now) l.amount = b.was; });
+      it.amount = b.was;
     });
   };
   // Doors for the side panel: "Before your change" for the given keys.

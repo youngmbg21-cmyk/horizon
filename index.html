@@ -7976,6 +7976,7 @@ function _syncApplyPayload(payload){
       const keepKeys = state.aiKeys;
       migrate(obj.main);
       const { vault, sync, aiKeys, ...rest } = obj.main; // never let stale copies ride in
+      if(!rest.planThen) delete state.planThen;   // never this device's past months under someone else's plan
       Object.assign(state, rest);
       state.sync = keepSync;
       if(keepKeys) state.aiKeys = keepKeys;
@@ -8574,12 +8575,12 @@ function hzYearPlanApply(year, edits, opts) {
     const f = c.field;
     const was = y => f === 'savings' ? Math.round(Number(before[y].savings) || 0) : (l => l ? Math.round(Number(l.amount) || 0) : null)(lineIn(before[y][f], c.name));
     const put = y => {
+      reached[ci].add(y);
       if (f === 'savings') { target[y].savings = c.to; return; }
       const list = target[y][f], i = list.findIndex(x => norm(x.name) === norm(c.name));
       if (c.to == null) { if (i >= 0) list.splice(i, 1); return; }
       if (i >= 0) { list[i].amount = c.to; if (c.setType && c.type) list[i].type = c.type; }
       else list.push({ id:(typeof genId === 'function' ? genId() : 'l' + Date.now()), name:c.name, amount:c.to, type:c.type || 'variable' });
-      reached[ci].add(y);
     };
     put(year);
     if (c.only) return;
@@ -8850,13 +8851,19 @@ function _get13MonthChain() {
 // plan they had, so a raise typed today does not also turn up in what last month
 // left over. This month's plan is kept as it is now; once the month has passed it
 // stays put. Earlier months of this year are kept as soon as Horizon opens, if
-// they are not there yet. While a new person sets up, nothing is kept.
+// they are not there yet. A new person has nothing before the month they start in:
+// the sample plan's earlier months are not theirs, so those months are empty.
 function _keepPlanThen(){
   const k = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   const prev = new Date(CY, CM - 1, 1), prevKey = k(prev);
   const all = (state.planThen && typeof state.planThen === 'object') ? state.planThen : {};
   let changed = false;
-  if (!state.welcomeComplete) { if (!state.planThen) return false; delete state.planThen; return true; }
+  if (!state.welcomeComplete) {
+    const none = { [prevKey]:{ income:[], expenses:[], savings:0 } };
+    for (let m = 0; m < CM; m++) none[k(new Date(CY, m, 1))] = { income:[], expenses:[], savings:0 };
+    if (JSON.stringify(state.planThen) === JSON.stringify(none)) return false;
+    state.planThen = none; return true;
+  }
   const put = (key, year) => {
     const b = resolveYearBase(year), v = JSON.parse(JSON.stringify({ income:b.income || [], expenses:b.expenses || [], savings:Number(b.savings) || 0 }));
     if (JSON.stringify(all[key]) === JSON.stringify(v)) return;
@@ -8881,6 +8888,7 @@ function _keepFunFundEndSoon(){
       const starts = (state.funFundStarts && typeof state.funFundStarts === 'object') ? state.funFundStarts : (state.funFundStarts = {});
       const v = Math.round(Number(m.carryIn) || 0), planKept = _keepPlanThen();
       if (planKept) invalidateSelectors();
+      if (!state.welcomeComplete) { const had = Object.keys(starts).length > 0; state.funFundStarts = {}; if (had || planKept) save(); return; }   // nothing is theirs yet
       if (starts[m.key] === v) { if (planKept) save(); return; }
       starts[m.key] = v;
       Object.keys(starts).sort().slice(0, -24).forEach(k => { delete starts[k]; });

@@ -263,6 +263,9 @@
     const at = l => l.findIndex(x => norm(x.name) === norm(name)), i0 = sav ? -1 : at(base), was = sav ? R(s.baseSavings) : i0 >= 0 ? R(base[i0].amount) : null;
     const hits = amt => R(amt) === was || (o.seen != null && R(amt) === R(o.seen));
     const boxes = [];
+    // A plan made for an earlier year may still rule this one: this year gets its own copy, so that year keeps its record.
+    const src = resolveYearBase(CY).source[field];
+    if(src != null && src < CY){ const y = s.yearlyBases[CY] || (s.yearlyBases[CY] = {}); y[field] = JSON.parse(JSON.stringify(s.yearlyBases[src][field])); y.cascade = true; }
     Object.keys(s.yearlyBases || {}).filter(y => +y >= CY).forEach(y => boxes.push([s.yearlyBases[y], false]));
     Object.keys(s.monthlyOverrides || {}).filter(k => k >= nowKey || k === v.key).forEach(k => boxes.push([s.monthlyOverrides[k], k === v.key]));
     if(v.off < 0){ if(sav) writeSavings(s, 'month', v, to); else writable(s, field, 'month', v); if(!boxes.some(b => b[1])) boxes.push([s.monthlyOverrides[v.key], true]); }
