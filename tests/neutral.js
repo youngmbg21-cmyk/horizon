@@ -34,7 +34,8 @@ for(const f of FILES){
     await p.reload(); await p.waitForTimeout(1000);
     const res = await p.evaluate(async () => { const out = [], seen = []; const list = NLP.DOORS.flatMap(d => d.tabs.flatMap(t => [t[2]].concat(t[3] || []).map(x => [t[1], x])));
       for(const [pg, tab] of list){ NLP.view(pg, tab || undefined); await new Promise(r => setTimeout(r, 120)); const el = document.getElementById('panel-' + pg), txt = (el ? el.innerText : '') + '\n' + (document.getElementById('nl-side') || {}).innerText; seen.push(pg);
-        const m = /.{0,30}(\d\s?kr\b|\bkronor\b|\bSEK\b|NaN|undefined|minPension).{0,20}/.exec(txt.split('\n').filter(x => !/^\s*SEK\s*$/.test(x)).join('\n')); if(m) out.push(`${pg}/${tab}: “${m[0]}”`); if(!el || el.innerText.length < 30) out.push(`${pg}/${tab} is empty`); }
+        // One line that is only the name of a currency is a choice in the list of all currencies, not an amount.
+        const m = /.{0,30}(\d\s?kr\b|\bkronor\b|\bSEK\b|NaN|undefined|minPension).{0,20}/.exec(txt.split('\n').filter(x => !/^\s*(SEK|Swedish Krona \(SEK\))\s*$/.test(x)).join('\n')); if(m) out.push(`${pg}/${tab}: “${m[0]}”`); if(!el || el.innerText.length < 30) out.push(`${pg}/${tab} is empty`); }
       return { out, n:seen.length }; });
     res.out.forEach(x => say(`${cc} ${x}`)); console.log(`   ${cc}: ${res.n} views opened`); await c.close(); };
   await Promise.all(['GB','KE','US'].map(one));
