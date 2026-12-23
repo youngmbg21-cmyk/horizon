@@ -500,21 +500,22 @@
     gTimer = setInterval(paint, 400);
   }
   function advanceDone(){ while(G && G.i < G.steps.length && G.steps[G.i].done && G.steps[G.i].done()) G.i++; }
+  ['pointerdown', 'wheel'].forEach(ev => document.addEventListener(ev, e => { if(G && !(e.target.closest && e.target.closest('#nld-guide'))) G.touched = G.i; }, { capture:true, passive:true }));
   function paint(){
     if(!G) return;
     advanceDone();
     if(G.i >= G.steps.length){ finishGuide(); return; }
     const st = G.steps[G.i]; let el = findTarget(st.target);
     if(isPhone()) el = phoneSheet(st, el);
-    if(G.el !== el){ if(G.el) G.el.classList.remove('nld-ring'); G.el = el; G.looks = 0; if(el){ el.classList.add('nld-ring'); el.scrollIntoView({ block:'nearest' }); } }
+    if(G.el !== el){ if(G.el) G.el.classList.remove('nld-ring'); G.el = el; G.looks = 0; if(el){ el.classList.add('nld-ring'); if(!isPhone() || G.touched !== G.i) el.scrollIntoView({ block:'nearest' }); } }
     else if(el && !el.classList.contains('nld-ring')) el.classList.add('nld-ring');
     let bar = document.getElementById('nld-guide');
     if(!bar){ bar = document.createElement('div'); bar.id = 'nld-guide'; bar.setAttribute('role', 'status'); bar.setAttribute('aria-live', 'polite'); document.body.appendChild(bar); }
     const html = `<span class="nld-gn">Step ${G.i + 1} of ${G.steps.length}</span><span class="nld-gt">${mdLite(st.t)}</span><span class="nld-ga">${!el ? '<button type="button" class="nld-b main" onclick="NLD.next()">Next</button>' : ''}<button type="button" class="nld-b" onclick="NLD.stop()">Stop</button></span>`;
     if(bar.dataset.k !== G.id + ':' + G.i + ':' + !!el){ bar.innerHTML = html; bar.dataset.k = G.id + ':' + G.i + ':' + !!el; }
     placeBar();
-    // Just after a step opens the page may still be moving: look again a few times, then leave the scrolling to the person.
-    if(isPhone() && el && G.looks < 4){ G.looks++; keepClear(el, bar); }
+    // Just after a step opens the page may still be moving: look again a few times. The first touch or scroll in a step ends it: from then on the scrolling is the person's.
+    if(isPhone() && el && G.touched !== G.i && G.looks < 4){ G.looks++; keepClear(el, bar); }
   }
   // Where the guide stands. In the side panel, above what it shows, so it never covers the page.
   // On a phone the panel is a sheet: while it is closed the guide rests on top of it, so the Ask box stays free.
@@ -527,16 +528,23 @@
     bar.classList.toggle('float', !!float);
     bar.style.bottom = float ? Math.round(window.innerHeight - side.getBoundingClientRect().top + 8) + 'px' : '';
     if(float) root.style.setProperty('--nl-guide-h', Math.round(bar.offsetHeight + 16) + 'px'); else root.style.removeProperty('--nl-guide-h');
+    // A short message stands at the top while the outlined part is in the lower half, so it never covers it.
+    const q = isPhone() && G && G.el ? G.el.getBoundingClientRect() : null;
+    root.classList.toggle('nld-low', !!q && (q.top + q.bottom) / 2 > (float ? bar.getBoundingClientRect().top : window.innerHeight) / 2);
   }
-  function dropBar(){ const bar = document.getElementById('nld-guide'); if(bar) bar.remove(); document.documentElement.style.removeProperty('--nl-guide-h'); }
-  // Phone: a part inside the closed panel can only be shown with the panel open, and a part of the page only with it closed. Once a step.
+  function dropBar(){ const bar = document.getElementById('nld-guide'); if(bar) bar.remove(); document.documentElement.style.removeProperty('--nl-guide-h'); document.documentElement.classList.remove('nld-low'); }
+  // Phone: a part inside the closed panel can only be shown with the panel open, and a part of the page only with it closed.
+  // Once a step: a part that is not there (a cancelled form, a setup not finished) must never keep moving the panel or shut the conversation.
   function phoneSheet(st, el){
     const side = document.getElementById('nl-side'); if(!side || !st.target || G.sheetAt === G.i) return el;
     const open = side.classList.contains('open');
     if(el){ G.sheetAt = G.i; if(open && !side.contains(el) && !el.closest('#nl-tabbar, #nl-bar')) NLP.closeSheet(); return el; }
+    if(G.triedAt === G.i) return el;
+    G.triedAt = G.i;
+    const chat = window.nlFace && nlFace() === 'chat';
     if(!open) NLP.openSheet();
     el = findTarget(st.target);
-    if(!el && window.nlFace && nlFace() === 'chat'){ nlFlip('overview'); el = findTarget(st.target); }
+    if(!el && chat){ nlFlip('overview'); el = findTarget(st.target); if(!el) nlFlip('chat'); }
     if(el) G.sheetAt = G.i; else if(!open) NLP.closeSheet();
     return el;
   }
@@ -621,7 +629,18 @@ html.nl .nld-b.main { background:var(--nl-black); color:#fff; border-color:var(-
 html.nl .nld-b:focus-visible { outline:2px solid var(--nl-accent); outline-offset:2px; }
 html.nl .nld-ring { outline:2px solid var(--nl-accent) !important; outline-offset:3px !important; }
 html.nl #nld-guide { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin:12px 16px 0; background:var(--nl-surface); color:var(--nl-ink); border:1px solid var(--nl-line); border-left:3px solid var(--nl-accent); border-radius:10px; padding:10px 12px; font:13.5px/1.45 var(--nl-sans); flex:0 0 auto; }
-html.nl.nl-phone #nld-guide { margin-bottom:12px; }
+html.nl.nl-phone #nld-guide { margin-bottom:12px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 12px; padding:7px 10px 8px; }
+html.nl.nl-phone #nld-guide .nld-gn, html.nl.nl-phone #nld-guide .nld-gt { grid-column:1; } html.nl.nl-phone #nld-guide .nld-ga { grid-column:2; grid-row:1 / span 2; align-self:center; }
+@media (max-width:400px){ html.nl.nl-phone #nld-guide .nld-ga { flex-direction:column; } }
+html.nl.nl-phone.nld-low .nl-toast.on { bottom:auto; top:62px; }
+/* A phone on its side: the open panel gives its room to the outlined part. */
+@media (max-height:500px){
+html.nl.nl-phone .nl-side:has(#nld-guide) .nl-face-hd { padding:16px 0 4px; }
+html.nl.nl-phone .nl-side:has(#nld-guide) .nl-wave { display:none; }
+html.nl.nl-phone .nl-side:has(#nld-guide) .nl-face > .nl-black { position:static; box-shadow:none; }
+html.nl.nl-phone #nld-guide { margin:4px 12px 6px; }
+html.nl.nl-phone:has(#nld-guide) .nl-toast.on { bottom:auto; top:4px; padding:8px 16px; outline:1px solid rgba(255,255,255,.35); }   /* no free row on the page: over the black bar */
+}
 html.nl.nl-phone #nld-guide.float { position:fixed; left:12px; right:12px; bottom:calc(200px + env(safe-area-inset-bottom,0px)); z-index:1100; margin:0; box-shadow:0 6px 20px rgba(17,17,19,.12); }
 html.nl #nld-guide .nld-gn { flex:1 0 100%; }
 html.nl .nld-gn { font-size:12px; color:var(--nl-detail); white-space:nowrap; }
