@@ -43,7 +43,7 @@
   // What is said about each number: { head, bar:[filled, of], rows:[[name, value]] }.
   const TELL = {
     fund(c, d){ const x = d.x, n = x.shorts.length; return { head:n ? `${n} ${many(n, 'month ends', 'months end')} below zero.` : 'The Fun Fund stays above zero.', bar:[12 - n, 12], rows:[['Lowest month', `${mon(x.keys[x.lo])}, ${M(x.bal[x.lo])}`], [`In ${mon(x.keys[11])}`, M(x.bal[11])]] }; },
-    saved(c, d){ return { head:`Savings grow to ${M(savedSoFar() + d.put)} by ${mon(d.x.keys[11])}.`, rows:[['Saved so far', savedSoFar() ? M(savedSoFar()) : 'Not given'], ['Added this month', M(d.x.months[0].sav)]] }; },
+    saved(c, d){ return { head:d.put > 1 ? `Savings grow to ${M(savedSoFar() + d.put)} by ${mon(d.x.keys[11])}.` : `Savings stay at ${M(savedSoFar())}. Nothing is added.`, rows:[['Saved so far', savedSoFar() ? M(savedSoFar()) : 'Not given'], ['Added this month', M(d.x.months[0].sav)]] }; },
     cover(c, d){ return { head:d.o.cov < 1 ? 'Less than one month of costs is covered.' : `${d.o.cov.toFixed(1)} months of costs are covered.`, bar:[Math.min(12, Math.round(d.o.cov)), 12], rows:[['Counts', 'Your savings and the Fun Fund, minus any gap in it'], ['Not counted', 'Your other accounts']] }; },
     net(c, d){ const o = d.o; return { head:o.net < 0 ? 'You owe more than you own.' : `You own ${MS(o.net)}${o.h.value || o.h.mortgage ? ' after what you owe' : ', without a home'}.`, rows:[['Savings and accounts', MS(savedSoFar() + o.acc)], ['Home', o.h.value ? MS(o.h.value) : 'Not set'], ['Still owed', o.h.mortgage ? MS(o.h.mortgage) : 'Not set']] }; },
     odds(c, d){ const p = d.f.pct, L = d.f.lifeExp; if(p == null) return { head:'Your odds are not known yet.', rows:[['Missing', 'What you will spend when retired']] };

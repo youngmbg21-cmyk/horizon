@@ -74,6 +74,7 @@
       scenario: state.retirementScenario || 'baseline', save: Number(state.baseSavings) || 0,
       atRet: life ? life.atRet : null, atEnd: life ? life.atEnd : null, endAge: life ? life.endAge : null, runout: life ? life.runout : null,
       pts: life ? life.pts : [], retStart: life ? life.retStart : 0,
+      saved: savedSoFar(),
       shortN: months.filter(m => (Number(m.funFund) || 0) < 0).length,
       ffLow: months.length ? Math.min(...months.map(m => Number(m.funFund) || 0)) : 0,
       // A full year ahead (next year), as Years ahead shows it: what comes in, is saved and is left for fun.

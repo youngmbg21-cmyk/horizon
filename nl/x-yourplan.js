@@ -106,7 +106,7 @@
   const val = id => { const r = byId(id); try { return String(txt(r, 'value')); } catch(_){ return ''; } };
   const partSub = i => i === 0 ? [val('name'), val('home').replace(' · ', ', '), Number(state.currentAge) ? 'age ' + state.currentAge : ''].filter(v => v && v !== 'Not given').join(' · ') || FALL[0]
     : i === 1 ? (sum(state.baseIncome) ? `${val('income')} a month` : FALL[1]) : i === 2 ? `${val('costs')} a month, ${(state.baseExpenses || []).length} lines, ${(state.trips || []).length ? val('trips') : 'no trips'}`
-    : i === 3 ? `${val('saving')} a month, plus ${inv().length ? val('accounts') : 'no accounts yet'}` : i === 4 ? (pens().length ? val('pensions') : FALL[4]) : `Stop work at ${val('retire')}, ${val('lifestyle').toLowerCase()} lifestyle, until ${Number(state.lifeExp) || 90}`;
+    : i === 3 ? `${val('saving')} a month${savedSoFar() ? `, ${val('saved')} saved` : ''}, plus ${inv().length ? val('accounts') : 'no accounts yet'}` : i === 4 ? (pens().length ? val('pensions') : FALL[4]) : `Stop work at ${val('retire')}, ${val('lifestyle').toLowerCase()} lifestyle, until ${Number(state.lifeExp) || 90}`;
   function render(host){
     const u = U(), ids = STEPS.map((_, i) => part(i));
     if(u.chosen != null && !ids.includes(u.chosen)){ const r = byId(u.chosen); if(r){ u.set = r.id; u.chosen = part(r.step); } }   // an older link to one setting
@@ -146,7 +146,7 @@
   const showVal = (r, v) => r.edit.kind === 'money' ? M(v) + (r.edit.once ? '' : ' a month') : r.edit.kind === 'pct' ? pct(v) : r.edit.kind === 'pick' ? (X.SC[v] || v) : String(v);
   function saveLabel(r){
     const v = typed(r), e = r.edit;
-    if(problem(r, v)) return `Save ${r.name.toLowerCase()}`;
+    if(problem(r, v)) return r.id === 'saved' ? 'Save this amount' : `Save ${r.name.toLowerCase()}`;
     if(String(v) === String(e.get())) return 'Nothing to save yet';
     if(e.kind === 'text') return 'Save your name';
     if(e.kind === 'int') return `Save: ${r.name.toLowerCase()} ${v}`;

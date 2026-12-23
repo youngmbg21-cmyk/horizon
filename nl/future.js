@@ -800,11 +800,18 @@
   };
   // An emptied box, or letters, is not 0: say so and put the old value back.
   const noNum = v => { if(/\d/.test(String(v == null ? '' : v))) return false; NLP.toast('Type a number. Nothing was changed.', 'warn'); NLP.renderPage(P); return true; };
+  // Saved, undone or changed in Your plan: this month's kept net worth follows, and the box forgets what was typed.
+  NLF.savFollow = () => {
+    const e = (Array.isArray(state.nwHistory) ? state.nwHistory : []).find(x => x && x.m === ymOf(new Date()));
+    if(e && !e.manual && Math.round(Number(e.saved) || 0) !== Math.round(savedSoFar())) try { nwSnapshot(); } catch(_){}
+    const i = document.getElementById('nlf-sv-n'); if(i) i.removeAttribute('id');
+  };
   NLF.savNow = v => {
     if(noNum(v)) return;
+    if(/^\s*[-−]/.test(v)){ NLP.toast('Type 0 or more. Nothing was changed.', 'warn'); const i = document.getElementById('nlf-sv-n'); if(i) i.value = toDisp(savedSoFar()); return; }
     const was = savedSoFar(), nv = Math.max(0, Math.round(fromDisp(v)));
     if(nv === Math.round(was) || parseMoney(v) === toDisp(was)) return;
-    NLP.record(`Saved so far ${M(was)} → ${M(nv)}`, s => { s.savingsNow = nv; NLF.savSeen(s, nv); }); try { nwSnapshot(); } catch(_){}
+    NLP.record(`Saved so far ${M(was)} → ${M(nv)}`, s => { s.savingsNow = nv; NLF.savSeen(s, nv); });
   };
   NLF.savSeen = (s, v) => { s.savingsSeen = { v, m:ymOf(new Date()) }; };
   // Typed in an earlier month: it does not grow by itself, so say so. '' while it is this month's.

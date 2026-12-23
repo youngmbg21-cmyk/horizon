@@ -15786,7 +15786,7 @@ function renderRetirement() {
   const s2 = `
     <div style="padding:0 14px 14px">
       <div class="kpi-row" style="margin-bottom:10px;margin-top:10px">
-        <div class="kpi"><div class="kpi-icon">◈</div><div class="kpi-lbl">${esc2(t('s2.kpi.totalBalance'))}</div><div class="kpi-val pos">${fmt(tBal)}</div><div class="kpi-sub">${t('s2.kpi.totalBalance.sub', { n: investments.length, s: investments.length !== 1 ? 's' : '', savings: fmt(savNow) })}</div></div>
+        <div class="kpi"><div class="kpi-icon">◈</div><div class="kpi-lbl">${esc2(t('s2.kpi.totalBalance'))}</div><div class="kpi-val pos">${fmt(tBal)}</div><div class="kpi-sub">${t('s2.kpi.totalBalance.sub', { n: investments.length, s: investments.length !== 1 ? 's' : '', savings: fmt(savNow - savedSoFar()) })}</div></div>
         <div class="kpi"><div class="kpi-icon">▲</div><div class="kpi-lbl">${esc2(t('s2.kpi.monthlyContrib'))}</div><div class="kpi-val" style="color:var(--amber)">${fmt(tContrib)}</div><div class="kpi-sub">${esc2(t('s2.kpi.monthlyContrib.sub'))}</div></div>
         <div class="kpi"><div class="kpi-icon">☀</div><div class="kpi-lbl">${esc2(t('s2.kpi.projected'))} <span class="kpi-lens">· ${esc2(FE.display.label())}</span></div><div class="kpi-val" style="color:var(--cyan)">${fmt(FE.display.pick(projReal, projNom))}</div><div class="kpi-sub">${t('s2.kpi.projected.sub', { ytr, inv: fmt(FE.display.pick(investmentsProjReal, investmentsProjNom)), sav: fmt(FE.display.pick(savingsProjReal, savingsProjNom)) })}</div></div>
         ${hasPensions?`<div class="kpi"><div class="kpi-icon">🏛</div><div class="kpi-lbl">${esc2(t('s2.kpi.pensionIncome'))}</div><div class="kpi-val" style="color:var(--amber)">${fmt(getAllPensionIncome())}/mo</div><div class="kpi-sub">${t(pensionKpiSubKey, { n: pensions.length, s: pensions.length !== 1 ? 's' : '', age: earliestPension })}</div></div>`:''}
@@ -24659,6 +24659,7 @@ if(_origNav){
   }
   function afterDataChange(){
     if(typeof invalidateSelectors === 'function') invalidateSelectors();
+    if(window.NLF && NLF.savFollow) NLF.savFollow();
     save();
     if(typeof renderAll === 'function') renderAll();
   }

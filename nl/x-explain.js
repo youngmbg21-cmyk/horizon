@@ -194,7 +194,7 @@
     const gap0 = gapOf(f0), gap1 = gapOf(f1);
     const penSame = penSig(f0) === penSig(f1) && pctOf(f0.penShare) === pctOf(f1.penShare) && gap0 === gap1;
     const retSame = !dPct && Math.abs(dRet) < 0.005 && Math.abs(dEnd) < 0.005 && f0.retAge === f1.retAge && f0.scenario === f1.scenario && penSame && f0.spendM === f1.spendM;
-    const nowSame = f0.shortN === f1.shortN && Math.round(f0.ffLow) === Math.round(f1.ffLow);
+    const dSav = Math.round((Number(f1.saved) || 0) - (Number(f0.saved) || 0)), nowSame = f0.shortN === f1.shortN && Math.round(f0.ffLow) === Math.round(f1.ffLow) && !dSav;
     // Headline: the answer first.
     let headline;
     const tail = dPct ? `, ${Math.abs(dPct) === 1 ? 'one' : Math.abs(dPct)} ${dPct > 0 ? 'more' : 'fewer'}` : ', the same as before';
@@ -212,6 +212,7 @@
       now = X.door(better ? 'More room in the Fun Fund' : 'Less room in the Fun Fund', { text:`${f1.shortN} short, was ${f0.shortN}`, kind:better ? 'green' : 'amber' }, null, H('Money, Next 12 months')); }
     else if(Math.round(f0.ffLow) !== Math.round(f1.ffLow)){ const better = f1.ffLow > f0.ffLow;
       now = X.door(better ? 'A little more room in the Fun Fund' : 'A little less room in the Fun Fund', { text:f1.shortN ? `Still ${f1.shortN} short` : 'Never short', kind:f1.shortN ? 'amber' : 'green' }, null, H('Money, Next 12 months')); }
+    else if(dSav) now = X.door(H(`Your savings line starts ${NLP.money(Math.abs(dSav))} ${dSav > 0 ? 'higher' : 'lower'}`), { text:dSav > 0 ? 'Higher' : 'Lower', kind:dSav > 0 ? 'green' : 'amber' }, null, H('Money, Next 12 months'));
     else now = X.door('Nothing changes in the next 12 months', { text:'Same', kind:'grey' }, null, H('Money, Next 12 months'));
     // Your savings: what you have when you stop work.
     let sav, savWords = '';
