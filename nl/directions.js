@@ -67,6 +67,8 @@
     { id:'needs', p:'nl-today', tab:'now', words:['needs you','to do','todo','alerts','warnings','att gora','varningar'] },
     { id:'week', p:'nl-today', tab:'now', words:['this week','weekly note','monday note','whats new','what is new','week summary','denna vecka','veckans nyheter','veckan'] },
     { id:'review', p:'nl-today', tab:'review', words:['full review','review','financial analysis','ai analysis','analysis','report card','checkup','health check','granskning','analys'] },
+    { id:'brain', p:'nl-today', tab:'brain', words:['brain','the brain','brain tab','brain map','number map','map of my numbers','hjarna','hjarnan','sifferkarta'] },
+    { id:'terminal', p:'nl-today', tab:'terminal', words:['terminal','the terminal','terminal tab','dark screen','key numbers','all my numbers','all numbers','kpi','kpis','terminalen','nyckeltal','alla siffror','mina siffror'] },
     { id:'money', p:'nl-money', tab:'plan', words:['money plan','money','this month','denna manad','budget','monthly budget','pengar','manadsbudget','budgeten'] },
     { id:'forecast', p:'nl-money', tab:'forecast', words:['forecast','cash flow','cashflow','12 months','next 12 months','twelve months','prognos','kassaflode'] },
     { id:'years', p:'nl-money', tab:'years', words:['years ahead','future budgets','future years','yearly budget','years','arsbudget','kommande ar'] },
@@ -110,7 +112,9 @@
     T('add-line', 'Add a new expense or income line', { p:'nl-money', tab:'plan' }, ['add an expense','new expense','add a cost','add a bill','add a line','new budget line','add income line','add subscription','lagg till utgift','ny kostnad']),
     T('month', 'Look at or change one month', { p:'nl-money', tab:'plan' }, ['change one month','just one month','this month only','a single month','next month','month by month','en manad','bara en manad']),
     T('propose', 'Propose a change to the person you plan with', { p:'nl-money', tab:'waiting' }, ['propose a change','ask my partner','suggest a change to my partner','plan together','answer a proposal','partner wants a change','foresla en andring','fraga min partner']),
-    T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['forecast','cash flow','next 12 months','coming months','short months','which months are short','projection by month','prognos','kassaflode']),
+    T('brain', 'See your numbers in the brain', { p:'nl-today', tab:'brain' }, ['brain','turn the brain','spin the brain','how my numbers are connected','which numbers are connected','brain of my finances','hjarnan','snurra hjarnan','hur hanger siffrorna ihop']),
+    T('terminal', 'See every key number on one screen', { p:'nl-today', tab:'terminal' }, ['terminal','all kpis','all key numbers on one screen','financial health numbers','performance numbers','compare two numbers','trends of my numbers','months of costs covered','nyckeltal','alla nyckeltal','ekonomisk halsa']),
+    T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['how my savings grow','savings chart','savings month by month','sparandet per manad','forecast','cash flow','next 12 months','coming months','short months','which months are short','projection by month','prognos','kassaflode']),
     T('years', 'Plan future years', { p:'nl-money', tab:'years' }, ['future years','years ahead','future budgets','next year budget','change for one year','yearly plan','long term budget','kommande ar','nasta ar']),
     T('bank', 'Add a bank file', { p:'nl-money', tab:'bank' }, ['import bank file','upload bank statement','upload csv','upload statement','bank csv','add transactions','import csv','connect my bank','bank export','import transactions','ladda upp kontoutdrag','importera bankfil']),
     T('sort-bank', 'Sort bank rows into categories', { p:'nl-money', tab:'bank' }, ['categorise transactions','categorize transactions','sort transactions','uncategorised','tag transactions','label spending','kategorisera','sortera transaktioner']),
@@ -552,7 +556,7 @@
   function keepClear(el, bar){
     if(el.closest('#nl-ov, #nl-chat')){ el.scrollIntoView({ block:'nearest' }); const q = el.getBoundingClientRect(), t = document.elementFromPoint(q.left + q.width / 2, q.bottom - 2); if(!t || !(el.contains(t) || t.contains(el))) el.scrollIntoView({ block:'center' }); return; }   // the panel's own black button may cover its last lines
     if(el.closest('#nl-side, #nl-tabbar, #nl-bar') || !bar.classList.contains('float')) return;
-    const top = (document.getElementById('nl-bar')?.getBoundingClientRect().bottom || 0) + 10, end = bar.getBoundingClientRect().top - 10, r = el.getBoundingClientRect();
+    const head = document.querySelector('.panel.active .nl-wrap > .nl-head'), inHead = head && head.contains(el), top = Math.max(document.getElementById('nl-bar')?.getBoundingClientRect().bottom || 0, head && !inHead ? head.getBoundingClientRect().bottom : 0) + (inHead ? 0 : 10), end = bar.getBoundingClientRect().top - 10, r = el.getBoundingClientRect();
     if(r.top >= top && r.bottom <= end) return;
     const by = r.height > end - top ? r.top - top : (r.top + r.bottom) / 2 - (top + end) / 2;
     let p = el.parentElement; while(p && p !== document.body && !(p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;

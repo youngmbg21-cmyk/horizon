@@ -561,6 +561,8 @@
     h += `</tbody></table></div><p class="nlm-foot nl-inrow">${NLP.link(txs().length ? 'Bank files' : 'Bank files, none yet', "NLP.view('nl-money','bank')")}${NLP.link('Changes to the plan', "NLP.view('nl-money','history')")}${window.NLT ? NLP.link('Waiting for you two', "NLP.view('nl-money','waiting')") : ''}</p>`;
     return h;
   }
+  // This month as the plan has it, whatever month is being looked at (for Brain and Terminal).
+  NLM.monthNow = () => { const st = ui(), was = st.ym; st.ym = 0; try { return planModel(); } finally { st.ym = was; } };
   NLM.group = id => { const st = ui(); st.grp = st.grp === id ? null : id; st.open = null; st.edit = null; if(!st.grp) st.chosen = id; NLP.renderPage(PANEL); };
   // The amount box of a group: its lines open, the biggest one ready to type in.
   NLM.openGroup = id => { const g = (NLM._groups || {})[id]; if(!g) return; const st = ui(), r = g.rows.find(x => x.kind === 'line'); st.grp = id; if(r){ st.chosen = r.id; st.open = null; openRow(r.id); } };
@@ -568,10 +570,10 @@
     const P = planModel(), { t } = P, C = NLP.C, pc = x => t.inc > 0 ? Math.round(x / t.inc * 100) : 0, plain = t.cost - t.trips, go = id => `NLP.choose('${PANEL}','${NLX.js(id)}')`, over = pc(t.cost + t.sav) - 100;
     if(!(t.inc > 0)) return [NLP.kpi({ icon:'inbox-tray', tone:'amber', label:'Comes in', value:'Nothing yet', note:'add your income first', noteTone:'amber', graphic:NLP.track([0, C.s]), go:'NLM.addLine()' })];
     return [
-      NLP.kpi({ icon:'receipt', tone:'steel', label:'Costs', value:pc(plain) + '%', note:'of what comes in', graphic:NLP.track([pc(plain), C.s]), go:go('costs') }),
-      t.trips ? NLP.kpi({ icon:'beach-with-umbrella', tone:'amber', label:P.trips.length > 1 ? 'Trips' : 'Trip', value:pc(t.trips) + '%', note:'of what comes in, just once', noteTone:'amber', graphic:NLP.track([pc(t.trips), C.a]), go:go(P.trips[0].id) }) : null,
-      NLP.kpi({ icon:'dollar-banknote', tone:'green', label:'Saving', value:pc(t.sav) + '%', note:'of what comes in', noteTone:'green', graphic:NLP.track([pc(t.sav), C.g]), go:go('sav') }),
-      NLP.kpi({ icon:'chequered-flag', tone:t.end < 0 ? 'ruby' : 'green', label:'Left at the end', value:t.end < 0 ? 'Short' : t.left < 0 ? 'Covered' : pc(t.left) + '%', note:over > 0 ? `${over}% over what comes in` : t.end < 0 ? `${monLong(t.carryFrom) || 'last month'}’s gap carries in` : 'of what comes in', noteTone:t.end < 0 ? 'ruby' : t.left < 0 ? 'amber' : 'green', graphic:NLP.track([t.left < 0 ? 100 : pc(t.left), t.end < 0 ? C.r : t.left < 0 ? C.a : C.g]), go:go('end') }),
+      NLP.kpi({ id:'cost', icon:'receipt', tone:'steel', label:'Costs', value:pc(plain) + '%', note:'of what comes in', graphic:NLP.track([pc(plain), C.s]), go:go('costs') }),
+      t.trips ? NLP.kpi({ id:'trip', icon:'beach-with-umbrella', tone:'amber', label:P.trips.length > 1 ? 'Trips' : 'Trip', value:pc(t.trips) + '%', note:'of what comes in, just once', noteTone:'amber', graphic:NLP.track([pc(t.trips), C.a]), go:go(P.trips[0].id) }) : null,
+      NLP.kpi({ id:'save', icon:'dollar-banknote', tone:'green', label:'Saving', value:pc(t.sav) + '%', note:'of what comes in', noteTone:'green', graphic:NLP.track([pc(t.sav), C.g]), go:go('sav') }),
+      NLP.kpi({ id:'left', icon:'chequered-flag', tone:t.end < 0 ? 'ruby' : 'green', label:'Left at the end', value:t.end < 0 ? 'Short' : t.left < 0 ? 'Covered' : pc(t.left) + '%', note:over > 0 ? `${over}% over what comes in` : t.end < 0 ? `${monLong(t.carryFrom) || 'last month'}’s gap carries in` : 'of what comes in', noteTone:t.end < 0 ? 'ruby' : t.left < 0 ? 'amber' : 'green', graphic:NLP.track([t.left < 0 ? 100 : pc(t.left), t.end < 0 ? C.r : t.left < 0 ? C.a : C.g]), go:go('end') }),
     ];
   });
   function monthChooser(){
@@ -594,25 +596,28 @@
     });
   }
   const tripNames = list => [...new Set(list.map(t => (state.trips || []).find(tr => tr.id === t.tripId)?.name || t.name.replace(/^\S+\s/, '').split(' · ')[0]))].join(' and ');
+  // A month pressed in a chart lights up in both charts and in the table; pressed again, it lets go.
+  const monthPress = key => `NLM.lit('${key}')`;
+  NLM.lit = key => { if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); NLP.choose(PANEL, ui().chosen === key ? null : key); };
   function renderForecast(){
-    const info = monthsInfo(), bal = NLFX.bal(), tried = !!NLFX.picked(), n = bal.filter(x => x < -0.5).length, prev = monthSum({ y:CY, m:CM, key:keyOf(CY, CM) }).carry;
-    let h = `<section><h2 class="nl-h2">${n ? `${n} of 12 months end short` : 'All 12 months end above zero'}</h2><span class="nl-sub2">Fun Fund at the end of each month, ${NLFX.unit()}${H(NLFX.showing())}</span>${NLFX.chart()}</section>`;
-    h += `<div class="nl-tbl-wrap nl-block" id="nlm-fc"><table class="nl-tbl"><thead><tr><th>Month</th><th>Status</th><th class="r nl-hide">Comes in</th><th class="r nl-hide">Goes out</th><th class="r">Fun Fund</th></tr></thead><tbody>`;
+    const info = monthsInfo(), bal = NLFX.bal(), tried = !!NLFX.picked(), n = bal.filter(x => x < -0.5).length, prev = monthSum({ y:CY, m:CM, key:keyOf(CY, CM) }).carry, put = NLFX.put();
+    let h = `<div class="nlm-two"><section><h2 class="nl-h2">${n ? `${n} of 12 months end short` : 'All 12 months end above zero'}</h2><span class="nl-sub2">Fun Fund at the end of each month, ${NLFX.unit()}${H(NLFX.showing())}</span>${NLFX.chart({ press:monthPress, lit:ui().chosen })}</section><section><h2 class="nl-h2">${put[11] > 0 ? `Savings grow by ${H(money(put[11]))}` : 'Nothing is put aside yet'}</h2><span class="nl-sub2">What you put aside, adding up, ${NLFX.unit()}</span>${NLFX.chart({ sav:true, press:monthPress, lit:ui().chosen })}</section></div>`;
+    h += `<div class="nl-tbl-wrap nl-block" id="nlm-fc"><table class="nl-tbl"><thead><tr><th>Month</th><th>Status</th><th class="r nl-hide">Comes in</th><th class="r nl-hide">Goes out</th><th class="r">Fun Fund</th><th class="r">Savings</th></tr></thead><tbody>`;
     info.forEach((x, i) => {
       const low = bal[i] < -0.5, out = tried ? x.m.pureIncome - (bal[i] - (i ? bal[i - 1] : prev)) : x.m.pureExpenses + x.m.savings;
       const was = x.m.pureExpenses + x.m.savings, sub = tried && out < was - 1 ? 'Less to pay with this fix' : tried && out > was + 1 ? 'More to pay with this fix' : x.trip ? `${tripNames(x.trips)} is paid` : x.m.hasOverride ? 'Has its own changes' : '';
-      h += `<tr data-nl-row="${x.key}"><td>${NLP.cell(NLP.sap(low ? 'ruby' : 'green'), monLabel(x.key), sub)}</td><td>${low ? NLP.badge('Short', 'ruby') : ''}</td><td class="r nl-hide">${H(money(x.m.pureIncome))}</td><td class="r nl-hide">${H(money(out))}</td><td class="r${low ? ' neg' : ''}">${H(money(bal[i]))}</td></tr>`;
+      h += `<tr data-nl-row="${x.key}"><td>${NLP.cell(NLP.sap(low ? 'ruby' : 'green'), monLabel(x.key), sub)}</td><td>${low ? NLP.badge('Short', 'ruby') : ''}</td><td class="r nl-hide">${H(money(x.m.pureIncome))}</td><td class="r nl-hide">${H(money(out))}</td><td class="r${low ? ' neg' : ''}" data-l="Fun Fund">${H(money(bal[i]))}</td><td class="r nlm-sv" data-l="Savings">${H(money(put[i]))}</td></tr>`;
     });
-    return h + `</tbody></table></div><p class="nlm-foot nl-note">Goes out is costs, trips and saving. Press a month twice to open its lines.</p>`;
+    return h + `</tbody></table></div><p class="nlm-foot nl-note">Goes out is costs, trips and saving. Savings is what you put aside, adding up from ${H(monLong(info[0].key))}; what your accounts already hold is not in it. Press a month twice to open its lines.</p>`;
   }
   NLP.kpiRow('nl-money/forecast', () => {
     const M = NLFX.model(), v = NLFX.bal(), p = NLFX.picked(), C = NLP.C, n = v.filter(x => x < -0.5).length, lo = v.indexOf(Math.min(...v)), last = v.map(x => x < -0.5).lastIndexOf(true), base = Math.max(...M.months.map(m => m.sav));
-    const sav = M.months.map(m => { const c = p && p.changes.find(x => x.kind === 'set_savings' && x.month === m.key); return c ? c.amount : m.sav; }), kept = sav.filter(x => x >= base - 1).length, go = i => `NLP.choose('${PANEL}','${M.keys[i]}')`;
+    const sav = NLFX.sav(), kept = sav.filter(x => x >= base - 1).length, go = i => `NLP.choose('${PANEL}','${M.keys[i]}')`;
     return [
-      NLP.kpi({ icon:'calendar', tone:n ? 'ruby' : 'green', label:'Short months', value:`${n} of 12`, note:n ? (M.cause && M.cause.fixesAll ? 'one trip causes them' : 'the Fun Fund ends below zero') : 'every month ends above zero', noteTone:n ? 'ruby' : 'green', graphic:NLP.cells(v.map(x => x < -0.5 ? C.r : C.m)), go:go(n ? v.findIndex(x => x < -0.5) : 0) }),
-      NLP.kpi({ icon:'warning', tone:'amber', label:'Lowest month', value:monLong(M.keys[lo]), note:`${money(v[lo])} in the Fun Fund`, noteTone:v[lo] < -0.5 ? 'ruby' : 'green', graphic:NLP.spark(v, v[lo] < -0.5 ? C.r : C.g), go:go(lo) }),
-      NLP.kpi({ icon:'repeat-button', tone:'steel', label:n ? 'Back above zero' : 'Below zero', value:!n ? 'Never' : last < 11 ? monLong(M.keys[last + 1]) : 'Not this year', note:!n ? 'in the next 12 months' : last < 11 ? 'and it stays there' : 'still short after 12 months', noteTone:n && last === 11 ? 'ruby' : 'green', graphic:NLP.cells(v.map((x, i) => i <= last ? C.n : C.s)), go:last < 11 && n ? go(last + 1) : null }),
-      base > 0 ? NLP.kpi({ icon:'dollar-banknote', tone:'green', label:'Saving kept up', value:`${kept} of 12`, note:`months at ${money(base)}`, noteTone:kept < 12 ? 'amber' : 'green', graphic:NLP.cells(sav.map(x => x >= base - 1 ? C.m : C.n)), go:"NLP.to('nl-money','plan','sav')" }) : null,
+      NLP.kpi({ id:'short', icon:'calendar', tone:n ? 'ruby' : 'green', label:'Short months', value:`${n} of 12`, note:n ? (M.cause && M.cause.fixesAll ? 'one trip causes them' : 'the Fun Fund ends below zero') : 'every month ends above zero', noteTone:n ? 'ruby' : 'green', graphic:NLP.cells(v.map(x => x < -0.5 ? C.r : C.m)), go:go(n ? v.findIndex(x => x < -0.5) : 0) }),
+      NLP.kpi({ id:'low', icon:'warning', tone:'amber', label:'Lowest month', value:monLong(M.keys[lo]), note:`${money(v[lo])} in the Fun Fund`, noteTone:v[lo] < -0.5 ? 'ruby' : 'green', graphic:NLP.spark(v, v[lo] < -0.5 ? C.r : C.g), go:go(lo) }),
+      NLP.kpi({ id:'back', icon:'repeat-button', tone:'steel', label:n ? 'Back above zero' : 'Below zero', value:!n ? 'Never' : last < 11 ? monLong(M.keys[last + 1]) : 'Not this year', note:!n ? 'in the next 12 months' : last < 11 ? 'and it stays there' : 'still short after 12 months', noteTone:n && last === 11 ? 'ruby' : 'green', graphic:NLP.cells(v.map((x, i) => i <= last ? C.n : C.s)), go:last < 11 && n ? go(last + 1) : null }),
+      base > 0 ? NLP.kpi({ id:'kept', icon:'dollar-banknote', tone:'green', label:'Saving kept up', value:`${kept} of 12`, note:`months at ${money(base)}`, noteTone:kept < 12 ? 'amber' : 'green', graphic:NLP.cells(sav.map(x => x >= base - 1 ? C.m : C.n)), go:"NLP.to('nl-money','plan','sav')" }) : null,
     ];
   });
 
@@ -937,13 +942,14 @@
   NLM.askYear = () => { const st = ui(); st.askYear = !st.askYear; NLP.renderPage(PANEL); if(st.askYear) setTimeout(() => document.getElementById('nlm-year')?.focus(), 0); };
   NLM.openYear = y => { const st = ui(); st.askYear = false; st.chosen = String(y); if(st.open !== String(y)){ st.open = null; openRow(String(y)); } else NLP.renderPage(PANEL); setTimeout(() => document.querySelector(`#nlm-yr [data-nl-row="${y}"]`)?.scrollIntoView({ block:'start' }), 0); };
   const hasPlan = NLM.hasPlan = () => [].concat(state.baseIncome || [], state.baseExpenses || []).some(x => Number(x && x.amount) > 0);
+  NLM.yearsNow = () => yearsModel();
   NLP.kpiRow('nl-money/years', () => {
     const { rows, retireYear } = yearsModel(), C = NLP.C; if(!rows.length) return [];
     if(!hasPlan()) return [NLP.kpi({ icon:'inbox-tray', tone:'amber', label:'Years that fit', value:'Not known', note:'add what comes in and your costs', noteTone:'amber', graphic:NLP.track([0, C.g]), go:'NLM.addLine()' }), NLP.kpi({ icon:'footprints', tone:'steel', label:'Until you retire', value:`${retireYear - CY} years`, note:String(retireYear), graphic:NLP.track([0, C.s]) })];
     const bad = rows.filter(r => r.net < 0), ok = rows.length - bad.length, left = retireYear - CY, age = Number(state.currentAge) || 0, ra = Number(state.retirementAge) || 0, go = y => `NLP.choose('${PANEL}','${y}')`, firstOk = rows.find(r => r.net >= 0);
     return [
-      NLP.kpi({ icon:'check-mark-button', tone:'green', label:'Years that fit', value:`${ok} of ${rows.length}`, note:'until you retire', noteTone:ok ? 'green' : 'ruby', graphic:NLP.cells(rows.map(r => r.net < 0 ? C.r : C.m)), go:firstOk && go(firstOk.year) }),
-      NLP.kpi({ icon:'warning', tone:bad.length ? 'ruby' : 'green', label:'Short years', value:bad.length ? String(bad.length) : 'None', note:bad.length ? (bad.length === 1 ? `${bad[0].year}, ${bad[0].net + bad[0].trips >= 0 ? 'because of trips' : 'more goes out'}` : `the first is ${bad[0].year}`) : 'every year has money left', noteTone:bad.length ? 'ruby' : 'green', graphic:NLP.track([bad.length / rows.length * 100, C.r]), go:bad[0] && go(bad[0].year) }),
+      NLP.kpi({ id:'years', icon:'check-mark-button', tone:'green', label:'Years that fit', value:`${ok} of ${rows.length}`, note:'until you retire', noteTone:ok ? 'green' : 'ruby', graphic:NLP.cells(rows.map(r => r.net < 0 ? C.r : C.m)), go:firstOk && go(firstOk.year) }),
+      NLP.kpi({ id:'yshort', icon:'warning', tone:bad.length ? 'ruby' : 'green', label:'Short years', value:bad.length ? String(bad.length) : 'None', note:bad.length ? (bad.length === 1 ? `${bad[0].year}, ${bad[0].net + bad[0].trips >= 0 ? 'because of trips' : 'more goes out'}` : `the first is ${bad[0].year}`) : 'every year has money left', noteTone:bad.length ? 'ruby' : 'green', graphic:NLP.track([bad.length / rows.length * 100, C.r]), go:bad[0] && go(bad[0].year) }),
       NLP.kpi({ icon:'footprints', tone:'steel', label:'Until you retire', value:left === 1 ? '1 year' : `${left} years`, note:`${retireYear}, at ${ra}`, graphic:NLP.track([ra > 0 ? age / ra * 100 : 0, C.s]), go:go(retireYear) }),
     ];
   });
@@ -1103,7 +1109,12 @@
     host.innerHTML = `<div class="nl-wrap">${NLP.head({ title:'Money', tabs:[{ key:tab, on:true }], actions, panel:PANEL })}${body}<input type="file" id="nlm-file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden onchange="NLM.fileChosen(this)"></div>`;
     const wrap = host.querySelector('.nl-tbl-wrap');
     if(tab === 'plan') NLP.rows(wrap, PANEL, id => { const g = NLM._groups[id], r = NLM._rows[id]; if(/^t:/.test(id)) NLM.toTrip(id); else if(g) NLM.group(id); else if(r && (r.kind === 'line' || r.kind === 'savings')) openRow(id); });
-    if(tab === 'forecast') NLP.rows(wrap, PANEL, id => NLM.goMonth(id));
+    if(tab === 'forecast'){
+      NLP.rows(wrap, PANEL, id => NLM.goMonth(id));
+      // A row pressed: the same month lights up in the two charts.
+      const lit = st.chosen, light = () => { if(st.tab !== 'forecast' || st.chosen === lit) return; NLP.renderPage(PANEL); const r = document.querySelector(`#nlm-fc [data-nl-row="${st.chosen}"]`); if(r) r.focus({ preventScroll:true }); };
+      ['click','keydown'].forEach(ev => wrap.addEventListener(ev, light));
+    }
     if(tab === 'years') NLP.rows(wrap, PANEL, id => openRow(id));
     if(tab === 'bank' && wrap) NLP.rows(wrap, PANEL, id => openRow(id));
     if(tab === 'history' && wrap) NLP.rows(wrap, PANEL, null);
@@ -1174,11 +1185,12 @@
   }
   function overviewForecast(){
     const info = monthsInfo(), x = info.find(z => z.key === ui().chosen), bal = NLFX.bal();
-    if(!x || bal[x.i] < -0.5 || NLFX.picked()) return NLFX.panel();
+    if(!x) return NLFX.panel();
+    if(bal[x.i] < -0.5 || NLFX.picked()){ const o = NLFX.panel(); o.graphic = NLP.receipt([[`Fun Fund, end of ${monLong(x.key)}`, bal[x.i]], ['Savings so far', NLFX.put()[x.i]]]) + `<div style="margin-top:14px">${o.graphic}</div>`; return o; }
     const rows = [['Comes in', x.m.pureIncome], ['Costs and trips', -x.m.pureExpenses], ['Saving', -x.m.savings]], c = (x.carryIn ? Number(x.carryIn.amount) || 0 : 0) - (x.carry ? Number(x.carry.amount) || 0 : 0);
-    if(c) rows.push([c > 0 ? 'Left over from the month before' : 'The gap from the month before', c]); rows.push(['Fun Fund at the end', x.bal]);
+    if(c) rows.push([c > 0 ? 'Left over from the month before' : 'The gap from the month before', c]); rows.push(['Fun Fund at the end', x.bal]); const put = NLFX.put()[x.i];
     const n = NLFX.model().shorts.length;
-    return { headline:`${monLong(x.key)} ends above zero.`, graphic:NLP.receipt(rows, true) + (n ? `<div class="nl-inrow" style="margin-top:12px">${NLP.link('See ways to fix the short months', `NLP.choose('${PANEL}','${NLFX.model().shorts[0].key}')`)}</div>` : ''), groups:[], button:{ label:`Open ${monLong(x.key)}’s lines`, onclick:`NLM.goMonth('${x.key}')` } };
+    return { headline:`${monLong(x.key)} ends above zero.`, graphic:NLP.receipt(rows, true) + `<p class="nl-say" style="margin-top:12px">Savings so far: ${H(money(put))}, put aside since ${H(monLong(info[0].key))}.</p>` + (n ? `<div class="nl-inrow" style="margin-top:12px">${NLP.link('See ways to fix the short months', `NLP.choose('${PANEL}','${NLFX.model().shorts[0].key}')`)}</div>` : ''), groups:[], button:{ label:`Open ${monLong(x.key)}’s lines`, onclick:`NLM.goMonth('${x.key}')` } };
   }
   function overviewYears(){
     if(ui().open && /^\d{4}$/.test(String(ui().open)) && document.getElementById('nlm-yamt-sav')) return yearEditOverview(+ui().open);
@@ -1251,6 +1263,9 @@
 #panel-nl-money .nlm-mon .nl-gp:disabled { color:var(--nl-edge); cursor:default; background:var(--nl-pill); }
 #panel-nl-money .nlm-mon-l { font:500 13px var(--nl-sans); white-space:nowrap; min-width:64px; text-align:center; font-variant-numeric:tabular-nums; }
 #panel-nl-money .nl-head { flex-wrap:nowrap; }
+#panel-nl-money .nlm-two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 36px; } @container (max-width:760px){ #panel-nl-money .nlm-two { grid-template-columns:minmax(0,1fr); } }
+#panel-nl-money .nlm-sv { color:#48639A; font-weight:500; } #panel-nl-money #nlm-fc th.r + th.r, #panel-nl-money #nlm-fc td.r + td.r { padding-left:16px; }
+html.nl.nl-phone #panel-nl-money #nlm-fc td[data-l]::before { content:attr(data-l) ' '; color:var(--nl-detail); font-weight:400; }
 #panel-nl-money .nl-head .nl-tabs-row { flex:1 1 auto; }
 #panel-nl-money .nlm-was { color:var(--nl-detail); font-size:13px; }
 #panel-nl-money .nlm-savehint { margin:0 8px 0 0; }

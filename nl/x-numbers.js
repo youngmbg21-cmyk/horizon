@@ -1,0 +1,119 @@
+/* ══ NEW LOOK (L+S) · The key numbers, for Today › Brain and Today › Terminal ═
+   One list of every key number (KPI): its name, value and words come from the
+   very same cards the pages show (NLP.cardsOf), so the two tabs can never say
+   something else than the page. Here only the details are added: a sentence, a
+   few lines, and which other numbers it is connected to.
+     NLK.list()        the numbers, worked out once and kept until the plan changes
+     NLK.panel(k, …)   the side panel of one number
+     NLK.open(id)      the page the number lives on, with its line chosen
+   Reads only. Nothing here changes the plan. Design rules: docs/LS-DESIGN.md. */
+(function(){
+  'use strict';
+  if(!window.NLX || !NLP.cardsOf) return;
+  const K = window.NLK = {}, H = NLP.h, X = NLX;
+  const num = v => Number(v) || 0, M = v => NLP.money(Math.round(num(v))), MS = v => NLP.moneyShort(num(v)), pct = (a, b) => b > 0 ? Math.round(a / b * 100) : 0;
+  const mon = k => NLFX.monthLong(k), many = (n, a, b) => n === 1 ? a : b, cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // The parts of the plan: name, colour on the dark screen, page.
+  K.AREAS = {
+    ret:['Retirement', '#AC9CFA', 'nl-future', 'runway'], mon:['This month', '#62D291', 'nl-money', 'plan'], nxt:['Next 12 months', '#E0CB8F', 'nl-money', 'forecast'], sav:['Saving', '#38CDB8', 'nl-money', 'plan'],
+    yrs:['Years ahead', '#86B8EA', 'nl-money', 'years'], acc:['Accounts', '#F2B24C', 'nl-future', 'accounts'], trp:['Trips', '#F09274', 'nl-plans', 'trips'], wal:['Life wall', '#A7E8D8', 'nl-future', 'wall'], plc:['Places', '#E4ECEA', 'nl-plans', 'places'] };
+  // id: area, the page its card is on, connected to.
+  const MAP = {
+    odds:['ret', 'nl-future/runway', ['lasts','pens','big','save']], lasts:['ret', 'nl-future/runway', ['odds','big']], work:['ret', 'nl-future/runway', ['odds','years']],
+    cost:['mon', 'nl-money/plan', ['left','save']], trip:['mon', 'nl-money/plan', ['short','low','nofit','left']], left:['mon', 'nl-money/plan', ['trip','cost','low']],
+    short:['nxt', 'nl-money/forecast', ['trip','low','back','yshort']], low:['nxt', 'nl-money/forecast', ['short','trip']], back:['nxt', 'nl-money/forecast', ['short','kept']],
+    save:['sav', 'nl-money/plan', ['kept','big','odds']], kept:['sav', 'nl-money/forecast', ['save','back']],
+    years:['yrs', 'nl-money/years', ['yshort','work']], yshort:['yrs', 'nl-money/years', ['short','trip','years']],
+    big:['acc', 'nl-future/accounts', ['save','odds','add']], add:['acc', 'nl-future/accounts', ['big','save']], pens:['acc', 'nl-future/accounts', ['odds','lasts']],
+    done:['trp', 'nl-plans/trips', ['nofit']], nofit:['trp', 'nl-plans/trips', ['trip','short']],
+    wall:['wal', 'nl-future/wall', ['odds','years']], fit:['plc', 'nl-plans/places', ['cheap','odds']], cheap:['plc', 'nl-plans/places', ['fit']] };
+  K.IDS = Object.keys(MAP);
+  const NAME = { done:'Trips done', add:'Accounts added to', years:'Years that fit' };
+
+  // What is said about each number: { head, bar:[filled, of], rows:[[name, value]] }.
+  const TELL = {
+    odds(c, d){ const p = d.f.pct, L = d.f.lifeExp; if(p == null) return { head:'Your odds are not known yet.', rows:[['Missing', 'What you will spend when retired']] };
+      return { head:`${p} of 100 futures last to ${L}.`, bar:[p, 100], rows:[['Tried', '100 different futures'], ['Money runs out in', `${100 - p} of them`]].concat(d.pens ? [['Pensions counted', String(d.pens)]] : [['Not counted yet', 'Your pensions']]) }; },
+    lasts(c, d){ const out = d.f.runout && d.f.runout < d.f.lifeExp; return { head:out ? `Your money runs out at ${d.f.runout}.` : 'Your money outlives the plan.', bar:[out ? Math.max(0, d.f.runout - d.f.retAge) : 1, out ? Math.max(1, d.f.lifeExp - d.f.retAge) : 1], rows:[['The plan runs until', `Age ${d.f.lifeExp}`], out ? ['Years too few', String(d.f.lifeExp - d.f.runout)] : [`Left at ${d.f.lifeExp}`, MS(d.f.atEnd)], ['When you stop work', MS(d.f.atRet)]] }; },
+    work(c, d){ const y = Math.max(0, d.f.retAge - d.f.cur); return { head:y ? `${y} ${many(y, 'year', 'years')} until you stop.` : 'You have stopped working.', bar:[d.f.cur, d.f.retAge], rows:[['You are', String(d.f.cur)], ['You stop at', `${d.f.retAge}, in ${CY + y}`]] }; },
+    cost(c, d){ const t = d.m.t, big = d.m.rows.filter(r => r.kind === 'line' && r.list === 'expenses').sort((a, b) => b.amount - a.amount)[0]; return { head:`Costs take ${c.value} of what comes in.`, bar:[pct(t.cost - t.trips, t.inc), 100], rows:[['Comes in', M(t.inc)], ['Costs', M(t.cost - t.trips)]].concat(big ? [['Biggest line', big.name]] : []) }; },
+    trip(c, d){ const t = d.m.t, ts = d.m.trips; return { head:`${ts.length > 1 ? 'Trips take' : 'One trip takes'} ${c.value} of what comes in in ${mon(d.m.v.key)}.`, bar:[pct(t.trips, t.inc), 100], rows:ts.map(x => [x.name, M(x.total)]).concat([['Paid', `In ${mon(d.m.v.key)}, just once`]]) }; },
+    left(c, d){ const t = d.m.t, n = mon(d.m.v.key); return { head:t.left < 0 ? `${n} spends more than comes in.` : `${n} leaves ${M(t.left)} for fun.`, bar:[t.left < 0 ? 100 : pct(t.left, t.inc), 100], rows:[['Goes out', M(t.cost + t.sav)], ['Comes in', M(t.inc)], ['Fun Fund after', M(t.end)]] }; },
+    short(c, d){ const x = d.x, n = x.shorts.length, last = n ? x.shorts[n - 1].key : ''; const o = n && x.options.slice().sort((a, b) => a.shorts - b.shorts)[0];
+      return { head:n ? `${n} of 12 months ${many(n, 'ends', 'end')} short.` : 'No month ends short.', bar:[n, 12], rows:n ? [['Short', n === 1 ? mon(last) : `${mon(x.shorts[0].key)} to ${mon(last)}`]].concat(x.cause ? [['Cause', x.cause.name]] : [], o ? [['A way out', o.label]] : []) : [['Lowest month', `${mon(x.keys[x.lo])}, ${M(x.bal[x.lo])}`]] }; },
+    low(c, d){ const x = d.x, i = x.lo; return { head:`${mon(x.keys[i])} is the lowest point.`, bar:[1, 12], rows:[0, 1, 2].filter(j => i + j < 12).map(j => [mon(x.keys[i + j]), M(x.bal[i + j])]) }; },
+    back(c, d){ const x = d.x, i = x.bal.map(v => v < -0.5).lastIndexOf(true); if(i < 0) return { head:'The Fun Fund never goes below zero.', bar:[12, 12], rows:[['Lowest month', `${mon(x.keys[x.lo])}, ${M(x.bal[x.lo])}`]] };
+      if(i === 11) return { head:'Still short after 12 months.', bar:[0, 12], rows:[[mon(x.keys[11]), M(x.bal[11])]] };
+      return { head:`${mon(x.keys[i + 1])} is back above zero.`, bar:[11 - i, 12], rows:[[mon(x.keys[i + 1]), M(x.bal[i + 1])], [mon(x.keys[11]), M(x.bal[11])]] }; },
+    save(c, d){ const t = d.m.t; return { head:`You save ${c.value} of what comes in.`, bar:[pct(t.sav, t.inc), 100], rows:[['Each month', M(t.sav)], ['The next 12 months', M(d.put)]] }; },
+    kept(c, d){ const b = Math.max(...d.x.months.map(m => m.sav)), n = d.x.months.filter(m => m.sav >= b - 1).length; return { head:n === 12 ? 'Saving holds all year.' : `Saving is lower in ${12 - n} ${many(12 - n, 'month', 'months')}.`, bar:[n, 12], rows:[['Months kept', n === 12 ? 'All 12' : `${n} of 12`], ['Put aside in 12 months', M(d.put)]] }; },
+    years(c, d){ const r = d.y, ok = r.filter(x => x.net >= 0), bad = r.filter(x => x.net < 0); return { head:`${ok.length} of ${r.length} years fit.`, bar:[ok.length, r.length], rows:(ok.length ? [['From', String(ok[0].year)], ['Until', String(ok[ok.length - 1].year)]] : []).concat(bad.length ? [['Short', bad.slice(0, 3).map(x => x.year).join(', ') + (bad.length > 3 ? ' and more' : '')]] : []) }; },
+    yshort(c, d){ const r = d.y, bad = r.filter(x => x.net < 0), a = bad[0]; return a ? { head:bad.length === 1 ? `Only ${a.year} runs short.` : `${bad.length} years run short.`, bar:[bad.length, r.length], rows:[[bad.length === 1 ? 'Year' : 'First', String(a.year)], ['Short by', M(-a.net)], ['Cause', a.net + num(a.trips) >= 0 ? 'Trips' : 'More goes out than comes in']] } : { head:'No year runs short.', bar:[0, r.length], rows:[['Years until you retire', String(r.length)]] }; },
+    big(c, d){ const p = d.p, b = p[0]; return b && b.then > 0 ? { head:`${b.name} becomes the biggest part.`, bar:[b.share, 100], rows:[[`At ${d.f.retAge}`, MS(b.then)], ['Gets each month', b.add > 0 ? M(b.add) : 'Nothing'], ['Accounts in all', String(p.length)]] } : { head:'No account has money in it yet.', rows:[['Next step', 'Add an account']] }; },
+    add(c, d){ const n = d.p.filter(x => x.add > 0).length; return { head:`${n} of ${d.p.length} accounts ${many(n, 'gets', 'get')} money each month.`, bar:[n, d.p.length], rows:[['Get money', String(n)], ['Grow on their own', String(d.p.length - n)]] }; },
+    pens(c, d){ return d.pens ? { head:`${d.pens} ${many(d.pens, 'pension is', 'pensions are')} counted.`, bar:[1, 1], rows:[['Pays', c.note]] } : { head:'No pension is counted yet.', bar:[0, 1], rows:[['Effect', 'Your odds are likely better'], ['Next step', 'Bring in minPension']] }; },
+    done(c, d){ const l = d.t.filter(x => x.s.key === 'done'); return { head:l.length ? `${l.length} ${many(l.length, 'trip is', 'trips are')} behind you.` : 'No trip is done yet.', bar:[l.length, d.t.length], rows:l.slice(0, 4).map(x => [x.t.name || 'A trip', M(x.total)]) }; },
+    nofit(c, d){ const bad = d.t.filter(x => x.s.key === 'nofit'), b = bad[0]; return b ? { head:bad.length === 1 ? 'One trip does not fit.' : `${bad.length} trips do not fit.`, bar:[bad.length, d.t.length], rows:bad.length > 1 ? bad.slice(0, 4).map(x => [x.t.name, M(x.total)]) : [['In all', M(b.total)]].concat((b.t.expenses || []).filter(e => num(e.amount) > 0).slice(0, 4).map(e => [`${e.name || 'Cost'}${e.date ? ', ' + mon(e.date) : ''}`, M(e.amount)])) } : { head:'The Fun Fund pays for every trip.', bar:[0, d.t.length], rows:[['Trips in all', String(d.t.length)]] }; },
+    wall(c, d){ const [a, b] = K.of(c.value) || [0, 0]; return { head:a === b ? 'Every part of your life holds.' : `${cap(c.note.replace(/^hold, /, ''))}.`, bar:[a, b], rows:[['Hold', String(a)], ['To watch', String(b - a)]] }; },
+    fit(c, d){ const l = d.l, n = l.filter(p => p.verdict === 'feasible').length; return { head:n === l.length ? 'Every place you compare fits.' : `${n} of ${l.length} places fit.`, bar:[n, l.length], rows:[['Compared', String(l.length)], ['Fit', n === l.length ? 'All of them' : String(n)]] }; },
+    cheap(c, d){ const l = d.l.slice().sort((a, b) => a.ratio - b.ratio), a = l[0], z = l[l.length - 1], p = x => `${Math.round(Math.max(0, x.ratio) * 100)}%`; return { head:`${a.name} leaves you the most.`, bar:[Math.round(a.ratio * 100), 100], rows:[[`${a.name} takes`, p(a)]].concat(l.length > 1 ? [[`${z.name} takes`, p(z)]] : []) }; },
+  };
+  K.of = v => { const m = /^(\d+) of (\d+)$/.exec(v || ''); return m ? [+m[1], +m[2]] : null; };
+
+  // ── The list ─────────────────────────────────────────────────────────────
+  const sig = () => JSON.stringify(X.PLAN_FIELDS.map(f => state[f]).concat([state.currency, state.displayMode, state.places || null, state.retireLocations || null, CY, CM]));
+  // The cards as they stand in the plan: this month, and no way out being tried.
+  K.plain = function(fn){
+    const m = NLP.ui('nl-money'), f = NLP.ui('fix'), ym = m.ym, pick = f.pick; m.ym = 0; f.pick = null;
+    try { return fn(); } finally { m.ym = ym; f.pick = pick; }
+  };
+  let kept = { sig:null, list:[] };
+  K.list = function(){
+    const s = sig(); if(kept.sig === s) return kept.list;
+    const list = K.plain(() => {
+      const cards = {}; [...new Set(K.IDS.map(id => MAP[id][1]))].forEach(p => NLP.cardsOf(p).forEach(c => { if(c.id && !cards[c.id]) cards[c.id] = c; }));
+      const get = (fn, dflt) => { try { return fn() || dflt; } catch(_){ return dflt; } };
+      const f = X.figNow(), x = NLFX.model(), d = { f, x, m:NLM.monthNow(), y:get(() => NLM.yearsNow().rows, []), t:get(() => NLP.tripList(), []), p:get(() => NLP.potList(), []), l:get(() => NLP.placeList(), []), pens:(f.pensions || []).filter(p => p.monthly > 0).length, put:x.months.reduce((t, m) => t + m.sav, 0) };
+      return K.IDS.filter(id => cards[id]).map(id => { const c = cards[id], a = MAP[id]; let t = {}; try { t = TELL[id](c, d); } catch(err){ console.warn('[nl] number', id, err); }
+        return { id, area:a[0], page:a[1], to:a[2], name:NAME[id] || c.label, val:c.value, words:c.note || '', tone:c.noteTone === 'ruby' ? 'ruby' : c.noteTone === 'amber' ? 'amber' : '', head:t.head || `${c.label}: ${c.value}`, bar:t.bar || null, rows:t.rows || [], go:c.go || '' }; });
+    });
+    list.forEach(k => { k.to = k.to.filter(id => list.some(z => z.id === id)); });
+    kept = { sig:s, list }; return list;
+  };
+
+  // ── The side panel, shared by the two tabs ───────────────────────────────
+  const BAR = { ruby:'#C2453B', amber:'#E8B45A', '':'#3B8C63' };
+  K.strip = (bar, tone) => { if(!bar || !(bar[1] > 0)) return ''; const m = Math.min(bar[1], 26), f = Math.round(Math.min(1, bar[0] / bar[1]) * m); return `<div class="nlk-g" aria-hidden="true">${Array.from({ length:m }, (_, i) => `<i${i < f ? ` style="background:${BAR[tone || '']}"` : ''}></i>`).join('')}</div>`; };
+  K.dot = c => `<i class="nlk-d" style="background:${c}"></i>`;
+  // One line that chooses another number.
+  K.row = (id, name, val, tone, dot) => `<button type="button" class="nl-opt nlk-r" onclick="NLK.pick('${id}')"><span>${dot || ''}${H(name)}</span>${tone ? NLP.badge(val, tone) : `<em>${H(val)}</em>`}</button>`;
+  K.rows = (title, html) => html ? `<div class="nl-grp"><h4>${H(title)}</h4>${html}</div>` : '';
+  K.facts = rows => `<div class="nlk-f">${rows.map(r => `<div class="nl-rc"><span>${H(r[0])}</span><span>${H(r[1])}</span></div>`).join('')}</div>`;
+  K.big = (val, words, tone) => `<div class="nlk-big">${H(val)}</div><div class="nlk-w ${tone || 'green'}">${H(words)}</div>`;
+  // Press a number: whichever of the two tabs is open chooses it and shows it at the side.
+  K.pick = function(id){
+    const u = NLP.ui('nl-today'); u.chosen = id || null; u.pressed = null;
+    if(window.nlFace && nlFace() === 'chat') nlFlip('overview'); else if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); else NLP.refreshPanel();
+    const t = K.tabs[u.tab]; if(t) t(id || null);
+  };
+  K.tabs = {};
+  // Open the page of a number, on its line where it has one.
+  K.open = function(id, page){
+    const k = K.list().find(x => x.id === id), at = (page || (k && k.page) || '').split('/'); if(!at[0]) return;
+    if(at[0] === 'nl-money') NLP.ui('nl-money').ym = 0;
+    NLP.view(at[0], at[1]);
+    const go = !page && k && /^(NLP\.choose|NLPplans\.choose|NLF\.pickAcc)\('/.test(k.go) ? k.go : ''; if(go) try { new Function(go)(); } catch(_){}
+  };
+
+  NLP.css('nlk-css', `
+html.nl .nl-side .nlk-g { display:flex; gap:2px; height:20px; margin:12px 0 14px; } html.nl .nl-side .nlk-g i { flex:1; border-radius:2px; background:#E1E1E6; }
+html.nl .nl-side .nlk-big { font:500 32px/1.12 var(--nl-serif); letter-spacing:-.01em; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+html.nl .nl-side .nlk-w { font-size:13.5px; font-weight:500; margin:3px 0 10px; color:#23714D; } html.nl .nl-side .nlk-w.ruby { color:#8F2A22; } html.nl .nl-side .nlk-w.amber { color:#8A5A0A; }
+html.nl .nlk-d { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; flex:none; box-shadow:0 0 0 1px rgba(17,17,19,.14); }
+html.nl .nl-side .nlk-r { align-items:center; } html.nl .nl-side .nlk-r > span:first-child { min-width:0; font-weight:500; } html.nl .nl-side .nlk-r em { font-style:normal; color:var(--nl-detail); text-align:right; }
+html.nl .nl-side .nlk-at { font-size:13px; color:var(--nl-detail); font-weight:500; margin:0 0 6px; display:flex; align-items:center; }
+html.nl .nl-side .nlk-f + .nl-grp, html.nl .nl-side .nl-grp:has(> .nlk-r), html.nl .nl-side .nl-grp:has(> .nlk-f) { margin-top:16px; }
+html.nl .nl-side .nlk-f .nl-rc > span:first-child { color:var(--nl-quiet); } html.nl .nl-side .nlk-f .nl-rc > span:last-child { text-align:right; white-space:normal; font-weight:500; }
+`);
+})();

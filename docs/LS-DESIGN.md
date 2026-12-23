@@ -37,6 +37,7 @@ From top to bottom, every list or work page has the same parts, in this order:
 1. **The top bar** (app-wide): back arrow ‹, app name, where you are. Dark or white, one per app.
 2. **The page head** — ONE row: the page's title (serif, calm), then tabs with counts, then the page's
    actions grouped at the right. No sentence explaining the page under the title. No banner.
+   The head stays in place on every page; the rest scrolls under it.
 3. **Tabs with counts**: `All 12 · Needs you 3 · Late 1 · Done 8`. The chosen tab is dark text with a thin
    underline (or a white pill on a grey track when it is a switch between views). A tab that narrows the list
    wears the filter colour. A tab with 0 is hidden unless it is the chosen one.
@@ -81,7 +82,9 @@ data).
 
 ## 4. The visual rules
 
-**Colour.** One look, no dark mode unless the product needs it.
+**Colour.** One look, no dark mode unless the product needs it. Two screens are dark on purpose: Today › Brain and
+Today › Terminal. Only the screen inside the page is dark; the head and the side panel stay white. Nothing in
+them moves unless the person asks.
 - Ground (page background): `#F5F5F7`. Surfaces: white. Ink (text): `#1D1D1F`. Quiet text: `#4B4B50`.
   Detail grey: `#6A6A6F`. Dividers: `#E6E6EA`. Field edges: `#D1D1D6`.
 - ONE accent for links and focus: a deep green (`#087363`). Links are underlined, green.

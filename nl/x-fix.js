@@ -89,9 +89,13 @@
   // The months as shown now: the plan, or the way out being tried.
   F.bal = () => { const p = F.picked(); return p ? p.bal : F.model().bal; };
   F.shorts = () => shortsOf(F.bal());
+  // Savings: what is put aside each month, and adding up from the first month shown. The accounts' own money is not in it.
+  const sumUp = a => { let t = 0; return a.map(x => t += x); };
+  F.sav = () => { const p = F.picked(); return F.model().months.map(m => { const c = p && p.changes.find(x => x.kind === 'set_savings' && x.month === m.key); return c ? num(c.amount) : m.sav; }); };
+  F.put = () => sumUp(F.sav());
   F.pick = id => { st().pick = id || null; if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); NLP.rerender();
     // "Watch the chart": on a small screen it sits under the list, so bring the whole chart into view.
-    const ch = document.querySelector('.panel.active .nl-bars'), c = ch && ch.closest('.content'); if(!ch || !c) return; const r = ch.getBoundingClientRect(), b = c.getBoundingClientRect(); if(r.bottom > b.bottom || r.top < b.top) c.scrollTop += r.bottom - b.bottom + 24; };
+    const ch = document.querySelector('.panel.active .nl-bars'), c = ch && ch.closest('.content'); if(!ch || !c) return; const r = ch.getBoundingClientRect(), b = c.getBoundingClientRect(); if(r.bottom > b.bottom || r.top < b.top + NLP.headH()) c.scrollTop += r.bottom - b.bottom + 24; };
   F.prepare = function(){
     const p = F.picked(); if(!p) return;
     const r = NLP.propose(p.label + '.', clone(p.changes));
@@ -100,10 +104,13 @@
 
   // ── The chart: the Fun Fund at the end of each month ──────────────────────
   const k = v => { const r = (typeof rate === 'function' ? Number(rate()) : 1) || 1, x = v * r / 1000; return (x < 0 ? '−' : '') + (Math.abs(x) < 10 && Math.round(x * 10) % 10 ? Math.abs(x).toFixed(1) : Math.abs(Math.round(x)).toLocaleString('en-GB').replace(/,/g, '\u00a0')) + 'k'; };
-  F.chart = function(){
-    const M = F.model(), p = F.picked(), v = F.bal(), max = Math.max(1, ...v, ...M.bal) , min = Math.min(0, ...v, ...M.bal), span = (max - min) || 1, y = x => (max - x) / span * 100;
-    return `<div class="nl-bars" role="img" aria-label="The Fun Fund at the end of each month; ${shortsOf(v)} of 12 below zero">${v.map((x, i) => { const neg = x < -0.5, top = y(Math.max(x, 0)), hgt = Math.max(1.2, Math.abs(x) / span * 100), lab = neg || i === 11 || (p && p.at === i);
-      return `<div data-tip="${H(`${long(M.keys[i])} ${M.keys[i].slice(0, 4)}\nFun Fund: ${money(x)}${p ? `\nWithout this fix: ${money(M.bal[i])}` : ''}`)}"><span class="p"><u style="top:${y(0)}%"></u><i class="${neg ? 'lo' : ''}" style="top:${top}%;height:${hgt}%"></i>${lab ? `<em class="${neg ? 'neg' : ''}" style="${neg ? `top:${top + hgt}%` : `bottom:${100 - top}%`}">${k(x)}</em>` : ''}</span><span class="m">${H(NLP.monthShort(M.keys[i]))}</span></div>`; }).join('')}</div>`;
+  // o.sav: the savings instead (what is put aside, adding up). o.press(key) makes each month a button; o.lit is the month chosen.
+  F.chart = function(o){
+    o = o || {};
+    const M = F.model(), p = F.picked(), sav = !!o.sav, v = sav ? F.put() : F.bal(), was = sav ? sumUp(M.months.map(m => m.sav)) : M.bal, max = Math.max(1, ...v, ...was) , min = Math.min(0, ...v, ...was), span = (max - min) || 1, y = x => (max - x) / span * 100;
+    const name = sav ? 'Savings so far' : 'Fun Fund', tag = o.press ? 'button' : 'div';
+    return `<div class="nl-bars${sav ? ' sav' : ''}" role="${o.press ? 'group' : 'img'}" aria-label="${sav ? 'What you put aside, adding up month by month' : `The Fun Fund at the end of each month; ${shortsOf(v)} of 12 below zero`}">${v.map((x, i) => { const neg = x < -0.5, top = y(Math.max(x, 0)), hgt = Math.max(1.2, Math.abs(x) / span * 100), on = o.lit === M.keys[i], lab = neg || i === 11 || (p && p.at === i) || on;
+      return `<${tag}${o.press ? ` type="button" class="b${on ? ' on' : ''}" aria-pressed="${on}" aria-label="${H(`${long(M.keys[i])}: ${money(x)}`)}" onclick="${H(o.press(M.keys[i]))}"` : ''} data-tip="${H(`${long(M.keys[i])} ${M.keys[i].slice(0, 4)}\n${name}: ${money(x)}${p ? `\nWithout this fix: ${money(was[i])}` : ''}`)}"><span class="p"><u style="top:${y(0)}%"></u><i class="${neg ? 'lo' : ''}" style="top:${top}%;height:${hgt}%"></i>${lab ? `<em class="${neg ? 'neg' : ''}" style="${neg ? `top:${top + hgt}%` : `bottom:${100 - top}%`}">${k(x)}</em>` : ''}</span><span class="m">${H(NLP.monthShort(M.keys[i]))}</span></${tag}>`; }).join('')}</div>`;
   };
   F.unit = () => 'thousand ' + ({ SEK:'kr', USD:'dollars', EUR:'euro', KES:'shillings' }[state.currency] || state.currency);
   F.showing = () => { const p = F.picked(); return p ? `. Showing: ${p.label}` : ''; };
@@ -138,6 +145,8 @@
 .nl-bars u { position:absolute; left:calc(clamp(4px,.9cqw,16px) / -2); right:calc(clamp(4px,.9cqw,16px) / -2); border-top:1px solid #B9BBC4; }
 .nl-bars i { position:absolute; left:0; right:0; background:#2C8875; border-radius:3px 3px 0 0; } .nl-bars i.lo { background:#C2453B; border-radius:0 0 3px 3px; }
 .nl-bars em { position:absolute; left:-8px; right:-8px; text-align:center; font:500 12px/16px var(--nl-sans); color:#23714D; white-space:nowrap; font-variant-numeric:tabular-nums; } .nl-bars em.neg { color:#8F2A22; }
+.nl-bars.sav i { background:#6F86BF; } .nl-bars.sav em { color:#48639A; }
+.nl-page .nl-bars > .b { display:flex; flex-direction:column; min-width:0; border:0; background:transparent; padding:0; margin:0; font:inherit; color:inherit; cursor:pointer; border-radius:6px; } .nl-page .nl-bars > .b:hover { background:#EEF8F4; } .nl-page .nl-bars > .b.on { background:var(--nl-chosen); } .nl-page .nl-bars > .b.on .m { color:var(--nl-ink); font-weight:600; }
 .nl-bars .m { text-align:center; font-size:12px; color:var(--nl-detail); }
 @container (max-width:560px){ .nl-bars em { font-size:11px; } .nl-bars .m { font-size:11px; } }
 `);

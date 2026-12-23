@@ -561,7 +561,7 @@
   function retireKpis(){
     const cur = Number(state.currentAge) || 0, ra = Number(state.retirementAge) || 0, left = Math.max(0, ra - cur);
     return [NLP.kpis.odds("NLP.view('nl-future','change')"), NLP.kpis.lasts("NLP.view('nl-future','runway')"),
-      NLP.kpi({ icon:'footprints', tone:'steel', label:'Work left', value:left ? `${left} ${left === 1 ? 'year' : 'years'}` : 'None', note:left ? `from age ${cur}` : 'you have retired', graphic:NLP.track([ra ? cur / ra * 100 : 0, NLP.C.s]), go:"NLY.pick_row('retire')" }),
+      NLP.kpi({ id:'work', icon:'footprints', tone:'steel', label:'Work left', value:left ? `${left} ${left === 1 ? 'year' : 'years'}` : 'None', note:left ? `from age ${cur}` : 'you have retired', graphic:NLP.track([ra ? cur / ra * 100 : 0, NLP.C.s]), go:"NLY.pick_row('retire')" }),
       NLP.kpis.wall("NLP.view('nl-future','wall')")];
   }
   function retireHtml(){
@@ -697,13 +697,14 @@
     const sum = list.reduce((t, x) => t + Math.max(0, x.then), 0); list.forEach(x => { x.share = sum > 0 ? Math.round(x.then / sum * 100) : 0; });
     return list;
   }
+  NLP.potList = () => pots();
   NLP.kpiRow('nl-future/accounts', () => {
     const list = pots(), big = list[0], fed = list.filter(x => x.add > 0).length, pens = pensions(), ra = state.retirementAge, C = NLP.C;
     const pay = pens.reduce((t, p) => t + (Number(p.monthlyPayout) || 0), 0);
     return [
-      NLP.kpi({ icon:'star', tone:'green', label:`Biggest at ${ra}`, value:big.then > 0 ? big.share + '%' : 'None yet', note:big.then > 0 ? big.name : 'add an account', noteTone:big.then > 0 ? 'green' : 'amber', graphic:NLP.track(...list.map(x => [x.share, x.col])), go:`NLF.pickAcc('${NLX.js(big.id)}')` }),
-      NLP.kpi({ icon:'bar-chart', tone:'steel', label:'Being added to', value:`${fed} of ${list.length}`, note:'accounts get money each month', graphic:NLP.cells(list.slice().sort((a, b) => (b.add > 0) - (a.add > 0)).map(x => x.add > 0 ? C.s : C.n)), go:`NLF.pickAcc('${NLX.js((list.find(x => x.add > 0) || big).id)}')` }),
-      NLP.kpi({ icon:'shield', tone:pens.length ? 'green' : 'amber', label:'Pensions counted', value:pens.length ? String(pens.length) : 'None', note:pens.length ? `${MS(pay)} a month before tax` : 'your odds are likely too low', noteTone:pens.length ? 'green' : 'amber', graphic:NLP.track([pens.length ? 100 : 0, pens.length ? C.g : C.a]), go:pens.length ? `NLF.pickAcc('${NLX.js(pens[0].id)}')` : 'NLF.penOpen()' }),
+      NLP.kpi({ id:'big', icon:'star', tone:'green', label:`Biggest at ${ra}`, value:big.then > 0 ? big.share + '%' : 'None yet', note:big.then > 0 ? big.name : 'add an account', noteTone:big.then > 0 ? 'green' : 'amber', graphic:NLP.track(...list.map(x => [x.share, x.col])), go:`NLF.pickAcc('${NLX.js(big.id)}')` }),
+      NLP.kpi({ id:'add', icon:'bar-chart', tone:'steel', label:'Being added to', value:`${fed} of ${list.length}`, note:'accounts get money each month', graphic:NLP.cells(list.slice().sort((a, b) => (b.add > 0) - (a.add > 0)).map(x => x.add > 0 ? C.s : C.n)), go:`NLF.pickAcc('${NLX.js((list.find(x => x.add > 0) || big).id)}')` }),
+      NLP.kpi({ id:'pens', icon:'shield', tone:pens.length ? 'green' : 'amber', label:'Pensions counted', value:pens.length ? String(pens.length) : 'None', note:pens.length ? `${MS(pay)} a month before tax` : 'your odds are likely too low', noteTone:pens.length ? 'green' : 'amber', graphic:NLP.track([pens.length ? 100 : 0, pens.length ? C.g : C.a]), go:pens.length ? `NLF.pickAcc('${NLX.js(pens[0].id)}')` : 'NLF.penOpen()' }),
     ];
   });
   function accountsHtml(){

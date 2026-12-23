@@ -159,13 +159,14 @@
     if(!rows) return NLP.empty('No trips yet. Add one to see what it does to your Fun Fund.', NLP.pill('+ New trip', "NLPplans.newTrip()"));
     return `<div class="nl-tbl-wrap"><table class="nl-tbl nlp-tbl"><thead><tr><th>Trip</th><th>Status</th><th class="r">Budget</th></tr></thead><tbody id="nlp-rows">${rows}</tbody></table></div>`;
   }
+  NLP.tripList = () => { const ff = ffSummary(); return trips().map(t => ({ t, s:tripStatus(t, ff), total:budgetOf(t) })); };
   NLP.kpiRow('nl-plans/trips', () => {
     const C = NLP.C, ff = ffSummary(), all = trips().map(t => ({ t, s:tripStatus(t, ff) })), n = all.length; if(!n) return [];
     const go = x => x && `NLPplans.choose('${js(x.t.id)}')`, done = all.filter(x => x.s.key === 'done'), bad = all.filter(x => x.s.key === 'nofit'), paid = all.filter(x => Number(x.t.spent) > 0), M = NLFX.model();
     const solved = bad.length === 1 && NLFX.picked() && !NLFX.shorts() && M.cause && String(M.cause.id) === String(bad[0].t.id), off = bad.length && !solved;
     return [
-      NLP.kpi({ icon:'check-mark-button', tone:'green', label:'Done', value:`${done.length} of ${n}`, note:'trips', noteTone:'green', graphic:NLP.cells(all.map(x => x.s.key === 'done' ? C.g : C.n)), go:go(done[0]) }),
-      NLP.kpi({ icon:'beach-with-umbrella', tone:off ? 'ruby' : 'green', label:'Doesn’t fit', value:off ? `${bad.length} ${bad.length === 1 ? 'trip' : 'trips'}` : 'None', note:off ? bad.map(x => x.t.name).slice(0, 2).join(', ') : solved ? 'with the fix you are trying' : 'the Fun Fund pays for them all', noteTone:off ? 'ruby' : 'green', graphic:NLP.cells(all.map(x => x.s.key === 'nofit' ? (off ? C.r : C.g) : C.n)), go:go(bad[0] || all.find(x => x.s.key !== 'done')) }),
+      NLP.kpi({ id:'done', icon:'check-mark-button', tone:'green', label:'Done', value:`${done.length} of ${n}`, note:'trips', noteTone:'green', graphic:NLP.cells(all.map(x => x.s.key === 'done' ? C.g : C.n)), go:go(done[0]) }),
+      NLP.kpi({ id:'nofit', icon:'beach-with-umbrella', tone:off ? 'ruby' : 'green', label:'Doesn’t fit', value:off ? `${bad.length} ${bad.length === 1 ? 'trip' : 'trips'}` : 'None', note:off ? bad.map(x => x.t.name).slice(0, 2).join(', ') : solved ? 'with the fix you are trying' : 'the Fun Fund pays for them all', noteTone:off ? 'ruby' : 'green', graphic:NLP.cells(all.map(x => x.s.key === 'nofit' ? (off ? C.r : C.g) : C.n)), go:go(bad[0] || all.find(x => x.s.key !== 'done')) }),
       NLP.kpi({ icon:'receipt', tone:'amber', label:'Real costs added', value:`${paid.length} of ${n}`, note:paid.length < n ? 'add them to plan better' : 'every trip has its real cost', noteTone:paid.length < n ? 'amber' : 'green', graphic:NLP.cells(all.map(x => Number(x.t.spent) > 0 ? C.g : C.n)), go:go(done.find(x => !(Number(x.t.spent) > 0)) || all[0]) }),
     ];
   });
@@ -214,13 +215,14 @@
     if(st.adding === 'place') rows = addPlaceRow() + rows;
     return rows ? `<div class="nl-tbl-wrap"><table class="nl-tbl nlp-tbl"><thead><tr><th>Place</th><th>Verdict</th><th class="r nl-hide">Cost a month</th><th class="r">Of your income</th></tr></thead><tbody id="nlp-rows">${rows}</tbody></table></div>` : NLP.empty('No places yet. Add one to see whether your retirement income covers it.', NLP.pill('+ Add a place', 'NLPplans.addPlace()'));
   }
+  NLP.placeList = () => places();
   NLP.kpiRow('nl-plans/places', () => {
     const C = NLP.C, list = places(), n = list.length; if(!n || !(list[0].netIncome > 0)) return [];
     const by = list.slice().sort((a, b) => a.ratio - b.ratio), best = by[0], fits = list.filter(p => p.verdict === 'feasible').length, top = by[n - 1], go = p => `NLPplans.choose('${js(p.id)}')`;
     const tops = list.filter(p => pct(p.ratio) === pct(top.ratio)).map(p => p.name);
     return [
-      NLP.kpi({ icon:'check-mark-button', tone:fits ? 'green' : 'ruby', label:'Places that fit', value:`${fits} of ${n}`, note:'your retirement income', noteTone:fits === n ? 'green' : fits ? 'amber' : 'ruby', graphic:NLP.cells(list.map(p => p.verdict === 'feasible' ? C.g : p.verdict === 'conditional' ? C.a : C.r)), go:go(best) }),
-      NLP.kpi({ icon:'star', tone:'violet', label:'Leaves you most', value:best.name, note:`takes ${pct(best.ratio)}% of your income`, noteTone:'green', graphic:NLP.track([pct(best.ratio), C.v]), go:go(best) }),
+      NLP.kpi({ id:'fit', icon:'check-mark-button', tone:fits ? 'green' : 'ruby', label:'Places that fit', value:`${fits} of ${n}`, note:'your retirement income', noteTone:fits === n ? 'green' : fits ? 'amber' : 'ruby', graphic:NLP.cells(list.map(p => p.verdict === 'feasible' ? C.g : p.verdict === 'conditional' ? C.a : C.r)), go:go(best) }),
+      NLP.kpi({ id:'cheap', icon:'star', tone:'violet', label:'Leaves you most', value:best.name, note:`takes ${pct(best.ratio)}% of your income`, noteTone:'green', graphic:NLP.track([pct(best.ratio), C.v]), go:go(best) }),
       n > 1 ? NLP.kpi({ icon:'globe-with-meridians', tone:'steel', label:'Takes the most', value:pct(top.ratio) + '%', note:tops.length > 1 && tops.length < 4 ? NLFX.names(tops) : top.name, noteTone:top.verdict === 'feasible' ? 'grey' : 'amber', graphic:NLP.track([pct(top.ratio), top.verdict === 'feasible' ? C.g : C.a]), go:go(top) }) : null,
     ];
   });

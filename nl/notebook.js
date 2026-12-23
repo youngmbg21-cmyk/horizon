@@ -1038,7 +1038,7 @@ html.nl .nl-side .nb-say { font-family:var(--nl-serif); font-size:15px; color:va
 #panel-nl-notebook .nb-editor .nl-field textarea { resize:vertical; font:400 15px/1.6 var(--nl-serif); min-height:180px; }
 #panel-nl-notebook .nb-editor .nl-field input[type=date] { border:0; background:transparent; font:500 14px var(--nl-sans); color:var(--nl-ink); outline:0; padding:2px 0; }
 #panel-nl-notebook .nb-pills { display:flex; gap:6px; flex-wrap:wrap; }
-@media (max-width:1300px){ #panel-nl-notebook .nl-wrap { padding-left:18px; padding-right:18px; } #panel-nl-notebook .nl-sheet-page { margin:0 -18px -40px; } #panel-nl-notebook .nl-paper { padding:22px 24px; } }
+@media (max-width:1300px){ #panel-nl-notebook .nl-wrap { --wl:18px; --wr:18px; } #panel-nl-notebook .nl-sheet-page { margin:0 -18px -40px; } #panel-nl-notebook .nl-paper { padding:22px 24px; } }
 `);
   NLP.register({
     panel:P, section:'notebook', label:'Papers',

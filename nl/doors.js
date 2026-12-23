@@ -14,7 +14,7 @@
 
   // tabs: [label, page, the page's own tab, sub-views that belong under it]
   const DOORS = NLP.DOORS = [
-    { key:'today', label:'Today', mark:['bullseye','green'], tabs:[['Today','nl-today','now',['review']]] },
+    { key:'today', label:'Today', mark:['bullseye','green'], tabs:[['Overview','nl-today','now',['review']], ['Brain','nl-today','brain'], ['Terminal','nl-today','terminal']] },
     { key:'money', label:'Money', mark:['credit-card','steel'], tabs:[
       ['This month','nl-money','plan',['bank','history','waiting']], ['Next 12 months','nl-money','forecast'], ['Trips','nl-plans','trips'], ['Years ahead','nl-money','years']] },
     { key:'future', label:'Future', mark:['compass','violet'], tabs:[
@@ -59,9 +59,11 @@
   // How this works, for the page that is open: what it shows, where the numbers come from, what a press does.
   const HOW = {
     'nl-today/now':['How Today works', 'The four cards sum up your plan. Press one to open its page.', 'The list shows what needs you, most pressing first. Several warnings with one cause share one row.'],
+    'nl-today/brain':['How Brain works', 'Each bright dot is one of the numbers on your pages, in the colour of its part of the plan. Press one to see its details here.', 'A red or amber ring means it needs a look. Lines run to the numbers it is connected to.', 'It stays still until you press Turn, and it stops when you leave the page.'],
+    'nl-today/terminal':['How Terminal works', 'Every key number on one screen. Press a line, or type its code or a word at the top. The arrow keys move in the list.', 'The trends show your plan ahead, not the past.', 'Try a change runs your whole plan again with it. Nothing is saved until you press the black button.'],
     'nl-today/review':['How the full review works', 'Horizon reads your whole plan and sorts it into what goes well, what needs care and what to do next. Every line says which number it rests on.'],
     'nl-money/plan':['How This month works', 'Your plan’s lines are gathered in groups. Press a group to see its lines, and a line to change it.', 'What comes in, less costs, trips and saving, is what is left. It goes to the Fun Fund.'],
-    'nl-money/forecast':['How Next 12 months works', 'Each bar is what the Fun Fund holds at the end of a month. What is left one month carries over to the next.', 'Below zero means the month is short.'],
+    'nl-money/forecast':['How Next 12 months works', 'The green bars are what the Fun Fund holds at the end of each month. What is left one month carries over to the next.', 'The blue bars are what you put aside, adding up from the first month shown.', 'Below zero means the month is short.'],
     'nl-money/years':['How Years ahead works', 'Whole years, in today’s money, from your plan. Years that are the same share one line.', 'A change can count for one year or for that year and on.'],
     'nl-money/bank':['How bank files work', 'The file is read on this device. Horizon sorts each row and compares it with your plan. It never changes the plan by itself.'],
     'nl-money/waiting':['How Waiting for you two works', 'One of you proposes a change, the other says yes or no. Nothing changes before the yes.'],
@@ -89,6 +91,8 @@
     return `<${tag} class="nl-kpi"${k.go ? ` type="button" onclick="${H(k.go)}"` : ''}><span class="l">${NLP.mk(k.icon, k.tone)}<span>${H(k.label)}</span></span><b>${H(k.value)}</b><span class="n ${k.noteTone || 'grey'}">${H(k.note || '')}</span><span class="g" aria-hidden="true">${k.graphic || ''}</span></${tag}>`; };
   const rows = {};
   NLP.kpiRow = (key, fn) => { rows[key] = fn; };
+  // The same cards as plain facts (value, words, tone…), for Brain and Terminal: one source, so they can never differ from the pages.
+  NLP.cardsOf = key => { const fn = rows[key], draw = NLP.kpi; if(!fn) return []; NLP.kpi = k => k; try { return (fn() || []).filter(Boolean); } catch(err){ console.warn('[nl] number cards', key, err); return []; } finally { NLP.kpi = draw; } };
 
   // ── The head row ─────────────────────────────────────────────────────────
   NLP.dressDoor = function(head, panel, tab){

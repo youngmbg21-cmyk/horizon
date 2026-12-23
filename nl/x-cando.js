@@ -14,6 +14,8 @@
     ['Know where you stand', [
       { id:'today', q:'Am I on track?', type:'Am I on track?', where:'Today', does:'Your money over your whole life on one chart, and whether it lasts.' },
       { id:'week', q:'What is new this week?', type:'What is new this week?', where:'Today', does:'What changed since last Monday, in a few lines, with where Horizon saw it.' },
+      { id:'terminal', q:'Show all my key numbers', type:'Open the terminal', where:'Today, Terminal', does:'Every key number on one dark screen, with trends, a search box and a change you can try.' },
+      { id:'brain', q:'How are my numbers connected?', type:'Show the brain', where:'Today, Brain', does:'Your key numbers as bright dots. Press one to see its details and what it is connected to.' },
     ]],
     ['Try things before you decide', [
       { id:'trips', q:'Can we afford this trip?', type:'Can we afford Cape Town?', where:'Money, Trips', does:'Each trip against your Fun Fund, month by month, with ways to make it fit.' },

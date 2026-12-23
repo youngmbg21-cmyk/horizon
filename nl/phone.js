@@ -48,11 +48,13 @@ html.nl.nl-phone .nl-head .nl-acts { margin-left:auto; justify-content:flex-end;
 html.nl.nl-phone table.nl-tbl td.st { margin-left:auto; }
 @media (prefers-reduced-motion:reduce){ html.nl.nl-phone .nl-side { transition:none; } }
 /* Pages on a phone */
-html.nl.nl-phone .nl-page .nl-wrap { padding:12px 16px 24px; }
+html.nl.nl-phone .nl-page .nl-wrap { --wt:12px; --wr:16px; --wl:16px; padding-bottom:24px; }
 html.nl.nl-phone .nl-head { flex-wrap:wrap; gap:6px 16px; }
 html.nl.nl-phone .nl-title { font-size:22px; padding-bottom:4px; }
 html.nl.nl-phone .nl-head .nl-tabs-row { order:3; flex-basis:100%; }
 html.nl.nl-phone .nl-acts { padding-bottom:4px; flex-wrap:wrap; min-width:0; max-width:100%; }
+/* A phone on its side has little height: the head that stays is one line. */
+@media (max-height:500px){ html.nl.nl-phone .nl-page .nl-wrap { --wt:6px; } html.nl.nl-phone .nl-head, html.nl.nl-phone #panel-nl-money .nl-head { flex-wrap:nowrap; } html.nl.nl-phone .nl-head .nl-tabs-row { order:0; flex:0 1 auto; } html.nl.nl-phone .nl-title { font-size:19px; } html.nl.nl-phone .nl-head .nl-acts { flex-wrap:nowrap; flex-shrink:0; max-width:none; } }
 html.nl.nl-phone .nl-two { grid-template-columns:minmax(0,1fr); }
 html.nl.nl-phone .nl-field { grid-template-columns:minmax(0,1fr) auto; }
 html.nl.nl-phone .nl-field > .lb { grid-column:1 / -1; }
@@ -116,7 +118,7 @@ html.nl.nl-phone table.nl-tbl td[colspan] { flex:1 1 100%; }
     if(!isPhone()) return;
     const b = e.target.closest && e.target.closest('#nl-side [onclick]'); if(!b) return;
     const oc = b.getAttribute('onclick') || '';
-    if(/^(NLF|NLM|NLG|NLC|NLDC|NLMP|NBK|NLPplans|NLS)\.|^NLP\.(tab|go|view|to|choose|today|review)\b|^nlSetup/.test(oc) && !/NLP\.ask|propose|prepare/i.test(oc)) setTimeout(closeSheet, 0);
+    if(/^(NLF|NLM|NLG|NLC|NLDC|NLMP|NBK|NLPplans|NLS)\.|^NLP\.(tab|go|view|to|choose|today|review)\b|^NLK\.open|^nlSetup/.test(oc) && !/NLP\.ask|propose|prepare/i.test(oc)) setTimeout(closeSheet, 0);
   }, true);   // capture: the button may be redrawn (and so detached) by its own action
 
   function sync(){
@@ -126,7 +128,7 @@ html.nl.nl-phone table.nl-tbl td[colspan] { flex:1 1 100%; }
     const sec = cur ? cur.dataset.nlSec : null;
     document.querySelectorAll('#nl-tabbar button').forEach(b => { if(b.dataset.nlSec === sec) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     const where = document.getElementById('nl-where');
-    if(where){ const p = NLP.activePage(); const v = p && NLP.viewOf(p.panel, NLP.tabOf(p.panel)); where.textContent = v ? (v.sub || v.tab[0]) : p ? (p.label || '') : (cur ? cur.textContent : ''); }
+    if(where){ const p = NLP.activePage(); const v = p && NLP.viewOf(p.panel, NLP.tabOf(p.panel)); where.textContent = v ? (v.sub || (v.tab[0] === 'Overview' ? v.door.label : v.tab[0])) : p ? (p.label || '') : (cur ? cur.textContent : ''); }
     const peek = document.getElementById('nl-sheet-peek'), hl = document.querySelector('#nl-ov .nl-hl');
     if(peek) peek.textContent = (window.nlFace && window.nlFace() === 'chat') ? 'Conversation with Horizon' : (hl ? hl.textContent : 'Overview');
   }

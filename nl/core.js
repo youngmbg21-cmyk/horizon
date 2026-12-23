@@ -113,7 +113,16 @@
     Object.keys(typed).forEach(id => { const i = document.getElementById(id); if(i && el.contains(i) && i.value !== typed[id] && i.dataset.nlKeep !== 'no') i.value = typed[id]; });
     if(activeId){ const i = document.getElementById(activeId); if(i) i.focus(); }
     if(content) content.scrollTop = keep;
+    NLP.headH();
     NLP.refreshPanel();
+  };
+  // The head stays at the top while the page scrolls: how high it is now, so a row brought into view stops below it.
+  let headSeen = null; const headWatch = window.ResizeObserver ? new ResizeObserver(() => NLP.headH()) : null;
+  NLP.headH = function(){
+    const c = document.querySelector('#app .content'), h = c && c.querySelector('.panel.active .nl-wrap > .nl-head'), px = h ? h.offsetHeight : 0;
+    if(headWatch && h !== headSeen){ if(headSeen) headWatch.unobserve(headSeen); headSeen = h; if(h) headWatch.observe(h); }
+    if(c) c.style.setProperty('--nl-head-h', px + 'px');
+    return px;
   };
   // How long to wait before redrawing after a change: short normally, longer
   // while a text box has the focus (the person is still typing).
@@ -554,8 +563,12 @@ html.nl .content { background:var(--nl-ground); }
 html.nl .panel.nl-page { max-width:none; padding:0; margin:0; background:var(--nl-surface); min-height:100%; color:var(--nl-ink); font:14px/1.5 var(--nl-sans); animation:none; }
 html.nl .panel.nl-page.active { display:block; }
 .nl-page * { box-sizing:border-box; }
-.nl-page .nl-wrap { padding:22px 20px 48px 28px; max-width:none; }
-.nl-head { display:flex; align-items:flex-end; gap:24px; border-bottom:1px solid var(--nl-line); margin-bottom:14px; min-width:0; }
+.nl-page .nl-wrap { --wt:22px; --wr:20px; --wl:28px; padding:var(--wt) var(--wr) 48px var(--wl); max-width:none; }
+/* The head (door, tabs, buttons) stays put on every page; the rest scrolls under it. It fills the page's own edges, so nothing shows beside it. */
+.nl-head { display:flex; align-items:flex-end; gap:24px; min-width:0; }
+.nl-wrap > .nl-head { position:sticky; top:0; z-index:20; background:var(--nl-surface); margin:calc(var(--wt) * -1) calc(var(--wr) * -1) 14px calc(var(--wl) * -1); padding:var(--wt) var(--wr) 1px var(--wl); }
+.nl-wrap > .nl-head::after { content:''; position:absolute; left:var(--wl); right:var(--wr); bottom:0; height:1px; background:var(--nl-line); }
+html.nl .content { scroll-padding-top:calc(var(--nl-head-h, 0px) + 10px); }
 .nl-title { font:600 28px/1.15 var(--nl-serif); margin:0; padding-bottom:12px; white-space:nowrap; letter-spacing:-.015em; color:var(--nl-ink); }
 .nl-tabs-row { display:flex; gap:20px; min-width:0; overflow-x:auto; scrollbar-width:none; }
 .nl-tabs-row::-webkit-scrollbar { display:none; }

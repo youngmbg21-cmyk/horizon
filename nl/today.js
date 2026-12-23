@@ -385,12 +385,12 @@
   const oddsTone = p => p == null ? 'grey' : p >= 85 ? 'green' : p >= 70 ? 'amber' : 'ruby';
   NLP.oddsTone = oddsTone;
   NLP.kpis = {
-    odds(go){ const r = lifeSeries(), f = NLX.figNow(); if(r.verdictKey === 'empty') return NLP.kpi({ icon:'bullseye', tone:'green', label:`Retire at ${state.retirementAge}`, value:'Not yet', note:'add what you’ll spend then', noteTone:'amber', graphic:NLP.track([0, NLP.C.g]), go:"NLP.to('nl-future','runway','spend')" });
-      const p = f.pct == null ? Math.round(Math.min(100, r.coverage)) : f.pct; return NLP.kpi({ icon:'bullseye', tone:'green', label:`Retire at ${state.retirementAge}`, value:`${p} in 100`, note:'sure your money lasts', noteTone:oddsTone(p), graphic:NLP.track([p, NLP.C.g], [100 - p, p >= 70 ? NLP.C.a : NLP.C.r]), go }); },
+    odds(go){ const r = lifeSeries(), f = NLX.figNow(); if(r.verdictKey === 'empty') return NLP.kpi({ id:'odds', icon:'bullseye', tone:'green', label:`Retire at ${state.retirementAge}`, value:'Not yet', note:'add what you’ll spend then', noteTone:'amber', graphic:NLP.track([0, NLP.C.g]), go:"NLP.to('nl-future','runway','spend')" });
+      const p = f.pct == null ? Math.round(Math.min(100, r.coverage)) : f.pct; return NLP.kpi({ id:'odds', icon:'bullseye', tone:'green', label:`Retire at ${state.retirementAge}`, value:`${p} in 100`, note:'sure your money lasts', noteTone:oddsTone(p), graphic:NLP.track([p, NLP.C.g], [100 - p, p >= 70 ? NLP.C.a : NLP.C.r]), go }); },
     lasts(go){ const r = lifeSeries(), out = r.runout && r.runout < r.L; if(r.verdictKey === 'empty') return null;
-      return NLP.kpi({ icon:'hourglass-done', tone:'violet', label:'Money lasts', value:out ? `Until ${r.runout}` : `Past ${r.L}`, note:out ? `${r.L - r.runout} ${plural(r.L - r.runout, 'year', 'years')} too few` : `${NLP.moneyShort(r.atEnd)} still there`, noteTone:out ? 'ruby' : 'green', graphic:NLP.spark(r.pts.map(q => q[1]), out ? NLP.C.r : NLP.C.v), go }); },
+      return NLP.kpi({ id:'lasts', icon:'hourglass-done', tone:'violet', label:'Money lasts', value:out ? `Until ${r.runout}` : `Past ${r.L}`, note:out ? `${r.L - r.runout} ${plural(r.L - r.runout, 'year', 'years')} too few` : `${NLP.moneyShort(r.atEnd)} still there`, noteTone:out ? 'ruby' : 'green', graphic:NLP.spark(r.pts.map(q => q[1]), out ? NLP.C.r : NLP.C.v), go }); },
     wall(go){ const b = (typeof getLifeWallData === 'function' ? getLifeWallData(2) : []) || []; if(!b.length || lifeSeries().verdictKey === 'empty') return null; const ok = b.filter(x => x.verdict === 'green').length, odd = b.filter(x => x.verdict !== 'green'), red = odd.some(x => x.verdict === 'red');
-      return NLP.kpi({ icon:'shield', tone:'amber', label:'Life wall', value:`${ok} of ${b.length}`, note:odd.length ? `hold, ${odd.length} to watch${odd.length === 1 ? ` at ${odd[0].startAge}` : ''}` : 'parts of your life hold', noteTone:!odd.length ? 'green' : red ? 'ruby' : 'amber', graphic:NLP.cells(b.map(x => x.verdict === 'green' ? NLP.C.m : x.verdict === 'red' ? NLP.C.r : NLP.C.a)), go }); },
+      return NLP.kpi({ id:'wall', icon:'shield', tone:'amber', label:'Life wall', value:`${ok} of ${b.length}`, note:odd.length ? `hold, ${odd.length} to watch${odd.length === 1 ? ` at ${odd[0].startAge}` : ''}` : 'parts of your life hold', noteTone:!odd.length ? 'green' : red ? 'ruby' : 'amber', graphic:NLP.cells(b.map(x => x.verdict === 'green' ? NLP.C.m : x.verdict === 'red' ? NLP.C.r : NLP.C.a)), go }); },
   };
   NLP.kpiRow('nl-today/now', () => { const m = model(), sp = Math.round(m.savePct);
     return [NLP.kpis.odds("NLP.view('nl-future','runway')"), NLP.kpis.lasts("NLP.view('nl-future','runway')"),
@@ -494,7 +494,7 @@ html.nl { --tdy-steel:#48639A; --tdy-amber:#8A5A0A; --tdy-amber-bg:#FBEEDB; --td
 .nl-page svg.nl-svg text.rb { fill:var(--tdy-ruby); font-weight:500; }
 .nl-page svg.nl-svg text.lab.st { fill:var(--tdy-steel); }
 .nl-page svg.nl-svg text.lab.rb { fill:var(--tdy-ruby); }
-html.nl.nl-phone #panel-nl-today .nl-wrap { padding:12px 12px 24px; }
+html.nl.nl-phone #panel-nl-today .nl-wrap { --wl:12px; --wr:12px; }
 #panel-nl-today .tdy-ok { padding:6px 0 10px; } #panel-nl-today .tdy-ok .nm { font-weight:600; }
 html.nl .tdy-why { margin:0; color:var(--nl-quiet); font-size:13.5px; }
 #panel-nl-today .tdy-needs .nl-inrow { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:4px; }
