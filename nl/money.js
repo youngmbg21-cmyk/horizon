@@ -223,7 +223,7 @@
   }
   function whereLabel(w, v){ return w === 'plan' ? 'Every month (your plan)' : w === 'month' ? `Only ${monLabel(v.key)}` : `From ${yearTarget(v)} on`; }
   function whereNote(w, v){
-    if(w === 'plan') return v.off < 0 ? `Changes ${monLabel(v.key)} and every month from now on that follows your plan.` : 'Changes this month and every month after that follows your plan. Earlier months stay as they were. Months and years with their own changes keep them.';
+    if(w === 'plan') return v.off < 0 ? `Changes ${monLabel(v.key)} and every month from now on. Where you changed this line on purpose, that change stays.` : `Changes ${monLabel(keyOf(CY, CM))} and every month after. Earlier months stay as they were. Where you changed this line on purpose, that change stays.`;
     if(w === 'month') return `Changes ${monLabel(v.key)} only. That month then keeps its own list, so later plan changes skip it.`;
     return `Changes ${yearTarget(v)} and every later year that follows it, until another change. Months with their own list change too, unless you changed this line there on purpose.`;
   }
@@ -253,8 +253,32 @@
     if(!st.monthlyOverrides) st.monthlyOverrides = {};
     (st.monthlyOverrides[v.key] || (st.monthlyOverrides[v.key] = {})).savings = amount;
   }
-  // The plan is for this month and after. Changed from an earlier month's page, that month takes it too.
-  const spots = (where, v) => where === 'plan' && v.off < 0 ? ['month', 'plan'] : [where];
+  // "Every month": the plan, and every month and year still to come that keeps its own copy of the
+  // list, where the line still has the plan's amount (or the amount the person sees). A line changed
+  // there on purpose is left alone. The month on screen always takes the change.
+  // to:null removes the line. An earlier month's page changes that month too.
+  function planPut(s, v, field, name, to, o){
+    o = o || {};
+    const nowKey = keyOf(CY, CM), R = x => Math.round(Number(x) || 0), sav = field === 'savings', base = sav ? null : (s[LISTF[field].base] || (s[LISTF[field].base] = []));
+    const at = l => l.findIndex(x => norm(x.name) === norm(name)), i0 = sav ? -1 : at(base), was = sav ? R(s.baseSavings) : i0 >= 0 ? R(base[i0].amount) : null;
+    const hits = amt => R(amt) === was || (o.seen != null && R(amt) === R(o.seen));
+    const boxes = [];
+    Object.keys(s.yearlyBases || {}).filter(y => +y >= CY).forEach(y => boxes.push([s.yearlyBases[y], false]));
+    Object.keys(s.monthlyOverrides || {}).filter(k => k >= nowKey || k === v.key).forEach(k => boxes.push([s.monthlyOverrides[k], k === v.key]));
+    if(v.off < 0){ if(sav) writeSavings(s, 'month', v, to); else writable(s, field, 'month', v); if(!boxes.some(b => b[1])) boxes.push([s.monthlyOverrides[v.key], true]); }
+    if(sav){ s.baseSavings = to; boxes.forEach(([b, mine]) => { if(b && b.savings != null && (mine || hits(b.savings))) b.savings = to; }); return true; }
+    let done = false;
+    const put = (l, all) => {
+      const i = at(l), it = l[i];
+      if(o.add){ if(i < 0){ l.push({ id:genId(), name, amount:to, type:o.type }); done = true; } return; }
+      if(i < 0 || !(all || hits(it.amount))) return;
+      done = true;
+      if(to == null) l.splice(i, 1); else { it.amount = to; if(o.type) it.type = o.type; }
+    };
+    boxes.forEach(([b, mine]) => { if(b && Array.isArray(b[field]) && b[field] !== base) put(b[field], mine); });
+    put(base, true);
+    return done;
+  }
   const whereShort = (w, v) => w === 'plan' ? 'your plan' : w === 'month' ? `${monLabel(v.key)} only` : `from ${yearTarget(v)}`;
 
   // Redraw the page but keep what is typed in the boxes (a choice such as
@@ -293,7 +317,7 @@
     return it && it.id != null ? (r.list === 'income' ? 'i:' : 'e:') + it.id : null;
   }
   function backHtml(r){
-    const k = backKey(r), b = k && window.NLX && NLX.beforeOf ? NLX.beforeOf(k) : null;
+    const k = viewMonth().off < 0 ? null : backKey(r), b = k && window.NLX && NLX.beforeOf ? NLX.beforeOf(k) : null;
     return b ? `<span class="nl-inrow"><span class="nlm-was">Before your change: ${H(b.text)}</span>${NLP.link(b.linkText, `NLX.backTo('${k}')`)}</span>` : '';
   }
   function editingOverview(){
@@ -307,17 +331,14 @@
       const field = isAdd ? (ed.list || 'expenses') : r.list;
       const nmEl = document.getElementById('nlm-name'), newName = isAdd ? (nmEl ? nmEl.value.trim() : '') || 'New line' : r.name;
       const mut = s => {
-        if(field === 'savings'){ s.baseSavings = a; return; }
-        const arr = field === 'income' ? (s.baseIncome || (s.baseIncome = [])) : (s.baseExpenses || (s.baseExpenses = []));
-        const it = arr.find(x => norm(x.name) === norm(newName));
-        if(it) it.amount = a; else arr.push({ id:'preview', name:newName, amount:a, type:'variable' });
+        planPut(s, v, field, newName, a, isAdd ? { add:true, type:'variable' } : { seen:r.amount });
       };
       const pv = NLXE.preview(mut, [field === 'savings' ? 'baseSavings' : field === 'income' ? 'baseIncome' : 'baseExpenses']);
       if(pv){ headline = pv.headline; graphic = pv.graphic; pv.groups.forEach(g => groups.push({ title:g.title, rows:g.rows })); }
     } else if(a != null && ed.where !== 'plan'){
       groups.push({ title:'Where', rows:[door(H(whereNote(ed.where, v)))] });
     }
-    const k = backKey(r), b = k && window.NLX && NLX.beforeOf ? NLX.beforeOf(k) : null;
+    const k = viewMonth().off < 0 ? null : backKey(r), b = k && window.NLX && NLX.beforeOf ? NLX.beforeOf(k) : null;
     if(b) groups.push({ title:'Before your change', rows:[door(H(`${b.label}: ${b.text}`), null, { label:b.linkText, onclick:`NLX.backTo('${k}')` })] });
     return { headline, graphic, groups, button:{ label:editLabel() || 'Save', onclick:'NLM.saveLine()' }, links:[{ label:'Cancel', short:'Cancel', onclick:'NLM.close()' }] };
   }
@@ -370,7 +391,9 @@
       if(exists){ NLP.toast(`There is already a line called ${name}.`, 'warn'); return; }
       const ok = NLP.record(`${name}: new ${field === 'income' ? 'income' : 'line'}, ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => {
         if(ed.where === 'year'){ yearApply(v, { field, name, to:amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' }); return; }
-        spots(ed.where, v).forEach(w => { const l = writable(s, field, w, v); if(!l.some(x => norm(x.name) === norm(name))) l.push({ id:genId(), name, amount, type:ed.type === 'fixed' ? 'fixed' : 'variable' }); });
+        const type = ed.type === 'fixed' ? 'fixed' : 'variable';
+        if(ed.where === 'plan'){ planPut(s, v, field, name, amount, { add:true, type }); return; }
+        writable(s, field, ed.where, v).push({ id:genId(), name, amount, type });
       });
       if(ok !== false){ st.open = null; st.edit = null; st.chosen = (field === 'expenses' ? 'e:' : 'i:') + norm(name); NLP.renderPage(PANEL); }
       return;
@@ -383,7 +406,7 @@
   };
   function saveLineAs(st, v, ed, r, amount){
     if(r.kind === 'savings'){
-      const ok = NLP.record(`Savings target: ${money(r.amount)} → ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => spots(ed.where, v).forEach(w => writeSavings(s, w, v, amount)));
+      const ok = NLP.record(`Savings target: ${money(r.amount)} → ${money(amount)} a month · ${whereShort(ed.where, v)}`, s => { if(ed.where === 'plan') planPut(s, v, 'savings', null, amount, { seen:r.amount }); else writeSavings(s, ed.where, v, amount); });
       if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
       return;
     }
@@ -392,12 +415,11 @@
     const label = `${r.name}: ${money(r.amount)} → ${money(amount)} a month${typeChanged ? ', ' + type : ''} · ${whereShort(ed.where, v)}`;
     const ok = NLP.record(label, s => {
       if(ed.where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:amount, type, setType:true }); return; }
-      spots(ed.where, v).forEach(w => {
-        const arr = writable(s, r.list, w, v);
-        let it = arr.find(x => norm(x.name) === norm(r.name));
-        if(!it){ it = { id:genId(), name:r.name, amount, type }; arr.push(it); }
-        it.amount = amount; it.type = type;
-      });
+      if(ed.where === 'plan'){ planPut(s, v, r.list, r.name, amount, { type, seen:r.amount }); if(!(s[LISTF[r.list].base] || []).some(x => norm(x.name) === norm(r.name))) planPut(s, v, r.list, r.name, amount, { add:true, type }); return; }
+      const arr = writable(s, r.list, ed.where, v);
+      let it = arr.find(x => norm(x.name) === norm(r.name));
+      if(!it){ it = { id:genId(), name:r.name, amount, type }; arr.push(it); }
+      it.amount = amount; it.type = type;
     });
     if(ok !== false){ st.open = null; st.edit = null; NLP.renderPage(PANEL); }
   }
@@ -407,9 +429,11 @@
     const where = ed.where || defaultWhere(r, v);
     const ok = NLP.record(`${r.name}: removed (was ${money(r.amount)} a month) · ${whereShort(where, v)}`, s => {
       if(where === 'year'){ yearApply(v, { field:r.list, name:r.name, to:null }); return; }
-      let hit = false;
-      spots(where, v).forEach(w => { const arr = writable(s, r.list, w, v), i = arr.findIndex(x => norm(x.name) === norm(r.name)); if(i >= 0){ arr.splice(i, 1); hit = true; } });
-      if(!hit) throw new Error(`${r.name} is not in ${whereShort(where, v)}`);
+      if(where === 'plan'){ if(!planPut(s, v, r.list, r.name, null, { seen:r.amount })) throw new Error(`${r.name} is not in your plan`); return; }
+      const arr = writable(s, r.list, where, v);
+      const i = arr.findIndex(x => norm(x.name) === norm(r.name));
+      if(i < 0) throw new Error(`${r.name} is not in ${whereShort(where, v)}`);
+      arr.splice(i, 1);
     });
     if(ok !== false){ st.open = null; st.edit = null; st.chosen = null; NLP.renderPage(PANEL); }
   };
@@ -695,8 +719,9 @@
   NLM.yTyping = function(year){
     const tb = document.getElementById('nlm-ytot'); if(tb) tb.innerHTML = yearTotalsHtml(year, Number(tb.dataset.trips) || 0);
     yearNow(year).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = `= ${money(l.now * 12)} a year`; });
-    const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b) b.textContent = yearSaveLabel(year);
-    clearTimeout(yT); yT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, 600);
+    const b = document.querySelector('#nl-side .nl-face > .nl-black'); const asleep = !!(b && b.disabled); if(b) b.textContent = yearSaveLabel(year);
+    // The first change wakes the Save button at once, so a quick press is never lost.
+    clearTimeout(yT); yT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, asleep ? 0 : 600);
   };
   function yearEditOverview(year){
     const ch = yearTyped(year), tb = document.getElementById('nlm-ytot'), rail = yearRail(yearSum(year, tb ? Number(tb.dataset.trips) || 0 : 0));
@@ -826,8 +851,9 @@
   let mT = null;
   NLM.mTyping = function(key){
     const tb = document.getElementById('nlm-mtot'); if(tb) tb.innerHTML = monthTotalsHtml(key);
-    const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b) b.textContent = monthSaveLabel(key);
-    clearTimeout(mT); mT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, 600);
+    const b = document.querySelector('#nl-side .nl-face > .nl-black'); const asleep = !!(b && b.disabled); if(b) b.textContent = monthSaveLabel(key);
+    // The first change wakes the Save button at once, so a quick press is never lost.
+    clearTimeout(mT); mT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, asleep ? 0 : 600);
   };
   function monthEditOverview(key){
     const ch = monthTyped(key), t = monthSumOf(key), rail = monthEdRail(t, key), mon = monLong(key);
@@ -863,7 +889,7 @@
       // The shared rule (hzYearPlanApply in index.html), as in saveYear.
       const edits = on.map(c => ({ field:c.id === 'sav' ? 'savings' : c.id[0] === 'e' ? 'expenses' : 'income', name:c.name, to:c.to }))
         .filter(c => c.field === 'savings' || (nextBase[c.field] || []).some(x => norm(x.name) === norm(c.name)));
-      if(edits.length) hzYearPlanApply(p.y + 1, edits);
+      if(edits.length) hzYearPlanApply(p.y + 1, edits, { months:true });
     });
     if(ok !== false){ st.open = String(CY); st.edit = null; NLP.renderPage(PANEL); }
   };

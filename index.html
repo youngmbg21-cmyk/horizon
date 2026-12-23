@@ -8644,7 +8644,7 @@ function getEffective(year, month) {
   const ov = state.monthlyOverrides[key];
   // A month that has passed keeps the plan it had (see _keepPlanThen).
   const then = state.planThen && key < `${CY}-${String(CM+1).padStart(2,'0')}` ? state.planThen[key] : null;
-  const base = then && !then.blank ? then : resolveYearBase(year);
+  const base = then || resolveYearBase(year);
   return {
     incomeItems: ov?.income || base.income,
     expenseItems: ov?.expenses || base.expenses,
@@ -8846,25 +8846,27 @@ function _get13MonthChain() {
 // month, last month's ending is that start plus last month's own lines as they
 // are now, so an edit to last month still reaches the forecast, and a gap from
 // two or more months back is not forgotten on the 1st of the month.
-// The plan is for this month and the ones after. Last month keeps the plan it had,
-// so a raise typed today does not also turn up in what last month left over.
-// The current month's plan is kept as it is now; once the month has passed it
-// stays put. Last month is kept as soon as Horizon opens, if it is not there yet.
-// Someone new starts from zero: Horizon knows nothing about the month before.
+// The plan is for this month and the ones after. Months that are over keep the
+// plan they had, so a raise typed today does not also turn up in what last month
+// left over. This month's plan is kept as it is now; once the month has passed it
+// stays put. Earlier months of this year are kept as soon as Horizon opens, if
+// they are not there yet. While a new person sets up, nothing is kept.
 function _keepPlanThen(){
   const k = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  const now = new Date(CY, CM, 1), prev = new Date(CY, CM - 1, 1), nowKey = k(now), prevKey = k(prev);
+  const prev = new Date(CY, CM - 1, 1), prevKey = k(prev);
   const all = (state.planThen && typeof state.planThen === 'object') ? state.planThen : {};
   let changed = false;
-  if (!state.welcomeComplete) { if (all[prevKey]?.blank) return false; state.planThen = { [prevKey]:{ blank:true } }; return true; }
+  if (!state.welcomeComplete) { if (!state.planThen) return false; delete state.planThen; return true; }
   const put = (key, year) => {
     const b = resolveYearBase(year), v = JSON.parse(JSON.stringify({ income:b.income || [], expenses:b.expenses || [], savings:Number(b.savings) || 0 }));
     if (JSON.stringify(all[key]) === JSON.stringify(v)) return;
     all[key] = v; changed = true;
   };
   if (!all[prevKey]) put(prevKey, prev.getFullYear());
-  put(nowKey, CY);
-  Object.keys(all).sort().slice(0, -3).forEach(x => { delete all[x]; changed = true; });
+  for (let m = 0; m < CM; m++) { const key = k(new Date(CY, m, 1)); if (!all[key]) put(key, CY); }
+  put(k(new Date(CY, CM, 1)), CY);
+  const from = CM ? k(new Date(CY, 0, 1)) : prevKey;
+  Object.keys(all).filter(x => x < from).forEach(x => { delete all[x]; changed = true; });
   if (changed) state.planThen = all;
   return changed;
 }
@@ -8947,7 +8949,6 @@ function getPrevMonthEntry() {
     const st0 = state.funFundStarts && Number.isFinite(state.funFundStarts[key]) ? state.funFundStarts[key] : null;
     const kept = st0 != null ? st0 + (pureIncome - pureExpenses - v.savings)
       : (state.funFundEnds && Number.isFinite(state.funFundEnds[key]) ? state.funFundEnds[key] : null);
-    const blank = !!(state.planThen && state.planThen[key] && state.planThen[key].blank) && !v.hasOverride && st0 == null;
     const _mn = monthNames();
     return {
       key,
@@ -8957,7 +8958,7 @@ function getPrevMonthEntry() {
       incomeItems, expenseItems,
       income: pureIncome, expenses: pureExpenses,
       surplus: pureIncome - pureExpenses,
-      funFund: blank ? 0 : kept != null ? kept : pureFunFund,
+      funFund: kept != null ? kept : pureFunFund,
       pureIncome, pureExpenses, pureFunFund,
       isCurrent: false,
       hasOverride: v.hasOverride,
