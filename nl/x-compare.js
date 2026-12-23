@@ -118,7 +118,7 @@
       U().ask = null;
       const c = own(), f = X.figNow();
       if(k === 'age'){ const n = Math.round(Number(String(v).replace(/[^\d]/g, ''))); if(!(n > f.cur && n < f.lifeExp)) NLP.toast(`Choose an age between ${f.cur + 1} and ${f.lifeExp - 1}.`, 'warn'); else c.age = n; }
-      else if(k === 'more'){ const n = X.typed(String(v).replace('−', '-')); c.more = n == null ? 0 : n; }
+      else if(k === 'more'){ const n = X.typedExact(String(v).replace('−', '-')); c.more = n == null ? 0 : n; }
       else if(k === 'sc' && X.SC[v]) c.sc = v;
       NLP.renderPage(P);
     },

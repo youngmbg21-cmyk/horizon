@@ -8691,11 +8691,11 @@ function hzDebts() {
 const _hzOver = (e, d, i) => !e ? false : e.owe != null ? !!d && d.end != null && i > d.end : e.end ? i > _hzIdx(e.end) : false;
 // What the ends do to one month's lists: lines that are over, what a debt takes, what goes to saving.
 function _hzEffect(i, income, expenses) {
-  const E = state.lineEnds || {}, D = hzDebts(), out = { drop:[], pay:{}, save:0 };
+  const E = state.lineEnds || {}, D = hzDebts(), out = { drop:[], pay:{}, save:0 }, sale = hzSale();
   (income || []).forEach(x => { const id = hzEndId('income', x.name); if (E[id] && _hzOver(E[id], null, i)) out.drop.push(id); });
   (expenses || []).forEach(x => {
-    const id = hzEndId('expenses', x.name), e = E[id]; if (!e) return;
-    if (_hzOver(e, D[id], i)) { out.drop.push(id); if (e.to === 'save') out.save += Number(x.amount) || 0; return; }
+    const id = hzEndId('expenses', x.name), sold = !!sale && sale.line === id && i > sale.idx, e = E[id] || (sold ? {} : null); if (!e) return;
+    if (sold || _hzOver(e, D[id], i)) { out.drop.push(id); if (e.to === 'save') out.save += Number(x.amount) || 0; return; }
     const p = D[id] && D[id].pay[i]; if (p != null && Math.abs(p - (Number(x.amount) || 0)) >= 0.5) out.pay[id] = p;
   });
   return out.drop.length || Object.keys(out.pay).length ? out : null;
@@ -8703,7 +8703,7 @@ function _hzEffect(i, income, expenses) {
 function hzEffect(p) {
   const i = _hzIdx(p.key);
   if (p.then) return p.then.fx || null;   // a month that is over keeps what ended by then
-  if (!hzHasEnds()) return null;
+  if (!hzHasEnds() && !hzSale()) return null;
   const memo = memoSelect('hzEffect', () => ({}));
   return i in memo ? memo[i] : (memo[i] = _hzEffect(i, p.incomeItems, p.expenseItems));
 }
@@ -8721,6 +8721,8 @@ function hzEndOf(list, name) {
   for (; b > 0 && i < now + 720; i++) { b += b * d.rate / 1200; b -= Math.min(b, amt(i)); if (b < 0.5) { out.alone = i; break; } }
   // Its payment is taken out of the plan before the debt is paid: the last month it is paid, and what is left then.
   if (d.end == null && amt(now) > 0) { let k = now + 719; while (k > now && !(amt(k) > 0)) k--; if (k < now + 719 && !(amt(k + 1) > 0)) { out.stops = k; out.rest = d.left[k + 1] || 0; } }
+  // Sold before it is paid off: the payment stops with the sale.
+  const sale = hzSale(); if (sale && sale.line === id && (d.end == null || d.end > sale.idx)) { out.sold = sale.age; out.idx = sale.idx; out.end = _hzKey(sale.idx); out.stops = undefined; }
   out.pays = amt(now); out.month = out.owe * d.rate / 1200;
   return out;
 }
@@ -8733,27 +8735,72 @@ function hzAnchor(st) {
     if (d.end != null && now > d.end) { e.owe = 0; e.at = _hzKey(d.end + 1); }
     else if (d.left[now] != null) { e.owe = Math.round(d.left[now] * 100) / 100; e.at = _hzKey(now); } });
 }
+// The mortgage's line loses its loan: what is left stays with the home, so net worth does not jump.
+function hzHomeKeep(st, id) {
+  const e = (st.lineEnds || {})[id], h = st.home; if (!h || !(Number(h.value) > 0) || !e || e.owe == null || h.line == null || hzEndId('expenses', h.line) !== id) return;
+  h.mortgage = Number(e.owe) || 0; h.rate = Number(e.rate) || 0;
+}
 // Set or clear a line's end (e null). Every debt starts again from what is left today, so
 // a new choice never rewrites the months already paid.
 function hzSetEnd(st, list, name, e) {
   hzAnchor(st); const all = st.lineEnds && typeof st.lineEnds === 'object' ? st.lineEnds : (st.lineEnds = {});
-  const id = hzEndId(list, name); if (e) all[id] = e; else delete all[id];
+  const id = hzEndId(list, name); if (!e || e.owe == null) hzHomeKeep(st, id); if (e) all[id] = e; else delete all[id];
 }
 // A line that was taken out of the plan, or got a new name, does not leave its end behind.
 function hzEndsTidy(renamed) {
   const E = state.lineEnds; if (!hzHasEnds()) { delete state.lineEnds; return; }
-  Object.keys(renamed || {}).forEach(a => { const b = renamed[a]; if (a !== b && E[a] && !E[b]) { E[b] = E[a]; delete E[a]; } });
+  Object.keys(renamed || {}).forEach(a => { const b = renamed[a]; if (a !== b && E[a] && !E[b]) { E[b] = E[a]; delete E[a]; } if (state.home && state.home.line && hzEndId('expenses', state.home.line) === a) state.home.line = b.slice(2); });
   const have = new Set(), add = (l, list) => (Array.isArray(l) ? l : []).forEach(x => have.add(hzEndId(list, x.name)));
   const now = _hzKey(CY * 12 + CM); add(state.baseIncome, 'income'); add(state.baseExpenses, 'expenses');
   Object.keys(state.yearlyBases || {}).forEach(y => { const b = state.yearlyBases[y] || {}; add(b.income, 'income'); add(b.expenses, 'expenses'); });
   Object.keys(state.monthlyOverrides || {}).forEach(k => { if (k < now) return; const b = state.monthlyOverrides[k] || {}; add(b.income, 'income'); add(b.expenses, 'expenses'); });
-  Object.keys(E).forEach(id => { if (!have.has(id)) delete E[id]; });
+  Object.keys(E).forEach(id => { if (!have.has(id)) { hzHomeKeep(state, id); delete E[id]; } });
   if (!hzHasEnds()) delete state.lineEnds;
 }
 // The plan's lines that still count this month (all of them when none has ended).
 function hzStill(list) {
   const l = (list === 'income' ? state.baseIncome : state.baseExpenses) || [];
   return hzHasEnds() ? l.filter(x => { const e = hzEndOf(list, x.name); return !(e && e.over); }) : l;
+}
+
+// ─── THE HOME ────────────────────────────────────────────────────────────────
+// state.home = { value, src:'app' (appraised) | 'est', at:'YYYY-MM' of the appraisal, line:the cost
+//   that is the mortgage ('' = none), sell:{ age }, and mortgage / rate only while no cost line holds them }.
+// What is left on the mortgage and its interest live on the mortgage's own cost line (state.lineEnds),
+// so the home page and This month always show the same loan.
+const HZ_SELL_COST = 0.03;
+const HZ_MORTGAGE = /mortgage|bolån|bolan\b|huslån|huslan\b|hypotek|home loan|house loan/i;
+function hzMortgage() {
+  const h = state.home || {}; if (h.line === '') return null;
+  const all = state.baseExpenses || [], it = (h.line && all.find(x => hzEndId('expenses', x.name) === hzEndId('expenses', h.line))) || all.find(x => HZ_MORTGAGE.test(x.name || ''));
+  if (!it) return null;
+  const id = hzEndId('expenses', it.name), pays = getPlanned(CY, CM).expenseItems.reduce((t, x) => t + (hzEndId('expenses', x.name) === id ? Number(x.amount) || 0 : 0), 0);
+  return { id, name:it.name, pays };
+}
+function hzHome() {
+  return memoSelect('hzHome', () => {
+    const h = state.home && typeof state.home === 'object' ? state.home : {}, line = hzMortgage(), e = line && (state.lineEnds || {})[line.id], d = e && e.owe != null ? hzDebts()[line.id] : null, now = CY * 12 + CM;
+    const value = Math.max(0, Number(h.value) || 0), typed = Math.max(0, Number(h.mortgage) || 0);
+    const owe = d ? (d.end != null && now > d.end ? 0 : d.left[now] != null ? d.left[now] : Number(e.owe) || 0) : typed;
+    // What is left at the start of a month. Without a loan on the cost line, what was typed here is paid down by the line's amount.
+    const own = {}; let ownEnd = null;
+    if (!d && typed && line && line.pays > 0) { const r = (Number(h.rate) || 0) / 1200; let b = typed; for (let i = now; i < now + 720 && b > 0; i++) { own[i] = b; b += b * r - line.pays; if (b < 0.5) { b = 0; ownEnd = i; } } }
+    const left = i => !d ? (ownEnd != null && i > ownEnd ? 0 : own[i] != null ? own[i] : typed) : d.end != null && i > d.end ? 0 : d.left[i] != null ? d.left[i] : owe;
+    return { value, src:h.src === 'app' ? 'app' : 'est', at:/^\d{4}-\d{2}$/.test(h.at || '') ? h.at : null, line, linked:!!d, owe, rate:d ? d.rate : h.rate == null ? null : Number(h.rate), end:d ? d.end : ownEnd, left,
+      // Net worth counts the mortgage once a home, or the mortgage itself, has been typed here.
+      mortgage:value > 0 || typed ? owe : 0, sellAge:h.sell && Number(h.sell.age) || null };
+  });
+}
+// The home is out of the retirement money unless the person sells it at an age. Then the price in
+// today's money, less the cost of selling and what is left on the mortgage, comes in at that age,
+// and the mortgage payment stops.
+function hzSale() {
+  if (!state.home || !state.home.sell) return null;
+  return memoSelect('hzSale', () => {
+    const h = hzHome(), age = h.sellAge, y = age - (state.currentAge || 30); if (!(h.value > 0) || !(y >= 1) || age > (state.lifeExp || 90)) return null;
+    const idx = CY * 12 + CM + y * 12, left = h.left(idx + 1), fee = h.value * HZ_SELL_COST, gross = h.value - fee - left / Math.pow(1 + (state.inflationRate ?? 0) / 100, y);
+    return { age, y, idx, left, fee, short:gross < 0, real:Math.max(0, gross), line:h.line && h.line.id };
+  });
 }
 
 function getEffective(year, month) {
@@ -8763,7 +8810,7 @@ function getEffective(year, month) {
   const then = state.planThen && key < `${CY}-${String(CM+1).padStart(2,'0')}` ? state.planThen[key] : null;
   const base = then || resolveYearBase(year);
   // Lines that have ended drop out, a debt takes what is left of it, and freed money may go to the saving.
-  const fx = hzHasEnds() || (then && then.fx) ? hzEffect(getPlanned(year, month)) : null;
+  const fx = hzHasEnds() || (then && then.fx) || hzSale() ? hzEffect(getPlanned(year, month)) : null;
   const on = (l, list) => !fx || !l ? l : l.filter(x => !fx.drop.includes(hzEndId(list, x.name)))
     .map(x => { const p = list === 'expenses' ? fx.pay[hzEndId(list, x.name)] : null; return p == null ? x : { ...x, amount:p, planAmount:Number(x.amount) || 0 }; });
   return {
@@ -9171,8 +9218,8 @@ function getProjection() {
     const ytr = Math.max(0, state.retirementAge - state.currentAge);
     const investments = (state.externalAssets||[]).filter(a=>(a.assetType||'investment')==='investment');
     const assetBals = investments.map(a=>a.balance);
-    let appAcc=0;
-    const data=[];
+    let appAcc=0, homeAcc=0;
+    const data=[], sale=hzSale();
 
     // Horizon is exactly ytr×12 months from the current month: year 0
     // runs CM..Dec, middle years are full, and the retirement year runs
@@ -9215,15 +9262,18 @@ function getProjection() {
         ext+=assetBals[idx];
         perAccount[a.id] = Math.round(assetBals[idx]);
       });
-      const total=Math.round(appAcc+ext);
       // Today's money: deflate by the time that has really passed at this
       // point (year 0 ends in December, the last point is exactly ytr years
       // away), not by whole years.
       const yearsPassed = y === ytr ? ytr : ((12 - CM) + 12 * y) / 12;
-      const realTotal=Math.round(total/Math.pow(1+(state.inflationRate ?? 0)/100, yearsPassed));
+      const infl=Math.pow(1+(state.inflationRate ?? 0)/100, yearsPassed);
+      // The home, when it is sold at an age (hzSale), comes in that year and grows like the savings.
+      const saleIn=sale && sale.y===y ? sale.real*infl : 0; homeAcc=homeAcc*Math.pow(1+rApp,months)+saleIn;
+      const total=Math.round(appAcc+homeAcc+ext);
+      const realTotal=Math.round(total/infl);
       const yearlyContrib=Math.round(ms*months+investments.reduce((s,a)=>s+a.monthlyContribution*months,0));
       const appYearlyContrib=Math.round(ms*months);
-      data.push({ year, age:state.currentAge+y, appSavings:Math.round(appAcc), external:Math.round(ext), total, realTotal, yearlyContrib, appYearlyContrib, perAccount });
+      data.push({ year, age:state.currentAge+y, appSavings:Math.round(appAcc), external:Math.round(ext), total, realTotal, yearlyContrib, appYearlyContrib, perAccount, ...(homeAcc ? { sale:saleIn, home:Math.round(homeAcc) } : {}) });
     }
     return data;
   });
@@ -9324,7 +9374,7 @@ const RET_SCENARIOS = {lean:0.75,baseline:1.0,comfortable:1.3};
 // so delayed pensions correctly reduce the portfolio draw only AFTER they
 // start — no more "portfolio depletes at 75 according to the card but
 // 81 according to the chart" split.
-function _simulateRetirementYears({nestEgg, totalExp, taxRate, realRateMonthly, startAge, endAge, pensions, pensionTaxRate}) {
+function _simulateRetirementYears({nestEgg, totalExp, taxRate, realRateMonthly, startAge, endAge, pensions, pensionTaxRate, lump}) {
   // Spending (totalExp) is after tax. Pensions are before tax and taxed at
   // the pension rate; the rest comes from savings, taxed at the withdrawal
   // rate. annualGrossNeeded = the before-tax need with no pension at all.
@@ -9353,6 +9403,7 @@ function _simulateRetirementYears({nestEgg, totalExp, taxRate, realRateMonthly, 
   let balance = nestEgg;
   let runoutAge = null;
   for (let age = startAge; age <= endAge; age++) {
+    if (lump && lump.age === age) balance += lump.real;   // the home, sold after retiring
     labels.push(age);
     balData.push(Math.max(0, Math.round(balance)));
     const annualPen  = pensionAtAge(age) * 12;
@@ -9430,9 +9481,10 @@ function getRetirementNumbers() {
     const retMonths = Math.max(1,(state.lifeExp-state.retirementAge+1)*12);
     // When retirementAge >= lifeExp the user has set nonsensical ages;
     // clamp sustainableMonthly to 0 rather than dividing nestEgg by 1 month.
+    const sale = hzSale(), lump = sale && sale.y > ytr && sale.age > state.retirementAge ? sale : null, egg = nestEgg + (lump ? lump.real / Math.pow(1 + realRate, (lump.age - state.retirementAge) * 12) : 0);
     const sustainableMonthly = retMonths <= 1 && state.lifeExp <= state.retirementAge
       ? 0
-      : realRate!==0?nestEgg*realRate/(1-Math.pow(1+realRate,-retMonths)):nestEgg/retMonths;
+      : realRate!==0?egg*realRate/(1-Math.pow(1+realRate,-retMonths)):egg/retMonths;
     const sustainableAfterTax = sustainableMonthly*(1-taxRate);
 
     // Run the pension-aware simulation once. runoutAge is taken from it
@@ -9448,7 +9500,7 @@ function getRetirementNumbers() {
       pensionTaxRate: getPensionTaxRate(),
       startAge: state.retirementAge,
       endAge: state.lifeExp || 90,
-      pensions: getPensionAssets(),
+      pensions: getPensionAssets(), lump,
     });
     const runoutAge = simResult.runoutAge;
 
@@ -9563,7 +9615,8 @@ function getMonteCarlo(){
     const muPre = ((state.growthRate ?? 7) / 100 + 1) / (1 + infl) - 1;
     const muPost = ((state.retirementPostGrowth ?? 4) / 100 + 1) / (1 + infl) - 1;
     const proj = getProjection(), ytr = Math.max(0, proj.length - 1);
-    const contrib = proj.map((p, y) => (Number(p.yearlyContrib) || 0) / Math.pow(1 + infl, y));
+    const sale = hzSale(), saleEnd = sale && ytr > 0 && sale.y === ytr ? sale.real : 0, lump = ages.map(a => sale && sale.y > ytr && a === sale.age && a > state.retirementAge ? sale.real : 0);
+    const contrib = proj.map((p, y) => ((Number(p.yearlyContrib) || 0) + (Number(p.sale) || 0)) / Math.pow(1 + infl, y));
     const start = savedSoFar() + (getInvestmentAssets() || []).reduce((t, a) => t + (Number(a.balance) || 0), 0);
     const gap = ages.map((a, i) => Math.max(0, (Number(sim.needed && sim.needed[i]) || 0) - (Number(sim.pensionData && sim.pensionData[i]) || 0)));
     // Two seeded streams of market years: one before retirement, one after.
@@ -9581,14 +9634,15 @@ function getMonteCarlo(){
     }
     // Scale so the middle run at retirement is the plan's own nest egg.
     const mid = Array.from(atRet).sort((a, b) => a - b)[Math.floor((MC_RUNS - 1) / 2)];
-    const k = mid > 0 && nums.nestEgg > 0 ? nums.nestEgg / mid : 1;
+    // (a home sold the year you retire comes in on top of that, the same in every run)
+    const egg = nums.nestEgg - saleEnd, k = mid > 0 && egg > 0 ? egg / mid : 1;
     let lasts = 0;
     const runouts = [];
     for(let r = 0; r < MC_RUNS; r++){
-      let b = (atRet[r] *= k);
+      let b = (atRet[r] = atRet[r] * k + saleEnd);
       let out = null;
       for(let i = 0; i < ages.length; i++){
-        paths[i][r] = Math.max(0, b);
+        b += lump[i]; paths[i][r] = Math.max(0, b);
         const g = gaussPost();
         if(b > 0){ b = b * (1 + muPost + MC_VOL_AFTER * g) - gap[i]; if(b <= 0){ b = 0; if(gap[i] > 0 && out == null) out = ages[i]; } }
         else if(gap[i] > 0 && out == null) out = ages[i];
@@ -12562,6 +12616,7 @@ function updateLineItem(key,id,field,val) {
   // so the conversion happens in one place.
   hzAnchor(state);
   // A line with an end keeps it under its new name.
+  if(field==='name' && key==='baseExpenses' && state.home && state.home.line && hzEndId('expenses',state.home.line)===hzEndId('expenses',item.name)) state.home.line=val;
   if(field==='name' && state.lineEnds && (key==='baseIncome'||key==='baseExpenses')) { const l=key==='baseIncome'?'income':'expenses', a=hzEndId(l,item.name), b=hzEndId(l,val), E=state.lineEnds; if(a!==b && E[a] && !E[b] && !arr.some(i=>i!==item && hzEndId(l,i.name)===a)) { E[b]=E[a]; delete E[a]; } }
   item[field]=field==='amount'?parseNum(val):val;
   save();
@@ -20039,7 +20094,7 @@ ${'<'}script>window.addEventListener('load', () => setTimeout(() => window.print
 // the traditional full-state roundtrip.
 const EXPORT_SLICES = [
   { key:'baseline',   icon:'💰', label:'Baseline',        sub:'Income, expenses, savings target', fields:['baseIncome','baseExpenses','baseSavings','lineEnds'] },
-  { key:'retirement', icon:'🎯', label:'Retirement',      sub:'Portfolio assets, scenarios, ages, tax', fields:['externalAssets','savingsNow','savingsSeen','retirementExpenses','retirementScenario','currentAge','retirementAge','lifeExp','growthRate','inflationRate','retirementPostGrowth'] },
+  { key:'retirement', icon:'🎯', label:'Retirement',      sub:'Portfolio assets, scenarios, ages, tax', fields:['externalAssets','home','savingsNow','savingsSeen','retirementExpenses','retirementScenario','currentAge','retirementAge','lifeExp','growthRate','inflationRate','retirementPostGrowth'] },
   { key:'places',     icon:'🌍', label:'Places',          sub:'Retire Anywhere destinations', fields:['places'] },
   { key:'trips',      icon:'✈️', label:'Trips & Fun Fund', sub:'Planned travel and lifestyle budget', fields:['trips'] },
   { key:'overrides',  icon:'📆', label:'Overrides',       sub:'Monthly overrides + yearly bases', fields:['monthlyOverrides','yearlyBases','cascadeEnabled'] },
@@ -20952,8 +21007,8 @@ Retirement plan figures — computed under the ACTIVE ${scenLabelMap[activeScen]
 - Pre-retirement (accumulation) growth rate: ${state.growthRate||7}% nominal / ${Math.max(0,(state.growthRate||7)-state.inflationRate).toFixed(1)}% real — use this for savings growth projections before retirement
 - Post-retirement growth rate: ${state.retirementPostGrowth ?? 4}% nominal / ${realRate.toFixed(1)}% real — use this only for portfolio drawdown after retirement
 - Portfolio depletion age (from shared simulation): ${nums.runoutAge ? 'Age ' + nums.runoutAge : 'never depletes'}
-- Home and net worth: ${(() => { const h = state.home || {}, hist = (Array.isArray(state.nwHistory) ? state.nwHistory : []).filter(e => e && e.m).sort((a, b) => a.m.localeCompare(b.m)); const f = hist[0], l = hist[hist.length - 1];
-    return `home worth ${Math.round(+h.value || 0).toLocaleString()} kr${h.value ? '' : ' (not set)'}, mortgage still owed ${Math.round(+h.mortgage || 0).toLocaleString()} kr${h.mortgage ? '' : ' (not set)'}; net worth (savings + investments + home − mortgage) ${l ? Math.round(l.total).toLocaleString() + ' kr in ' + l.m : 'not recorded yet'}${f && l && f.m !== l.m ? `, from ${Math.round(f.total).toLocaleString()} kr in ${f.m}` : ''}. The home is NOT part of the money for retirement.`; })()}
+- Home and net worth: ${(() => { const h = hzHome(), sale = hzSale(), hist = (Array.isArray(state.nwHistory) ? state.nwHistory : []).filter(e => e && e.m).sort((a, b) => a.m.localeCompare(b.m)); const f = hist[0], l = hist[hist.length - 1];
+    return `home worth ${Math.round(+h.value || 0).toLocaleString()} kr${h.value ? '' : ' (not set)'}${h.value ? (h.src === 'app' ? `, appraised ${h.at || ''}` : ', their own estimate') : ''}, mortgage still owed ${Math.round(h.mortgage).toLocaleString()} kr${h.mortgage ? `, ${h.rate || 0}% interest${h.end != null ? `, paid off ${_hzKey(h.end)}` : ', not paid off at today\'s payment'}` : ' (not set)'}, net worth in the home ${Math.round(h.value - h.mortgage).toLocaleString()} kr; net worth (savings + investments + home − mortgage) ${l ? Math.round(l.total).toLocaleString() + ' kr in ' + l.m : 'not recorded yet'}${f && l && f.m !== l.m ? `, from ${Math.round(f.total).toLocaleString()} kr in ${f.m}` : ''}. ${sale ? `They plan to SELL the home at ${sale.age}: about ${Math.round(sale.real).toLocaleString()} kr in today's money is counted in the retirement money from that age, and the mortgage stops then.` : 'The home is NOT part of the money for retirement.'}`; })()}
 - Investment accounts (${investmentAccounts.length} total, balances in today's kr):
 ${investmentAccountLines || '    (none)'}
   NOTE: accounts with a custom growth rate use their own rate — do NOT apply the global pre-retirement rate to them. The global ${state.growthRate || 7}% is only the default for accounts without a custom rate.
@@ -24309,6 +24364,7 @@ if(_origNav){
 <script src="nl/x-together.js"></script>
 <script src="nl/x-explain.js"></script>
 <script src="nl/x-ends.js"></script>
+<script src="nl/x-home.js"></script>
 <script src="nl/x-yourplan.js"></script>
 <script src="nl/x-minpension.js"></script>
 <script src="nl/x-cando.js"></script>
@@ -24604,11 +24660,11 @@ if(_origNav){
   const isOn = () => document.documentElement.classList.contains('nl');
   const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = v => fmt(Number(v) || 0);
-  const FIELDS = ['baseIncome','baseExpenses','baseSavings','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','lifeExp','places','savingsNow','lineEnds'];
+  const FIELDS = ['baseIncome','baseExpenses','baseSavings','monthlyOverrides','yearlyBases','trips','externalAssets','retirementExpenses','retirementScenario','retirementAge','lifeExp','places','savingsNow','lineEnds','home'];
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   // "Saved so far" came later: kept as 0 when not set, and out of the signature then, so changes saved before it existed can still be undone.
-  const snapshot = () => Object.fromEntries(FIELDS.map(f => [f, f === 'savingsNow' ? Number(state[f]) || 0 : f === 'lineEnds' ? clone(state[f] || {}) : clone(state[f])]));
-  const signature = () => JSON.stringify(FIELDS.filter(f => f === 'savingsNow' ? Number(state[f]) > 0 : f !== 'lineEnds' || hzHasEnds()).map(f => state[f]));
+  const snapshot = () => Object.fromEntries(FIELDS.map(f => [f, f === 'savingsNow' ? Number(state[f]) || 0 : f === 'lineEnds' || f === 'home' ? clone(state[f] || {}) : clone(state[f])]));
+  const signature = () => JSON.stringify(FIELDS.filter(f => f === 'savingsNow' ? Number(state[f]) > 0 : f === 'home' ? !!(state.home && state.home.src) : f !== 'lineEnds' || hzHasEnds()).map(f => state[f]));
   const monthLabel = ym => { const m = /^(\d{4})-(\d{2})$/.exec(ym || ''); if(!m) return ym || ''; return new Date(+m[1], +m[2]-1, 1).toLocaleString('en-GB', { month:'short', year:'numeric' }); };
   const timeLabel = at => { const d = new Date(at); const today = new Date().toDateString() === d.toDateString();
     return today ? 'today ' + d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) : d.toLocaleDateString('en-GB', { day:'numeric', month:'short' }); };
@@ -24849,7 +24905,7 @@ if(_origNav){
   window.nlUndo = function(){
     const u = undoState();
     if(!u.ok){ toast(u.why, 'warn'); return; }
-    FIELDS.forEach(f => { if((f === 'savingsNow' || f === 'lineEnds') && !(f in u.entry.undo)) return; if(u.entry.undo[f] === undefined) delete state[f]; else state[f] = u.entry.undo[f]; }); hzEndsTidy();
+    FIELDS.forEach(f => { if((f === 'savingsNow' || f === 'lineEnds' || f === 'home') && !(f in u.entry.undo)) return; if(u.entry.undo[f] === undefined) delete state[f]; else state[f] = u.entry.undo[f]; }); hzEndsTidy();
     const p = NL().proposals[u.entry.proposal]; if(p) p.status = 'undone';
     u.entry.undone = Date.now(); delete u.entry.undo; delete u.entry.sig;
     afterDataChange();

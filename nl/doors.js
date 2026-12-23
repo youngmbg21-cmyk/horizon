@@ -23,7 +23,7 @@
     { key:'settings', label:'Settings', mark:['gear','grey'], tabs:[['Your plan','nl-yourplan',''], ['This app','nl-settings','app']] },
   ];
   // Names of the views that have no tab of their own.
-  const SUB = { 'nl-today/review':'Full review', 'nl-money/bank':'Bank files', 'nl-money/history':'Changes to the plan', 'nl-money/waiting':'Waiting for you two', 'nl-future/goals':'Goals', 'nl-future/wall':'Life wall', 'nl-future/networth':'Net worth' };
+  const SUB = { 'nl-today/review':'Full review', 'nl-money/bank':'Bank files', 'nl-money/history':'Changes to the plan', 'nl-money/waiting':'Waiting for you two', 'nl-future/goals':'Goals', 'nl-future/wall':'Life wall', 'nl-future/networth':'Your home and net worth' };
   const first = d => d.tabs[0];
   const same = (t, panel, tab) => t[1] === panel && (!t[2] || t[2] === tab || (t[3] || []).includes(tab));
   // { door, tab, sub } of a page. A page with no known tab belongs to the first tab that shows it.
@@ -71,7 +71,7 @@
     'nl-future/runway':['How Retirement works', 'Your accounts and saving grow each year until you retire, then pay for your life. The chart is one likely path.', 'The odds test your plan against 1 000 different futures on the market, shown as a number out of 100.'],
     'nl-future/wall':['How the life wall works', 'Each brick is a part of your life. Green holds, amber wobbles, red runs short.'],
     'nl-future/accounts':['How Accounts works', 'Each account is what it holds now, plus what you add, with its own growth until you retire. It is an estimate.'],
-    'nl-future/networth':['How net worth works', 'Everything you own, less the mortgage. Your home counts here but not in the money for retirement.'],
+    'nl-future/networth':['How your home and net worth work', 'The value minus the mortgage is your net worth in the home. The mortgage is the same loan as on its line in This month. The home is not in your retirement odds unless you choose to sell it.'],
     'nl-future/change':['How Try a change works', 'Horizon runs your whole plan again with the change and shows both side by side. Nothing is saved until you press the black button.'],
     'nl-future/goals':['How goals work', 'Say a goal in your own words. Horizon lists the changes it needs, and you apply them when you agree.'],
     'nl-plans/places':['How Places works', 'Each place’s monthly cost is set against your retirement income. Up to 70% fits.'],
@@ -167,8 +167,10 @@ button.nl-kpi { cursor:pointer; transition:border-color .12s, background .12s; }
 .nl-kpi .n { font-size:12.5px; font-weight:500; color:var(--nl-detail); } .nl-kpi .n.green { color:#23714D; } .nl-kpi .n.amber { color:#8A5A0A; } .nl-kpi .n.ruby { color:#8F2A22; }
 .nl-kpi .g { display:flex; gap:2px; align-items:flex-end; height:26px; margin-top:auto; padding-top:8px; box-sizing:border-box; } .nl-kpi .g > i { flex:1; height:100%; border-radius:2px; min-width:1px; } .nl-kpi .g svg { width:100%; height:100%; display:block; overflow:visible; }
 .nl-tr { display:flex; width:100%; height:8px; border-radius:4px; overflow:hidden; background:#EDEDF1; } .nl-tr i { display:block; height:100%; }
+.nl-kpis.n5 { grid-template-columns:repeat(5,minmax(0,1fr)); }
+@container (max-width:1010px){ .nl-kpis.n5 { grid-template-columns:repeat(6,minmax(0,1fr)); } .nl-kpis.n5 .nl-kpi { grid-column:span 2; } .nl-kpis.n5 .nl-kpi:nth-child(n+4) { grid-column:span 3; } }
 @container (max-width:960px){ .nl-kpis.n4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@container (max-width:560px){ .nl-kpis, .nl-kpis.n3, .nl-kpis.n4, .nl-kpis.n8 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .nl-kpi { padding:11px 12px 10px; } .nl-kpi b { font-size:20px; } .nl-kpis.n3 .nl-kpi:last-child { grid-column:1 / -1; } }
+@container (max-width:560px){ .nl-kpis.n5 .nl-kpi:nth-child(n) { grid-column:auto; } .nl-kpis.n5 .nl-kpi:last-child { grid-column:1/-1; } .nl-kpis, .nl-kpis.n5, .nl-kpis.n3, .nl-kpis.n4, .nl-kpis.n8 { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .nl-kpi { padding:11px 12px 10px; } .nl-kpi b { font-size:20px; } .nl-kpis.n3 .nl-kpi:last-child { grid-column:1 / -1; } }
 /* the bar */
 html.nl .nl-bar .nl-txt { border:0; background:transparent; color:rgba(255,255,255,.72); font:500 13.5px var(--nl-sans); border-radius:999px; padding:7px 13px; cursor:pointer; white-space:nowrap; }
 html.nl .nl-bar .nl-txt:hover, html.nl .nl-bar .nl-txt[aria-expanded="true"], html.nl .nl-bar .nl-txt[aria-current="page"] { background:rgba(255,255,255,.14); color:#fff; }

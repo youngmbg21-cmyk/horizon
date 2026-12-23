@@ -116,7 +116,7 @@
   // ── How sure are we: the 1,000 futures (engine: getMonteCarlo) ──────
   // Cached by the plan's numbers, because what-ifs reset the engine's memo.
   const mcCache = new Map();
-  const mcKey = () => JSON.stringify([state.baseSavings, state.savingsNow, state.lineEnds, hzHasEnds() && [state.baseExpenses, state.baseIncome], state.yearlyBases, state.monthlyOverrides, state.retirementAge, state.currentAge, state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
+  const mcKey = () => JSON.stringify([state.baseSavings, state.savingsNow, state.lineEnds, state.home, (hzHasEnds() || hzSale()) && [state.baseExpenses, state.baseIncome], state.yearlyBases, state.monthlyOverrides, state.retirementAge, state.currentAge, state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
   function mcNow(){ if(!FE.retirement.monteCarlo) return null; const k = mcKey(); if(!mcCache.has(k)){ if(mcCache.size > 30) mcCache.clear(); mcCache.set(k, FE.retirement.monteCarlo()); } return mcCache.get(k); }
   function mcSurer(){
     const base = mcNow(); if(!base) return [];
@@ -614,7 +614,7 @@
   // home, mortgage, parts:{ id: balance } }]: the current month's entry
   // follows the latest values; once the month is over it stays as it was.
   // Months added by hand carry manual:true and only a total.
-  const homeOf = () => { const h = state.home && typeof state.home === 'object' ? state.home : {}; return { value:Math.max(0, Number(h.value) || 0), mortgage:Math.max(0, Number(h.mortgage) || 0) }; };
+  const homeOf = () => { const h = hzHome(); return { value:h.value, mortgage:h.mortgage }; };
   const ymOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   const monthWords = m => { const [y, mo] = String(m).split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('en-GB', { month:'short', year:'numeric' }); };
   function nwNow(){
@@ -638,16 +638,6 @@
       e.total = Math.round((Number(e.total) || 0) - Number(e.savings)); e.savings = 0; if(e.parts) delete e.parts.sav; });
   }
   function nwHist(){ nwRepair(); return (Array.isArray(state.nwHistory) ? state.nwHistory : []).filter(e => e && /^\d{4}-\d{2}$/.test(e.m) && Number.isFinite(+e.total)).sort((a, b) => a.m.localeCompare(b.m)); }
-  NLP.kpiRow('nl-future/networth', () => {
-    const h = nwHist(), n = nwNow(), C = NLP.C, home = homeOf().value, owed = homeOf().mortgage, total = Number(n.total) || 0, first = h.find(e => e.m !== ymOf(new Date())), gross = Math.max(1, total + owed);
-    const sv = Math.round(Math.max(0, gross - home) / gross * 100), ch = first && Number(first.total) > 0 ? Math.round((total / first.total - 1) * 100) : null;
-    return [
-      NLP.kpi({ icon:'bar-chart', tone:'green', label:'Works for retirement', value:sv + '%', note:'of what you own, in accounts', graphic:NLP.track([sv, C.g]) }),
-      NLP.kpi({ icon:'office-building', tone:home ? 'steel' : 'amber', label:'Your home', value:home ? (100 - sv) + '%' : 'Not counted', note:home ? 'of what you own' : 'add what it is worth', noteTone:home ? 'grey' : 'amber', graphic:NLP.track([home ? 100 - sv : 0, C.s]), go:"NLF.accOpen('home')" }),
-      owed ? NLP.kpi({ icon:'balance-scale', tone:'violet', label:'Still owed', value:Math.round(owed / gross * 100) + '%', note:'of what you own', graphic:NLP.track([Math.min(100, owed / gross * 100), C.v]), go:"NLF.accOpen('mortgage')" })
-        : NLP.kpi({ icon:'calendar', tone:'violet', label:'Change so far', value:ch == null ? 'New' : (ch < 0 ? '−' : '+') + Math.abs(ch) + '%', note:ch == null ? 'the first month is kept now' : `since ${monthWords(first.m)}`, graphic:NLP.track([ch == null ? 0 : Math.min(100, Math.abs(ch)), ch < 0 ? C.r : C.v]) }),
-    ];
-  });
   // Write this month's entry (only if something changed, so a save is not needed every time).
   function nwSnapshot(){
     if(typeof FE === 'undefined' || !FE.projection) return;
@@ -680,7 +670,7 @@
     let title = 'Where you’ve been: the line starts this month.';
     if(hist.length > 1){ const d = last.total - first.total; title = `Where you’ve been: ${d >= 0 ? 'up' : 'down'} ${MS(Math.abs(d))} since ${monthWords(first.m)}.`; }
     const h = homeOf();
-    const what = h.value || h.mortgage ? 'Savings, investments and your home, minus the mortgage' : 'Savings and investments (add your home and mortgage below)';
+    const what = h.value || h.mortgage ? 'Savings, investments and your home, minus the mortgage' : 'Savings and investments, without a home';
     const form = st.nwAdd ? `<div class="nlf-ed nlf-acc nlf-nwadd">
         <label>Month<input type="month" id="nlf-nw-m" max="${ymOf(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1))}"></label>
         <label>Net worth then<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-nw-v"><span class="nlf-u">${H(sym())}</span></label>
@@ -707,7 +697,7 @@
       NLP.kpi({ id:'big', icon:'star', tone:'green', label:`Biggest at ${ra}`, value:big.then > 0 ? big.share + '%' : 'None yet', note:big.then > 0 ? big.name : 'add an account', noteTone:big.then > 0 ? 'green' : 'amber', graphic:NLP.track(...list.map(x => [x.share, x.col])), go:`NLF.pickAcc('${NLX.js(big.id)}')` }),
       NLP.kpi({ id:'add', icon:'bar-chart', tone:'steel', label:'Being added to', value:`${fed} of ${list.length}`, note:'accounts get money each month', graphic:NLP.cells(list.slice().sort((a, b) => (b.add > 0) - (a.add > 0)).map(x => x.add > 0 ? C.s : C.n)), go:`NLF.pickAcc('${NLX.js((list.find(x => x.add > 0) || big).id)}')` }),
       NLP.kpi({ id:'pens', icon:'shield', tone:pens.length ? 'green' : 'amber', label:'Pensions counted', value:pens.length ? String(pens.length) : 'None', note:pens.length ? `${MS(pay)} a month before tax` : 'your odds are likely too low', noteTone:pens.length ? 'green' : 'amber', graphic:NLP.track([pens.length ? 100 : 0, pens.length ? C.g : C.a]), go:pens.length ? `NLF.pickAcc('${NLX.js(pens[0].id)}')` : 'NLF.penOpen()' }),
-    ];
+    ].concat(NLQ.cards());
   });
   function accountsHtml(){
     const st = U(), pens = pensions(), ra = state.retirementAge, list = pots();
@@ -743,19 +733,19 @@
     if(st.penForm) rows += `<tr data-nl-row="pen-none"><td>${NLP.cell(sw('var(--nlf-amber)'), 'New pension', 'What it pays you each month, before tax')}</td><td class="r nl-hide"></td><td class="r nl-hide"></td><td></td></tr>` + ed(edNew());
     // Pensions read from a minPension file, highlighted until saved (nl/x-minpension.js).
     if(window.NLMP && NLMP.active()) rows = NLMP.rows() + rows;
-    return `<div class="nl-tbl-wrap"><table class="nl-tbl nlf-acct" id="nlf-tbl"><thead><tr><th>Account, biggest at ${ra} first</th><th class="r nl-hide">Now</th><th class="r nl-hide">Added a month</th><th class="r">At ${ra}</th></tr></thead><tbody>${rows}</tbody></table></div><p class="nl-flinks">${NLP.link('Net worth, with your home and mortgage', "NLP.view('nl-future','networth')")}</p>`;
+    // The home: yours, but not money for retirement unless it is sold.
+    const hq = NLQ.row();
+    rows += `<tr class="nlq-sec"><td colspan="4">${hq.sale ? `Yours, in your retirement odds from ${hq.sale.age}` : 'Yours, but not in your retirement odds'}</td></tr><tr class="nlq-go" tabindex="0" role="button" onclick="NLP.view('nl-future','networth')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><td>${NLP.cell(NLP.mk('office-building', 'steel'), 'Your home', hq.wrong ? 'Press to add its value and the mortgage' : `${MS(hq.value)} worth, ${hq.owe ? MS(hq.owe) + ' owed' : 'nothing owed'}`)}</td><td class="r" colspan="3">${hq.wrong ? 'Not typed' : `${H(M(hq.own))}<span class="sub">yours today</span>`}</td></tr>`;
+    return `<div class="nl-tbl-wrap"><table class="nl-tbl nlf-acct" id="nlf-tbl"><thead><tr><th>Account, biggest at ${ra} first</th><th class="r nl-hide">Now</th><th class="r nl-hide">Added a month</th><th class="r">At ${ra}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   // ── Net worth (behind a link under Accounts): where you have been, and the home ──
   function networthHtml(){
     const st = U(), proj = getProjection(), list = pots(), ra = state.retirementAge, hm = homeOf();
     const series = list.map(x => ({ id:x.id, name:x.name, col:x.col, vals:proj.map((p, y) => fromNom(x.id === 'sav' ? p.appSavings : (p.perAccount || {})[x.id] || 0, y)) }));
+    if(proj.some(p => p.home)) series.push({ id:'home', name:'Home, sold', col:'#2C8875', vals:proj.map((p, y) => fromNom(p.home || 0, y)) });
     const grow = proj.length > 1 ? NLP.card(null, null, `<h2 class="nl-ct">Where you’re going, to ${ra}</h2><p class="nl-cs">Each account, stacked, in ${lens()}. An estimate.</p>${NLP.chartBox((w, h) => accChart(w, h, proj, series), 240, 'Accounts growing to retirement')}`) : '';
-    const rows = [['home', 'Home', 'What it is worth today', hm.value, 'value'], ['mortgage', 'Mortgage', 'Still owed', hm.mortgage, 'mortgage']].map(([id, name, label, v, field]) =>
-      `<tr data-nl-row="${id}"><td>${NLP.cell(NLP.mk(id === 'home' ? 'office-building' : 'balance-scale', id === 'home' ? 'steel' : 'amber'), name, id === 'home' ? 'Counts in net worth only, not in the money for retirement' : 'Taken off your net worth')}</td><td class="r">${v ? (id === 'mortgage' ? '−' : '') + H(M(v)) : 'Not set'}</td></tr>` + (st.open === id ? `<tr class="nlf-openrow"><td colspan="2"><div class="nlf-ed nlf-acc">
-        <label>${label}<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-hm-${id}" value="${v ? toDisp(v) : ''}" onchange="NLF.homeSet('${field}',this.value)"><span class="nlf-u">${H(sym())}</span></label>
-        <p class="nlf-sv-note">${id === 'home' ? 'Counts in net worth only, not in the money for retirement.' : 'What is left to pay on the loan, from your bank.'}</p>
-        <div class="nl-inrow">${NLP.link('Done', 'NLF.accClose()')}</div></div></td></tr>` : '')).join('');
-    return `<div class="nl-two nlf-two">${nwCard()}${grow}</div><div class="nl-tbl-wrap"><table class="nl-tbl" id="nlf-tbl"><thead><tr><th>Your home</th><th class="r">Now</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    const n = nwNow();
+    return NLQ.html(`<section class="nlq-tot"><h2 class="nl-ct">Your total net worth is ${H(M(n.total))}</h2><p class="nl-cs">${hm.value || hm.mortgage ? 'Your savings, investments and the part of the home that is yours.' : 'Your savings and investments. The home is not counted yet.'}</p><div class="nl-two nlf-two">${nwCard()}${grow}</div></section>`);
   }
   function accChart(w, h, proj, series){
     const n = proj.length, ages = proj.map(p => p.age);
@@ -803,7 +793,7 @@
   // Saved, undone or changed in Your plan: this month's kept net worth follows, and the box forgets what was typed.
   NLF.savFollow = () => {
     const e = (Array.isArray(state.nwHistory) ? state.nwHistory : []).find(x => x && x.m === ymOf(new Date()));
-    if(e && !e.manual && Math.round(Number(e.saved) || 0) !== Math.round(savedSoFar())) try { nwSnapshot(); } catch(_){}
+    const hm = homeOf(); if(e && !e.manual && (Math.round(Number(e.saved) || 0) !== Math.round(savedSoFar()) || Math.round(Number(e.home) || 0) !== Math.round(hm.value) || Math.round(Number(e.mortgage) || 0) !== Math.round(hm.mortgage))) try { nwSnapshot(); } catch(_){}
     const i = document.getElementById('nlf-sv-n'); if(i) i.removeAttribute('id');
   };
   NLF.savNow = v => {
@@ -917,23 +907,10 @@
     if(p) return { headline:`${H(p.name)} pays ${M(p.monthlyPayout)} a month from ${p.startAge ?? ra}.`, graphic:say(`Before tax${p.endAge ? `, until ${p.endAge}` : ', for life'}. It takes pressure off your savings.`), groups:[], button:{ label:'Change it', onclick:`NLF.accOpen('${NLX.js(p.id)}')` }, links:[start] };
     if(!(x.then > 0) && !(x.now > 0)) return { headline:'Add an account to see how your money grows.', graphic:say('An account holds money now and grows. A pension pays you each month from an age.'), groups:miss, button:{ label:'Add an account', onclick:'NLF.accAdd()' } };
     const change = { label:x.a ? 'Change this account' : 'Change what is saved or its growth', onclick:`NLF.accOpen('${NLX.js(x.id)}')` };
-    return { headline:`${H(x.name)} is ${x.share}% of your money at ${ra}.`, graphic:NLP.receipt([['Now', x.now], ['Added each month', x.add], [`At ${ra}, estimate`, x.then]], true), groups:miss,
+    return { headline:`${H(x.name)} is ${x.share}% of your money at ${ra}.`, graphic:NLP.receipt([['Now', x.now], ['Added each month', x.add], [`At ${ra}, estimate`, x.then]], true) + NLQ.total(list.reduce((t, a) => t + a.now, 0)), groups:miss,
       button:pens.length ? change : start, links:pens.length ? [start] : [change] };
   }
-  function ovNetworth(){
-    const hist = nwHist(), first = hist[0], last = hist[hist.length - 1], now = nwNow(), h = homeOf(), d = hist.length > 1 ? last.total - first.total : 0;
-    return { headline:hist.length > 1 ? `Your net worth ${d >= 0 ? 'grew' : 'fell'} by about ${MS(Math.abs(d))} since ${monthWords(first.m)}.` : `You own about ${MS(now.total)} today.`,
-      graphic:NLP.receipt([['Savings and investments', now.savings + (now.saved || 0) + now.invest], ['Home', now.home], ['Mortgage', -now.mortgage], ['Net worth', now.total]], true),
-      groups:h.value ? [] : [{ title:'Missing', rows:[{ text:'Your home is not counted', badge:{ text:'Missing', kind:'amber' }, why:'Add what it is worth and what is still owed.' }] }],
-      button:h.value ? { label:'Add an earlier month', onclick:'NLF.nwForm()' } : { label:'Add your home', onclick:"NLF.accOpen('home')" } };
-  }
-  NLF.homeSet = (field, v) => {
-    const nv = Math.max(0, Math.round(fromDisp(v)));
-    const was = homeOf()[field];
-    if(nv === was) return;
-    change(`${field === 'value' ? 'Home value' : 'Mortgage still owed'} ${was ? M(was) + ' → ' : ''}${M(nv)}`, ['home'], s => { s.home = Object.assign({}, homeOf(), { [field]:nv }); });
-    setTimeout(() => { try { nwSnapshot(); } catch(_){} }, 0);
-  };
+  const ovNetworth = () => { const n = nwNow(); return NLQ.overview((n.saved || 0) + n.invest); };
   NLF.nwForm = () => { const st = U(); st.nwAdd = !st.nwAdd; NLP.renderPage(P); if(st.nwAdd) setTimeout(() => document.getElementById('nlf-nw-m')?.focus(), 60); };
   NLF.nwAdd = () => {
     const m = (document.getElementById('nlf-nw-m') || {}).value || '', v = (document.getElementById('nlf-nw-v') || {}).value || '';
@@ -943,7 +920,7 @@
     U().nwAdd = false;
     change(`Net worth for ${monthWords(m)}: ${M(total)}`, ['nwHistory'], s => { s.nwHistory = (Array.isArray(s.nwHistory) ? s.nwHistory : []).filter(e => !(e && e.m === m)).concat([{ m, total, manual:true }]).sort((a, b) => a.m.localeCompare(b.m)); });
   };
-  NLF.accOpen = id => { const st = U(), tab = id === 'home' || id === 'mortgage' ? 'networth' : 'accounts'; if(state.activePanel !== P || st.tab !== tab) NLP.view(P, tab); st.chosen = id; st.open = id; NLP.renderPage(P); };
+  NLF.accOpen = id => { if(id === 'home' || id === 'mortgage'){ NLP.view(P, 'networth'); NLQ.focus(id === 'home' ? 'value' : 'owe'); return; } const st = U(), tab = 'accounts'; if(state.activePanel !== P || st.tab !== tab) NLP.view(P, tab); st.chosen = id; st.open = id; NLP.renderPage(P); };
   function ovBrick(){   // one chosen part of the life wall; with none chosen the page's own panel shows
     const bricks = wallData(), chosen = NLP.chosen(P), b = chosen && bricks.find(x => String(x.startYear) === String(chosen)); if(!b) return null;
     const w = brickWhy(b), y = b.startAge === b.endAge ? `Age ${b.startAge}` : `Age ${b.startAge} to ${b.endAge}`;

@@ -31,7 +31,9 @@
   X.rate = () => (typeof rate === 'function' ? rate() : 1) || 1;
   X.sym = () => (typeof sym === 'function' ? sym() : 'kr');
   X.shown = v => Math.round((Number(v) || 0) * X.rate());                       // plan amount → the number shown in a box
-  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s || !/\d/.test(s)) return null; const n = (typeof parseMoney === 'function' ? parseMoney(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? Math.round(n / X.rate()) : null; };   // money: "27.500" is 27 500; letters only = nothing typed
+  X.typed = v => { const s = String(v == null ? '' : v).trim(); if(!s || !/\d/.test(s)) return null; const n = (typeof parseMoney === 'function' ? parseMoney(s) : Number(s.replace(/[^\d.-]/g, ''))); return isFinite(n) ? Math.round(n / X.rate()) : null; };
+  // The same, exact in every currency (12 345 shillings stay 12 345): for the boxes where an amount is tried.
+  X.typedExact = v => { const n = X.typed(v), r = X.rate(); return n == null || r === 1 ? n : Math.round((typeof parseMoney === 'function' ? parseMoney(String(v)) : n * r) / r * 100) / 100; };   // money: "27.500" is 27 500; letters only = nothing typed
   X.plural = (n, one, many) => n === 1 ? one : many;
   X.go = (panel, tab) => { const u = NLP.ui(panel); u.tab = tab; u.chosen = null; u.open = null; NLP.go(panel); };
 
@@ -44,10 +46,10 @@
     finally { EXTRA.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; }); if(typeof invalidateSelectors === 'function') invalidateSelectors(); }
   };
   // Every saved field the figures read (the "money" in the plan).
-  X.PLAN_FIELDS = ['baseIncome','baseExpenses','baseSavings','savingsNow','lineEnds','yearlyBases','monthlyOverrides','trips','retirementAge','currentAge','retirementExpenses','retirementScenario',
+  X.PLAN_FIELDS = ['baseIncome','baseExpenses','baseSavings','savingsNow','lineEnds','home','yearlyBases','monthlyOverrides','trips','retirementAge','currentAge','retirementExpenses','retirementScenario',
     'externalAssets','growthRate','inflationRate','retirementPostGrowth','lifeExp','pensionTaxRate','savingsAccountType','savingsTaxRate'];
   const figCache = new Map();
-  const figKey = () => JSON.stringify([CY, CM, state.displayMode, state.currency, state.baseIncome, state.baseExpenses, state.baseSavings, state.savingsNow, state.lineEnds, state.yearlyBases, state.monthlyOverrides, state.trips, state.retirementAge, state.currentAge,
+  const figKey = () => JSON.stringify([CY, CM, state.displayMode, state.currency, state.baseIncome, state.baseExpenses, state.baseSavings, state.savingsNow, state.lineEnds, state.home, state.yearlyBases, state.monthlyOverrides, state.trips, state.retirementAge, state.currentAge,
     state.retirementExpenses, state.retirementScenario, state.externalAssets, state.growthRate, state.inflationRate, state.retirementPostGrowth, state.lifeExp, state.pensionTaxRate, state.savingsAccountType, state.savingsTaxRate]);
   function compute(){
     const k = figKey();
@@ -99,8 +101,8 @@
     Object.values(s.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = Math.max(0, (Number(o.savings) || 0) + d); });
   };
   // Saving more than what is left after the costs can be tried, but it is always said how much is missing each month (trips not counted).
-  X.saveGap = save => { const e = getEffective(CY, CM), left = Math.max(0, Math.round(e.income - e.expenses)), gap = Math.round(save - left); return gap > 0.5 ? { left, gap } : null; };
-  X.saveGapSay = save => { const g = X.saveGap(save), m = v => NLP.money(Math.round(v)); return g ? `That is ${m(g.gap)} a month more than you have: ${m(g.left)} is left after your costs. You would be ${m(g.gap)} short every month.` : ''; };
+  X.saveGap = save => { const e = getEffective(CY, CM), left = Math.max(0, e.income - e.expenses), gap = save - left; return gap > 0.5 ? { left, gap } : null; };
+  X.saveGapSay = save => { const g = X.saveGap(save), m = v => NLP.money(v); return g ? `Saving ${m(save)} a month is ${m(g.gap)} more than you have: ${m(g.left)} is left after your costs. You would be ${m(g.gap)} short every month.` : ''; };
   // Pension income each month at an age (before tax), and when the first one starts.
   X.lastPension = f => (f.pensions || []).filter(p => p.monthly > 0).reduce((m, p) => Math.max(m, p.start), -Infinity);
   X.of100 = p => p == null ? 'no answer yet' : `${p} of 100`;

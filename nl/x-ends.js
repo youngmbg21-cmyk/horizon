@@ -25,6 +25,7 @@
   // The words on a line, as [text, colour].
   function words(e, list){
     if(!e) return ['No end date', 'grey'];
+    if(e.sold) return [`Until ${lab(e.idx)}, home sold`, 'steel'];
     if(e.debt) return e.idx == null ? [e.stops != null ? `Stops ${lab(e.stops)}, not paid off` : 'Never paid off', 'ruby'] : [`Paid off ${lab(e.idx)}`, 'green'];
     return [`${e.about ? 'About' : 'Until'} ${lab(e.idx)}`, list === 'income' ? 'amber' : 'steel'];
   }
@@ -56,7 +57,7 @@
       h += `<div class="nl-field"><span class="lb">Still to pay</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-owe" class="nl-num-in" value="${d ? H(NLM.toShown(d.owe)) : ''}" placeholder="What is left today" aria-label="Still to pay" oninput="NLM.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveLine();}"> <span class="nlm-cur">${H(NLM.curSym())}</span></span><span></span></div>`;
       h += `<div class="nl-field"><span class="lb">Interest</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-rate" class="nl-num-in" value="${d ? H(pct(d.rate)) : ''}" placeholder="0" aria-label="Interest, percent a year" oninput="NLM.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveLine();}"> <span class="nlm-cur">% a year</span></span><span></span></div>`;
     }
-    return h + `<p class="nl-note nle-say" id="nle-say" aria-live="polite">${ed.eMode === 'debt' || ed.eMode === 'about' ? sayOf(r, list, ed) : ''}</p>`;
+    return h + (window.NLQ && r && r !== 'add' ? NLQ.note(list, r.name) : '') + `<p class="nl-note nle-say" id="nle-say" aria-live="polite">${ed.eMode === 'debt' || ed.eMode === 'about' ? sayOf(r, list, ed) : ''}</p>`;
   };
   // What the boxes say now: { e:the end to store (null for none) } or { why:what is missing }.
   E.draft = function(r, list, ed){
@@ -108,6 +109,7 @@
   const toSay = (to, others) => to === 'save' ? 'Your saving grows by this much, so your retirement odds can rise.' : to === 'next' ? (others ? 'It pays off the next debt sooner, then goes to the Fun Fund.' : 'No debt is left by then, so it goes to the Fun Fund.') : 'You get more to spend. Your retirement odds stay the same.';
   function head(name, list, e){
     if(e.over) return e.debt ? `${name} was paid off in ${lab(e.idx)}.` : `${name} ended in ${lab(e.idx)}.`;
+    if(e.sold) return `${name} stops in ${lab(e.idx)}, when you sell the home.`;
     if(e.debt) return e.idx == null ? (e.stops != null ? `${name} stops in ${lab(e.stops)}, but it is not paid off.` : `${name} is never paid off.`) : `${name} is paid off in ${lab(e.idx)}.`;
     return list === 'income' ? `${name} stops after ${e.about ? 'about ' : ''}${lab(e.idx)}.` : `${name} ends ${e.about ? 'about' : 'after'} ${lab(e.idx)}.`;
   }

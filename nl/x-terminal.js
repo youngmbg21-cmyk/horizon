@@ -240,7 +240,7 @@
     });
     host.addEventListener('input', e => { const t = e.target; if(t.classList.contains('q')){ fi = 0; suggest(); } else if(t.dataset.t === 'save'){ const b = base(); const st = saveStep(); T.save = +t.value ? (+t.value <= +t.min ? 0 : Math.max(0, Math.round(b.save / st + +t.value) * st)) : null; moved(); } else if(t.dataset.t === 'age'){ T.age = +t.value; moved(); } });
     // An exact amount, typed: Enter or leaving the box tries it.
-    host.addEventListener('change', e => { const t = e.target; if(!t.classList.contains('v1')) return; const n = X.typed(t.value), b = base(); if(n == null || n < 0){ NLP.toast('Type an amount, such as 5000.', 'warn'); marks(); return; } T.save = same(n, b.save) ? null : n; tryBox(); moved(); });
+    host.addEventListener('change', e => { const t = e.target; if(!t.classList.contains('v1')) return; const n = X.typedExact(t.value), b = base(); if(n == null || n < 0){ NLP.toast('Type an amount, such as 5000.', 'warn'); marks(); return; } T.save = same(n, b.save) ? null : n; tryBox(); moved(); });
     host.addEventListener('keydown', e => {
       if(e.target.classList.contains('v1')){ if(e.key === 'Enter'){ e.preventDefault(); e.target.blur(); } else if(e.key === 'Escape'){ e.nlDone = true; e.target.value = ''; marks(); e.target.value = X.shown(T.save ?? base().save); e.target.blur(); } return; }
       const r = e.target.closest('tr[data-k]'), q = e.target.classList.contains('q'), step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;

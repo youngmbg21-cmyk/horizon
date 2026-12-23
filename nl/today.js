@@ -183,6 +183,13 @@
         badge:{ text:'Needs you now', kind:'ruby' }, act:'Open your retirement plan', go:"NLP.today.go('runout')",
       });
     }
+    // An income that ends leaves a later year short: the odds do not show it, so say it here.
+    const gap = window.NLE ? NLE.shortFrom() : null, stop = gap && NLE.live().find(x => x.list === 'income' && x.e.idx != null);
+    if(stop) out.push({
+      id:'endshort', text:`${gap.year} runs short when ${stop.name} stops`, detail:`${NLP.money(Math.round(gap.amount))} short each month that year`,
+      head:`${stop.name} stops after ${NLP.monthLabel(stop.e.end)}, and ${gap.year} runs short.`, why:'Your odds above still count your full saving that year, so they look better than they are.',
+      badge:{ text:'Look at this', kind:'amber' }, act:'Open Years ahead', run:() => NLP.view('nl-money', 'years'), go:"NLP.view('nl-money','years')",
+    });
     const miss = [];
     if(!String(state.userName || '').trim()) miss.push('your name');
     if(!state.citizenship) miss.push('citizenship');

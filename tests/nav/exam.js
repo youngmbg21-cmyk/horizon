@@ -37,7 +37,7 @@ module.exports = [
   ['explain my changes', 'nl-settings/app#assistant'], ['what does my change mean', 'nl-settings/app#assistant'],
   // the four doors
   ['money', 'nl-money/plan'], ['this month', 'nl-money/plan'], ['papers', 'nl-notebook/papers'], ['my papers', 'nl-notebook/papers'], ['letters', 'nl-notebook/files'], ['next 12 months', 'nl-money/forecast'],
-  ['try a change', 'nl-future/change'], ['backups', 'nl-settings/app#backups'], ['add my home', 'nl-future/networth'], ['how do i see my net worth', 'chapter:networth'],
+  ['try a change', 'nl-future/change'], ['backups', 'nl-settings/app#backups'], ['add my home', 'nl-future/networth'], ['how do i see my net worth', 'chapter:networth'], ['appraised value', 'nl-future/networth'], ['my home', 'nl-future/networth'], ['sell my house', 'nl-future/networth'], ['mitt hem', 'nl-future/networth'], ['värdering', 'nl-future/networth'], ['sälja huset', 'nl-future/networth'], ['how do i sell my home', 'chapter:sell-home'], ['when is my mortgage paid off', 'nl-future/networth'], ['fun fund chart', 'nl-money/forecast'], ['show me the fun fund', 'nl-money/forecast'],
   // b) things inside pages
   ['December', 'nl-money/plan@2026-12'], ['show me December', 'nl-money/plan@2026-12'], ['january', 'nl-money/plan@2027-01'], ['march 2027', 'nl-money/plan@2027-03'],
   ['december forecast', 'nl-money/forecast#2026-12'], ['februari', 'nl-money/plan@2027-02'], ['maj', 'nl-money/plan@2027-05'],

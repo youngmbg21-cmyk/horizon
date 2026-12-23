@@ -55,7 +55,7 @@
   // of the plan (NLP.whatIf), so the engine does all the maths.
   let waysCache = { sig:null, val:null };
   function waysFor(tr){
-    const sig = JSON.stringify([tr.id, CY, CM, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.lineEnds, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.planThen || null, state.funFundStarts || null]);
+    const sig = JSON.stringify([tr.id, CY, CM, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.lineEnds, state.home, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.planThen || null, state.funFundStarts || null]);
     if(waysCache.sig === sig) return waysCache.val;
     const val = computeWays(tr);
     waysCache = { sig, val };
