@@ -20,5 +20,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.49.1
           npx playwright install --with-deps chromium
+      - name: For anyone, in any country
+        run: node tests/neutral.js
       - name: Navigation exam, reachability and Handbook walk
         run: node tests/nav/run.js

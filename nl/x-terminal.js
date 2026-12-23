@@ -184,7 +184,7 @@
     $('.b2 .sc').innerHTML = E.sort((a, b) => a[0] - b[0]).map(e => { const q = C.keys[Math.floor(e[0])]; return `<button type="button" class="ev" data-k="${e[3]}"><span>${H(NLP.monthShort(q))} ${q.slice(2, 4)}</span><span title="${H(e[1])}">${H(e[1])}</span><span class="${e[4]}">${H(NLP.money(Math.round(e[2])))}</span></button>`; }).join('') || '<p class="qt">Nothing special in the next 12 months.</p>';
   }
   // Steps the slider moves in, in the money on screen: 1 000 kr, $100…
-  function saveStep(){ const s = Math.max(1, base().save * X.rate()) , p = base().save > 0 ? Math.pow(10, Math.floor(Math.log10(s)) - 1) : (X.rate() > .5 ? 1000 : 100); return p / X.rate(); }
+  function saveStep(){ const s = Math.max(1, base().save * X.rate()) , p = base().save > 0 ? Math.pow(10, Math.floor(Math.log10(s)) - 1) : 0; return p ? p / X.rate() : X.step() / 3; }
   // The slider goes up to everything that comes in, or three times today's saving, and further when more is typed.
   const saveTop = (b, st) => Math.ceil((Math.max(C.inc[0] || 0, b.save * 3, T.save || 0, b.save + st * 18) - b.save) / st);
   function tryBox(){

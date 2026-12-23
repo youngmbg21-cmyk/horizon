@@ -264,6 +264,12 @@
       showTip(tipRows(lines[0], rows), e.clientX, e.clientY);
       return;
     }
+    // Every other drawing says its numbers in its own label: the same words show on hover and tap.
+    const pic = el && el.closest && el.closest('[role="img"][aria-label]');
+    if(pic && !pic.querySelector('[data-hv]') && pic.closest('html.nl .nl-page, html.nl .nl-side')){
+      const t = pic.getAttribute('aria-label').split(/, (?=\S)/).map(x => x.charAt(0).toUpperCase() + x.slice(1));
+      if(/\d/.test(t.join(''))){ showTip(tipRows(t[0], t.slice(1).map(x => ({ name:x, value:'' }))), e.clientX, e.clientY); return; }
+    }
     hideTip();
   }
   document.addEventListener('pointermove', onHover, { passive:true });

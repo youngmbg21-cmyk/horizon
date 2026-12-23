@@ -257,13 +257,13 @@
     // 4. Pensions: each April, when the yearly statements arrive.
     if(now.getMonth() === 3)
       add('pension', { period:yr, text:'Check your pensions', detail:'The yearly statements have arrived. Update the amounts under Accounts', why:'Pension amounts change every year.', badge:{ text:'Due', kind:'amber' }, act:'Open your accounts', run:() => goTab('nl-future', 'accounts') });
-    // 5. Tax return: from 15 March to the early-May deadline.
+    // 5. Tax return: asked about each spring; no country's own date is built in.
     const md = (now.getMonth() + 1) * 100 + now.getDate();
     if(md >= 315 && md <= 504)
-      add('tax', { period:yr, text:'File your tax return (deklaration)', detail:'Due 4 May. The form is usually ready from mid-March', why:'Once a year, every spring.', badge:{ text:'Due', kind:'amber' }, act:'Ask what to check', run:() => NLP.ask('What should we check before filing our tax return?') });
+      add('tax', { period:yr, text:'Look at your tax return', detail:'The last day to send it depends on the country you live in', why:'Once a year. Many countries want it in the spring.', badge:{ text:'Check', kind:'amber' }, act:'Ask when it is due', run:() => NLP.ask('When is our tax return due where we live, and what should we check before we send it?') });
     // 6. Insurance and beneficiaries: each September.
     if(now.getMonth() === 8)
-      add('insurance', { period:yr, text:'Check insurance and beneficiaries', detail:'Life insurance, group life (TGL) and who gets the money', why:'Once a year, so cover and beneficiaries stay right.', badge:{ text:'Due', kind:'amber' }, act:'Check my files', run:() => NLP.ask('Check our insurance and beneficiaries in my files. Is anything missing or out of date?') });
+      add('insurance', { period:yr, text:'Check insurance and beneficiaries', detail:'Life insurance, insurance from work and who gets the money', why:'Once a year, so cover and beneficiaries stay right.', badge:{ text:'Due', kind:'amber' }, act:'Check my files', run:() => NLP.ask('Check our insurance and beneficiaries in my files. Is anything missing or out of date?') });
     // 7. Place reports more than a year old.
     (Array.isArray(state.vault) ? state.vault : []).filter(v => v && v.type === 'deepdive').forEach(v => {
       const d = Date.parse(v.date || ''); if(!d || Date.now() - d < 365 * 864e5) return;

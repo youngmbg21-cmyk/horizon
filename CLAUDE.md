@@ -9,6 +9,17 @@ Where an existing page does not match it, the page is wrong, not the rule.
 
 The owner is not a developer. Explain everything in plain, simple English and keep summaries short.
 
+## PLAIN LANGUAGE IN EVERY ANSWER (owner's rule)
+
+Every answer, from the AI or from the app, in English and Swedish: the answer first in one short sentence; then how much, from whom and for how long; everyday words; before or after tax, estimated or not confirmed; one next step. Sources go behind "Where this comes from". Bad news and warnings are never left out. (`plainRule` in `index.html` says this to the assistant.)
+
+## FOR ANYONE, IN ANY COUNTRY (owner's rule)
+
+- No person's name, amount or employer in the code, the tests or the samples. A new person starts with an empty app. Tests use the made-up plan in `tests/nav/sample.js`.
+- No country's rules, offices or tax in the code. The assistant looks them up for the country the person lives in (`state.homeBase`), after asking, and keeps the answer with its date and page. Not sure: say so, count nothing, say who to ask. The one exception is `nl/x-minpension.js`, a way in for Sweden.
+- Amounts are kept in the plan's own currency (`state.baseCurrency`, `baseCur()`), never assumed to be kronor.
+- `node tests/neutral.js` checks this; run it before merging, with the nav test.
+
 ## BEFORE AND AFTER EVERY BUILD — the survey, the checks and the merge (owner's rules, carried over from HaTi)
 
 - **ONE SURVEY BEFORE APP CODE IS BUILT OR FIXED**, never for questions, drawings, rules or notes. Three questions, asked together:
@@ -34,7 +45,7 @@ The owner is not a developer. Explain everything in plain, simple English and ke
 - **Number cards are always on top of the page** (`NLP.kpiRow` in `nl/doors.js`). Symbols come from `nl/marks.js` (`NLP.mk(name, colour)`), never the device's own emoji.
 - `index.html` blocks marked `NEW LOOK (L+S) · Phase 0` and `Phase 1`: the switch, backup, top bar, and the one side panel (Overview / Assistant; History and How this works open in it), Apply / Undo.
 - `nl/core.js`: shared page framework. One file per page: `nl/today.js` (+ `nl/review.js`, the full review), `nl/money.js`, `nl/plans.js` (Trips, Places), `nl/future.js`, `nl/notebook.js` (Papers), `nl/setup.js` (This app), `nl/x-yourplan.js` (Your plan), `nl/x-cando.js` (What Horizon can do), `nl/phone.js`.
-- `nl/x.js`: shared helpers and saved data (`state.nl.x`). Parts of a page in their own files: `nl/x-fix.js` (the cause of short months and the ways to fix them), `nl/x-week.js`, `nl/x-ends.js` (when a cost or an income ends: "Ends" in This month, the timeline in Years ahead; the sums are in `index.html`, "WHEN A LINE ENDS", and a copied month list always starts from `getPlanned`, never `getEffective`), `nl/x-compare.js` + `nl/x-life.js` (Try a change), `nl/x-goals.js`, `nl/x-decisions.js` (decisions in Papers), `nl/x-together.js` (Waiting for you two), `nl/x-explain.js` ("What this change means"; switch in This app › Assistant), `nl/x-minpension.js` (reads the minPension PDF on the device). A new part is a new `nl/x-*.js` file.
+- `nl/x.js`: shared helpers and saved data (`state.nl.x`). Parts of a page in their own files: `nl/x-fix.js` (the cause of short months and the ways to fix them), `nl/x-week.js`, `nl/x-ends.js` (when a cost or an income ends: "Ends" in This month, the timeline in Years ahead; the sums are in `index.html`, "WHEN A LINE ENDS", and a copied month list always starts from `getPlanned`, never `getEffective`), `nl/x-compare.js` + `nl/x-life.js` (Try a change), `nl/x-goals.js`, `nl/x-decisions.js` (decisions in Papers), `nl/x-together.js` (Waiting for you two), `nl/x-explain.js` ("What this change means"; switch in This app › Assistant), `nl/x-minpension.js` (brings in pensions: a paper from any country, read by the assistant, and Sweden's minPension PDF, read on the device), `nl/x-home.js` (My home), `nl/x-owner.js` (`NLO`: whose an income is and how often it comes, `state.lineInfo`; asked once; one time and once a year are never spread out), `nl/x-survivor.js` (`NLSV`: Future › Retirement › If something happens; ONE month-by-month sum, `NLSV.model`, feeds the page, the panel and the Ask box, so they can never differ; unknown is said, never guessed). A new part is a new `nl/x-*.js` file.
 - `nl/x-panel.js`: folding the side panel away (HaTi's way). `NLP.panelFolded()`, `NLP.showPanel()`; a new place that shows its details in the panel must open a folded panel.
 - `nl/x-full.js`: full screen for Brain and Terminal (HaTi's "Present this page"): bar with Pointer, Exit pointer, Pen, Clear, Close; the details are the same side panel made dark, with its own fold (`NLP.panelOver`). It covers the page by CSS (`html.nl-full`), never redraws it.
 - `nl/x-numbers.js`: the one list of key numbers (`NLK.list()`), read from the pages' own number cards, for `nl/x-brain.js` (Today › Brain) and `nl/x-terminal.js` (Today › Terminal). A new number card gets an `id` and a line there. **Brain rests until asked**: it turns only after "Turn", stops when the page is left, and draws nothing at rest (owner's rule).
