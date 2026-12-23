@@ -666,7 +666,7 @@
   function yearLines(year){
     const base = resolveYearBase(year), on = yearEnds(year, base);
     return [{ id:'sav', group:'Saving', name:'Savings target', amount:Number(base.savings) || 0, n:12 }]
-      .concat((base.expenses || []).map((x, i) => ({ id:'e' + i, group:'Costs', name:x.name, amount:Number(x.amount) || 0, n:on.n('expenses', x.name) })))
+      .concat((base.expenses || []).map((x, i) => ({ id:'e' + i, group:'Costs', name:x.name, amount:Number(x.amount) || 0, n:on.n('expenses', x.name), more:on.more[hzEndId('expenses', x.name)] || 0 })))
       .concat((base.income || []).map((x, i) => ({ id:'i' + i, group:'Income', name:x.name, amount:Number(x.amount) || 0, n:on.n('income', x.name) }))).filter(l => l.n > 0);
   }
   // Lines that end: how many months of the year each still counts, what a debt's last month (or money
