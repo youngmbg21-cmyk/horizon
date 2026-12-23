@@ -12,6 +12,7 @@
   const T = { hide:['Hide panel', 'Dölj panelen'], show:['Show panel', 'Visa panelen'], wait:['a change is not saved yet', 'en ändring är inte sparad'] };
   const t = k => T[k][sv() ? 1 : 0];
   const isPhone = () => root.classList.contains('nl-phone');
+  let over = null;   // in full screen (nl/x-full.js) the panel folds on its own: the choice kept for the page stays
   let folded = false; try { folded = localStorage.getItem(KEY) === '1'; } catch(_){}
 
   const arrow = d => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -33,15 +34,16 @@
     const n = waits(), m = door.querySelector('i'), lab = t('show') + (n ? ': ' + t('wait') : '');
     m.hidden = !n; m.textContent = n || ''; if(door.title !== lab){ door.title = lab; door.setAttribute('aria-label', lab); }
   }
-  function draw(){ root.classList.toggle('nl-folded', folded && !isPhone()); words(); }
+  const now = () => over != null ? over : folded;
+  function draw(){ root.classList.toggle('nl-folded', now() && !isPhone()); words(); }
   function set(on, focus){
-    if(folded === !!on) return; folded = !!on;
-    try { if(folded) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch(_){}
+    if(now() === !!on) return; if(over != null) over = !!on; else folded = !!on;
+    if(over == null) try { if(folded) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch(_){}
     draw();
-    if(!folded) NLP.refreshPanel();   // what it shows was fitted while it had no width
-    if(focus) (folded ? door : hide).focus({ preventScroll:true });
+    if(!now()) NLP.refreshPanel();   // what it shows was fitted while it had no width
+    if(focus) (now() ? door : hide).focus({ preventScroll:true });
   }
-  NLP.foldPanel = () => set(true); NLP.showPanel = () => set(false); NLP.panelFolded = () => folded && !isPhone();
+  NLP.foldPanel = () => set(true); NLP.showPanel = () => set(false); NLP.panelFolded = () => now() && !isPhone(); NLP.panelOver = v => { over = v; draw(); };
   hide.addEventListener('click', () => set(true, true)); door.addEventListener('click', () => set(false, true));
 
   // The conversation, History and How this works live in the panel: asking for them opens it.
@@ -55,7 +57,7 @@
   // A press on the page that changes what the panel says opens it. Moving between pages, tabs and months does not.
   const at = () => { const p = NLP.activePage(); if(!p) return null; const u = NLP.ui(p.panel); return { place:p.panel + '/' + (u.tab || ''), ym:u.ym, chosen:u.chosen, open:u.open, say:document.getElementById('nl-ov').innerHTML }; };
   function watch(e){
-    if(!folded || isPhone() || !NLP.isOn()) return;
+    if(over != null || !folded || isPhone() || !NLP.isOn()) return;
     const page = e.target.closest && e.target.closest('.panel.active'); if(!page) return;
     if(e.type === 'keydown' && (!/^(Enter| )$/.test(e.key) || e.target.closest('textarea'))) return;
     const shown = e.target.dataset && e.target.dataset.nlKeep === 'no' && e.target.closest('.nlx-ctl');   // a number only tried: its answer is in the panel
@@ -71,7 +73,7 @@
   ['click', 'keydown', 'change'].forEach(k => document.addEventListener(k, watch, true));
 
   new MutationObserver(() => words()).observe(document.getElementById('nl-ov'), { childList:true, subtree:true, characterData:true });
-  new MutationObserver(() => { if(root.classList.contains('nl-folded') !== (folded && !isPhone())) draw(); }).observe(root, { attributes:true, attributeFilter:['class'] });
+  new MutationObserver(() => { if(root.classList.contains('nl-folded') !== (now() && !isPhone())) draw(); }).observe(root, { attributes:true, attributeFilter:['class'] });
   if(typeof bus !== 'undefined') bus.on('state:changed', () => setTimeout(words, 0));
 
   NLP.css('nlx-panel-css', `

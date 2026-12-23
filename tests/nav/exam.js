@@ -99,6 +99,8 @@ module.exports = [
   ['key figures', 'nl-today/terminal'], ['compare fun fund and savings', 'nl-money/forecast'], ['go to today overview', 'nl-today/now'], ['prova en ändring', 'nl-future/change'],
   // The side panel folds away
   ['hide panel', 'info'], ['show the panel', 'info'], ['dölj panelen', 'info'], ['how do i hide the side panel', 'chapter:panel'],
+  // Full screen
+  ['full screen', 'info'], ['present this page', 'info'], ['terminal in full screen', 'info'], ['helskärm', 'info'], ['pekare', 'info'], ['how do i use the red pen', 'chapter:full'], ['how do i exit full screen', 'chapter:full'], ['hur avslutar jag pekaren', 'chapter:full'],
   // When a line ends
   ['when does my mortgage end', 'nl-money/plan#e:mortgage'], ['när slutar mitt bolån', 'ai'],
   ['end date', 'nl-money/plan'], ['set an end date', 'nl-money/plan'], ['how do i set an end date', 'chapter:ends'], ['pay off my credit card', 'nl-money/plan'], ['slutdatum', 'nl-money/plan'], ['betala av skuld', 'nl-money/plan'],

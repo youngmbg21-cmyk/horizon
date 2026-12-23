@@ -91,7 +91,7 @@
   function labels(S){
     c.globalCompositeOperation = 'source-over'; const used = [], linked = k => !!(sel && sel.to.includes(k.id));
     const list = nums.filter(lit).sort((a, b) => (b === sel) - (a === sel) || (b === hov) - (a === hov) || linked(b) - linked(a) || (b.tone === 'ruby') - (a.tone === 'ruby') || b.q[3] - a.q[3]);
-    const top = 54, z = Math.max(1, Math.min(1.25, SC / zoom / 2.1)), px = v => Math.round(v * z * 2) / 2, f1 = `500 ${px(12)}px ${FONT}`, f2 = `600 ${px(13)}px ${FONT}`, bot = Hh - (keys.offsetHeight + 18);
+    const fs = window.NLFS ? NLFS.k : 1, top = 54 * fs, z = Math.max(1, Math.min(1.25 * fs, SC / zoom / 2.1)), px = v => Math.round(v * z * 2) / 2, f1 = `500 ${px(12)}px ${FONT}`, f2 = `600 ${px(13)}px ${FONT}`, bot = Hh - (keys.offsetHeight + 18);
     list.forEach(k => {
       const q = k.q, hot = k === sel || k === hov, d = near01(q[3], 200, 400); if(q[0] < -6 || q[0] > W + 6 || q[1] < -6 || q[1] > Hh + 6) return;   // zoomed out of the picture
       if(!hot && !sel && !area && !need && k.tone !== 'ruby' && d < .3) return;
@@ -134,7 +134,7 @@
   // ── The stage: made once, then moved into the page each time it is drawn ─
   function build(){
     stage = document.createElement('div'); stage.className = 'nlb-st';
-    stage.innerHTML = `<canvas role="img" aria-label="A brain made of dots. Each bright dot is a key number. The same numbers are listed in the side panel."></canvas><div class="nlb-ctl"><button type="button" data-b="need" aria-pressed="false">Needs a look</button><button type="button" data-b="turn" aria-pressed="false">Turn</button><span class="z" role="group" aria-label="Zoom"><button type="button" data-b="out" aria-label="Zoom out">−</button><button type="button" data-b="fit">100%</button><button type="button" data-b="in" aria-label="Zoom in">+</button></span></div><div class="nlb-key" role="group" aria-label="Parts of the plan"></div>`;
+    stage.innerHTML = `<canvas role="img" aria-label="A brain made of dots. Each bright dot is a key number. The same numbers are listed in the side panel."></canvas><div class="nlb-ctl"><button type="button" data-b="need" aria-pressed="false">Needs a look</button><button type="button" data-b="turn" aria-pressed="false">Turn</button><span class="z" role="group" aria-label="Zoom"><button type="button" data-b="out" aria-label="Zoom out">−</button><button type="button" data-b="fit">100%</button><button type="button" data-b="in" aria-label="Zoom in">+</button></span>${NLP.fullBtn ? NLP.fullBtn() : ''}</div><div class="nlb-key" role="group" aria-label="Parts of the plan"></div>`;
     cv = stage.firstChild; c = cv.getContext('2d'); keys = stage.lastChild;
     stage.querySelector('.nlb-ctl').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if(!b) return; const k = b.dataset.b;
       if(k === 'turn') turn(!spin); else if(k === 'need'){ need = !need; area = null; drawKeys(); K.pick(null); wake(); } else if(k === 'fit') zoomReset(); else zoomAt(k === 'in' ? 1.2 : 1 / 1.2, W / 2, Hh * .46); });

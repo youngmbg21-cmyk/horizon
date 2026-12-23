@@ -169,7 +169,7 @@
     if(v2) s += `<path d="${path(v2)}" fill="none" stroke="${BL}" stroke-width="2"/>` + (n < 20 ? v2.map((x, i) => x == null ? '' : `<circle cx="${XX(i)}" cy="${Y(x)}" r="2.6" fill="${BL}"/>`).join('') : '');
     const ev = Math.max(1, line ? 5 * Math.ceil(n * 7 / (w - l - r)) : n * 34 > w - l - r ? 2 : 1); L.forEach((x, i) => { const tick = line ? x % ev === 0 : i % ev === 0; if(i === hi1 || (tick && (hi1 == null || Math.abs(i - hi1) * (w - l - r) / n > 30))) s += `<text x="${XX(i).toFixed(1)}" y="${h - 8}" text-anchor="middle"${i === hi1 ? ' style="fill:#fff"' : ''}>${H(x)}</text>`; });
     const cap = { m:'the next 12 months', r:'if you retire at each age', a:'at each age' }[k.axis];
-    cw.innerHTML = `<svg role="img" aria-label="${H(`${k.name}, ${cap}. ${k.head(C)}`)}"><g font-family="var(--mono)" font-size="11.5" fill="#9BA7A6">${s}</g></svg>`; cw._at = x => { const i = Math.floor((x - cw.getBoundingClientRect().left - l) / ((w - l - r) / n)); return i < 0 || i >= n ? null : i; };
+    cw.innerHTML = `<svg role="img" aria-label="${H(`${k.name}, ${cap}. ${k.head(C)}`)}"><g font-family="var(--mono)" font-size="11.5" fill="#9BA7A6">${s}</g></svg>`; cw._at = x => { const cr = cw.getBoundingClientRect(), i = Math.floor(((x - cr.left) * (cw.clientWidth / cr.width || 1) - l) / ((w - l - r) / n)); return i < 0 || i >= n ? null : i; };
     const at = hi1 != null && hi1 >= 0 ? hi1 : line ? v.indexOf(top(v)) : 0, pre = { m:'', r:'Retire at ', a:'Age ' }[k.axis], val = v[at];
     $('.rd1').innerHTML = `<span>${H(pre + (k.axis === 'm' ? NLP.monthLabel(C.keys[at]) : L[at]))}</span><b class="${val < 0 ? 'rd' : 'gr'}">${val == null ? '–' : H(k.fmt(val))}</b>` + (v2 ? `<b class="bl">${v2[at] == null ? '–' : H(by[cmp].fmt(v2[at]))}</b><span>${H(by[cmp].name)}</span>` : `<span>${cap}</span>`);
   }
@@ -221,7 +221,7 @@
   const shut = () => { const q = $('.q'); if(q){ q.value = ''; q.setAttribute('aria-expanded', 'false'); $('.sug').hidden = true; } };
 
   // ── The tab ──────────────────────────────────────────────────────────────
-  const html = () => `<div class="nlt-t"><div class="cmd"><span aria-hidden="true">&gt;</span><input class="q" id="nlt-q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="nlt-sug" aria-label="Type a code or a word" placeholder="Type FUN, saving, odds…"><em class="as"></em><div class="sug" id="nlt-sug" role="listbox" hidden></div></div>
+  const html = () => `<div class="nlt-t"><div class="cmd"><span aria-hidden="true">&gt;</span><input class="q" id="nlt-q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="nlt-sug" aria-label="Type a code or a word" placeholder="Type FUN, saving, odds…"><em class="as"></em>${NLP.fullBtn ? NLP.fullBtn() : ''}<div class="sug" id="nlt-sug" role="listbox" hidden></div></div>
 <div class="tape"></div>
 <div class="mid"><div class="p"><div class="ph flt"></div><div class="sc lst"></div></div><div class="p"><div class="ph chh"></div><div class="rd1"></div><div class="cw"></div></div></div>
 <div class="bot"><div class="p b1"><div class="ph"><h2></h2></div><div class="sc"></div></div><div class="p b2"><div class="ph"><h2>Coming up</h2></div><div class="sc"></div></div><div class="p b3"><div class="ph"><h2>Try a change</h2><button type="button" class="rs" hidden>Stop trying</button></div><div class="sc"></div></div></div></div>`;
@@ -283,7 +283,7 @@
     return { headline:r || w ? `${r ? `${r} of ${LIST.length} lines ${many(r, 'needs', 'need')} you` : 'Nothing needs you'}${w ? `, ${w} to watch` : ''}.` : 'All your numbers look good.', graphic:`<p class="nl-say">${K.cause()}Press a line to see its details.</p>${K.rows('Needs you', of('ruby').map(row).join(''))}${K.rows('To watch', of('amber').map(row).join(''))}`, groups:[] };
   }
   window.NLKT = {
-    undo,
+    undo, trying:() => !!C && trying(),
     apply(){ if(!trying()) return; const ch = changes(), t = Object.assign({}, T), label = ch.map(x => x[3]).join(', '), mut = mutOf(t); T = {}; U().chosen = null; if(!NLP.record(label.charAt(0).toUpperCase() + label.slice(1), mut)){ T = t; } NLP.renderPage(P); },
     // For the tests.
     state:() => ({ T:Object.assign({}, T), trying:trying(), sel, codes:LIST.map(k => [k.code, now(k), k.tone(C)]) }),

@@ -170,6 +170,8 @@
     T('old-look', 'Go back to the old look', { p:'nl-settings', tab:'app', row:'look' }, ['old look','classic look','old version','old design','switch back','gamla utseendet','gamla versionen']),
     T('assistant', 'Talk to Horizon', { chat:true, label:'the conversation' }, ['assistant','chat','ask horizon','talk to the ai','ai','assistenten','chatt']),
     T('panel', 'Fold the side panel away', { info:'panel', label:'Fold the side panel away' }, ['hide panel','hide the panel','show panel','show the panel','fold the panel','fold the side panel','fold away the side panel','close the side panel','hide the side panel','collapse the panel','more room for the page','make the page wider','dolj panelen','visa panelen','fall ihop panelen','dolj sidopanelen','stang sidopanelen']),
+    T('full', 'Show the brain or the terminal in full screen', { info:'full', label:'Full screen' }, ['full screen','fullscreen','full screen mode','show it in full screen','open in full screen','make it full screen','brain in full screen','full screen brain','present','present this page','presentation mode','start presenting','red pointer','laser pointer','exit pointer','turn off the pointer','red pen','draw on the screen','clear the drawing','leave full screen','exit full screen','close full screen','helskarm','visa i helskarm','hjarnan i helskarm','stang helskarm','presentera','presentationslage','pekare','rod pekare','laserpekare','avsluta pekaren','penna','rita pa skarmen','rensa ritningen']),
+    T('full-terminal', 'Show the terminal in full screen', { info:'full', tab:'terminal', label:'Full screen' }, ['terminal in full screen','full screen terminal','terminal full screen','terminalen i helskarm','terminal i helskarm']),
     T('how-assistant', 'How the assistant works', { info:'how', label:'How the assistant works' }, ['how does the assistant work','what can the assistant do','is it safe','help','hjalp']),
     T('changes', 'See what the assistant changed', { info:'history', label:'the assistant’s History' }, ['assistant history','what did the assistant change','undo assistant','applied changes','historik assistent']),
   ];
@@ -186,6 +188,11 @@
     if(pl.info === 'how'){ nlShowHow(); return { ok:true }; }
     if(pl.info === 'history'){ nlShowHistory(); return { ok:true }; }
     if(pl.info === 'panel'){ setTimeout(() => guide('panel'), 0); return { ok:true }; }   // it points at the button; the press stays the person's
+    if(pl.info === 'full'){   // the same: it opens the page and points at the button
+      if(!onboardOK()) return { blocked:'setup' };
+      const p = NLP.activePage(), k = p && p.panel === 'nl-today' ? NLP.tabOf('nl-today', NLP.defaultTab('nl-today')) : '', go = pl.tab || (k === 'terminal' ? k : 'brain');
+      if(window.NLFS && NLFS.on()){ if(k !== go) NLP.view('nl-today', go); return { ok:true }; }
+      if(k !== go) NLP.view('nl-today', go); setTimeout(() => guide(go === 'terminal' ? 'full-terminal' : 'full'), 0); return { ok:true }; }
     if(!['nl-setup','nl-yourplan','nl-settings','nl-cando'].includes(pl.p) && !onboardOK()) return { blocked:'setup' };
     if(pl.ev && window.NLC){ NLC.try('ev:' + pl.ev); return { ok:true }; }
     if(pl.p === 'nl-yourplan' && pl.row != null && window.NLY){ NLP.view(pl.p); NLY.pick_row(pl.row); }

@@ -30,6 +30,15 @@ window.NL_HANDBOOK = [
     'Press a line to see its chart, and its details in the side panel. Press a code beside **Compare** to put a second line on the chart.',
     'In **Terminal**, under **Try a change**, move a slider or type an exact amount: every number is worked out again. If it is more than you have left, it says how much you would be short. Nothing is saved.',
     'To keep it, press the black **Apply this change** button in the side panel. **Undo** puts the numbers back.'] },
+  { id:'full', title:'Show the brain or the terminal in full screen', steps:[
+    'The button **Full screen** is at the top right of the black screen in **Brain** and in **Terminal**, both under **Today**.',
+    'It covers the whole screen. Everything still works: press a number to see its details at the right, zoom, turn, search and move the sliders. The round arrow, **Hide panel**, folds the details away; the slim strip brings them back.',
+    '**Pointer** makes your mouse a red dot that only points. **Exit pointer** gives your mouse back. **Pen** draws in red, and **Clear** wipes it. A drawing is never saved and never changes your plan. A phone has no pointer and no pen.',
+    'Press **Close**, or the Esc key, to come back to the same place. A change you are trying is still there.',
+    ['Press **Full screen**.', '.nlx-fsb']] },
+  { id:'full-terminal', title:'Show the terminal in full screen', steps:[
+    'The button **Full screen** is at the top right of **Terminal**, under **Today**. It covers the whole screen, and everything still works. Press **Close**, or the Esc key, to come back.',
+    ['Press **Full screen**.', '.nlx-fsb']] },
   // ── Money ──
   { id:'expenses', title:'Change a monthly expense', steps:['@go',
     'Your costs are gathered in a few groups. Press a group to see its lines.',
