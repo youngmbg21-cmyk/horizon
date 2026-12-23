@@ -40,8 +40,22 @@
 
   // ── What is on the screen ────────────────────────────────────────────────
   let nums = [], by = {}, stage = null, cv = null, c = null, keys = null;
-  let W = 0, Hh = 0, rot = -1.05, tilt = .2, zoom = 1, spin = false, sel = null, hov = null, area = null, need = false, goal = null, drag = null, tap = null, pulses = [], tick = 0, idle = 1, last = 0, SC = 1, cr = 1, sr = 0, ct = 1, st = 0;
+  let W = 0, Hh = 0, rot = -1.05, tilt = .2, zoom = 1, panX = 0, panY = 0, panTo = null, spin = false, sel = null, hov = null, area = null, need = false, goal = null, drag = null, tap = null, pulses = [], tick = 0, idle = 1, last = 0, SC = 1, cr = 1, sr = 0, ct = 1, st = 0;
   let on = false, until = 0, sent = false, frames = 0;
+  // Zoom: 100% is the normal size. It zooms towards a point, so what is under the mouse stays under it.
+  const ZMIN = .6, ZMAX = 4, sv = () => state.lang === 'sv';
+  const midX = () => W / 2 + panX, midY = () => Hh * .46 + panY;
+  function zoomAt(k, x, y){
+    const nz = Math.max(ZMIN, Math.min(ZMAX, zoom * k)); k = nz / zoom; if(!(k > 0) || k === 1) return;
+    panTo = null; panX = x - W / 2 - (x - midX()) * k; panY = y - Hh * .46 - (y - midY()) * k; zoom = nz;
+    if(Math.abs(zoom - 1) < .015) zoom = 1;
+    if(zoom <= 1){ panX *= .6; panY *= .6; }
+    const lx = W * zoom * .5, ly = Hh * zoom * .5; panX = Math.max(-lx, Math.min(lx, panX)); panY = Math.max(-ly, Math.min(ly, panY));
+    hov = null; paintZoom(); wake();
+  }
+  function zoomReset(){ zoom = 1; panX = panY = 0; panTo = null; paintZoom(); wake(); }
+  function paintZoom(){ const b = stage && stage.querySelector('[data-b="fit"]'); if(!b) return; const t = Math.round(zoom * 100) + '%'; b.textContent = t; const l = sv() ? `Zoom ${t}. Tryck för normal storlek` : `Zoom ${t}. Press for normal size`; b.title = l; b.setAttribute('aria-label', l);
+    [['out', 'Zoom out', 'Zooma ut'], ['in', 'Zoom in', 'Zooma in']].forEach(([k, en, s]) => { const x = stage.querySelector(`[data-b="${k}"]`); x.title = sv() ? s : en; x.setAttribute('aria-label', x.title); }); }
   const calm = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function load(){
     const list = K.list(); if(nums.src === list) return;
@@ -52,7 +66,7 @@
   const rgba = (h, a) => { const v = parseInt(h.slice(1), 16); return `rgba(${v >> 16 & 255},${v >> 8 & 255},${v & 255},${a})`; };
   const sprites = {};
   const glow = h => { if(sprites[h]) return sprites[h]; const o = document.createElement('canvas'); o.width = o.height = 64; const g = o.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.16, rgba(h, .95)); r.addColorStop(.42, rgba(h, .32)); r.addColorStop(1, rgba(h, 0)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return sprites[h] = o; };
-  const proj = p => { const x = p.x * cr - p.z * sr, z = p.x * sr + p.z * cr, y = p.y * ct - z * st, z2 = p.y * st + z * ct, f = 820 / (820 - z2); return [W / 2 + x * f * SC, Hh * .46 - y * f * SC, f, z2]; };
+  const proj = p => { const x = p.x * cr - p.z * sr, z = p.x * sr + p.z * cr, y = p.y * ct - z * st, z2 = p.y * st + z * ct, f = 820 / (820 - z2); return [midX() + x * f * SC, midY() - y * f * SC, f, z2]; };
   const lit = k => (!area || k.area === area) && (!need || k.tone) && (!sel || k === sel || sel.to.includes(k.id));
   const flare = (k, s) => { k.heat = Math.max(k.heat, s); k.near.forEach(([p, w]) => { p.heat = Math.max(p.heat, s * w); }); };
   const curve = (a, b, u) => { const v = 1 - u, m = { x:(a.x + b.x) * .25, y:(a.y + b.y) * .25 - 12, z:(a.z + b.z) * .25 }; return { x:v * v * a.x + 2 * v * u * m.x + u * u * b.x, y:v * v * a.y + 2 * v * u * m.y + u * u * b.y, z:v * v * a.z + 2 * v * u * m.z + u * u * b.z }; };
@@ -79,7 +93,8 @@
     const list = nums.filter(lit).sort((a, b) => (b === sel) - (a === sel) || (b === hov) - (a === hov) || linked(b) - linked(a) || (b.tone === 'ruby') - (a.tone === 'ruby') || b.q[3] - a.q[3]);
     const top = 54, z = Math.max(1, Math.min(1.25, SC / zoom / 2.1)), px = v => Math.round(v * z * 2) / 2, f1 = `500 ${px(12)}px ${FONT}`, f2 = `600 ${px(13)}px ${FONT}`, bot = Hh - (keys.offsetHeight + 18);
     list.forEach(k => {
-      const q = k.q, hot = k === sel || k === hov, d = near01(q[3], 200, 400); if(!hot && !sel && !area && !need && k.tone !== 'ruby' && d < .3) return;
+      const q = k.q, hot = k === sel || k === hov, d = near01(q[3], 200, 400); if(q[0] < -6 || q[0] > W + 6 || q[1] < -6 || q[1] > Hh + 6) return;   // zoomed out of the picture
+      if(!hot && !sel && !area && !need && k.tone !== 'ruby' && d < .3) return;
       c.font = f1; const nw = c.measureText(k.name).width; c.font = f2; const w = nw + c.measureText(k.val).width + 26, h = px(26);
       let x = q[0] + 12 * q[2] * S, y = q[1] - h / 2; if(x + w > W - 8) x = q[0] - w - 12 * q[2] * S; x = Math.max(8, Math.min(W - w - 8, x)); y = Math.max(top, Math.min(bot - h, y));
       if(!hot && used.some(u => x < u[0] + u[2] + 4 && x + w + 4 > u[0] && y < u[1] + h + 4 && y + h + 4 > u[1])) return;
@@ -91,6 +106,7 @@
   }
   function step(dt){
     tick += dt;
+    if(panTo){ const u = calm() ? 1 : Math.min(1, dt * 4), dx = panTo[0] - panX, dy = panTo[1] - panY; panX += dx * u; panY += dy * u; if(Math.hypot(dx, dy) < 1) panTo = null; }
     if(goal != null){ const d = ((goal - rot + Math.PI) % 6.28319 + 6.28319) % 6.28319 - Math.PI; rot += calm() ? d : d * Math.min(1, dt * 4); if(Math.abs(d) < .01) goal = null; }
     else if(spin && !drag && !sel) rot += dt * .14;
     idle -= dt;
@@ -107,28 +123,35 @@
   function frame(t){
     if(!seen()){ rest(); return; }
     const dt = Math.min(.05, (t - last) / 1000 || 0); last = t; frames++; step(dt); draw();
-    if((spin && !sel) || goal != null || drag || pulses.length || t < until) requestAnimationFrame(frame); else on = false;
+    if((spin && !sel) || goal != null || panTo || drag || pulses.length || t < until) requestAnimationFrame(frame); else on = false;
   }
   function wake(ms){ until = Math.max(until, performance.now() + (ms || 60)); if(!on && seen() && W){ on = true; last = performance.now(); requestAnimationFrame(frame); } }
   function turn(v){ spin = !!v; const b = stage && stage.querySelector('[data-b="turn"]'); if(b){ b.textContent = v ? 'Stop' : 'Turn'; b.setAttribute('aria-pressed', String(!!v)); } if(v && sel) K.pick(null); if(seen()) wake(400); }
+  const fingers = new Map(); let pinch = null;   // two fingers on a touch screen
   // The page is left: it stops, and it is still when the person comes back.
-  function rest(){ on = false; until = 0; pulses = []; goal = null; drag = null; if(spin) turn(false); }
+  function rest(){ on = false; until = 0; pulses = []; goal = null; panTo = null; drag = null; fingers.clear(); pinch = null; if(spin) turn(false); }
 
   // ── The stage: made once, then moved into the page each time it is drawn ─
   function build(){
     stage = document.createElement('div'); stage.className = 'nlb-st';
-    stage.innerHTML = `<canvas role="img" aria-label="A brain made of dots. Each bright dot is a key number. The same numbers are listed in the side panel."></canvas><div class="nlb-ctl"><button type="button" data-b="need" aria-pressed="false">Needs a look</button><button type="button" data-b="turn" aria-pressed="false">Turn</button><button type="button" data-b="out" aria-label="Zoom out">−</button><button type="button" data-b="in" aria-label="Zoom in">+</button></div><div class="nlb-key" role="group" aria-label="Parts of the plan"></div>`;
+    stage.innerHTML = `<canvas role="img" aria-label="A brain made of dots. Each bright dot is a key number. The same numbers are listed in the side panel."></canvas><div class="nlb-ctl"><button type="button" data-b="need" aria-pressed="false">Needs a look</button><button type="button" data-b="turn" aria-pressed="false">Turn</button><span class="z" role="group" aria-label="Zoom"><button type="button" data-b="out" aria-label="Zoom out">−</button><button type="button" data-b="fit">100%</button><button type="button" data-b="in" aria-label="Zoom in">+</button></span></div><div class="nlb-key" role="group" aria-label="Parts of the plan"></div>`;
     cv = stage.firstChild; c = cv.getContext('2d'); keys = stage.lastChild;
     stage.querySelector('.nlb-ctl').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if(!b) return; const k = b.dataset.b;
-      if(k === 'turn') turn(!spin); else if(k === 'need'){ need = !need; area = null; drawKeys(); K.pick(null); wake(); } else { zoom = Math.max(.7, Math.min(2.4, zoom * (k === 'in' ? 1.2 : 1 / 1.2))); wake(); } });
+      if(k === 'turn') turn(!spin); else if(k === 'need'){ need = !need; area = null; drawKeys(); K.pick(null); wake(); } else if(k === 'fit') zoomReset(); else zoomAt(k === 'in' ? 1.2 : 1 / 1.2, W / 2, Hh * .46); });
+    // The wheel, and a pinch on a touchpad (the browser sends it as a wheel with Ctrl). The page stays still.
+    stage.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(), d = Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 240 : 1))); if(d) zoomAt(Math.exp(-d * (e.ctrlKey ? .012 : .0015)), e.clientX - r.left, e.clientY - r.top); }, { passive:false });
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => stage.addEventListener(t, e => e.preventDefault()));
+    ['touchstart', 'touchmove'].forEach(t => cv.addEventListener(t, e => { if(e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive:false }));
+    const two = () => { const [a, b] = [...fingers.values()], r = cv.getBoundingClientRect(); return { d:Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x:(a[0] + b[0]) / 2 - r.left, y:(a[1] + b[1]) / 2 - r.top }; };
+    const lift = e => { fingers.delete(e.pointerId); const was = !!pinch; if(fingers.size < 2) pinch = null; if(was){ drag = null; tap = null; cv.className = ''; } return was; };
     keys.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if(!b) return; area = area === b.dataset.a ? null : b.dataset.a; const now = area; need = false; K.pick(null); area = now; drawKeys(); if(area){ const m = nums.filter(k => k.area === area); if(m[0]) goal = Math.atan2(m[0].x, m[0].z); m.forEach(k => flare(k, 1)); } wake(2600); });
     const at = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; const hit = nums.filter(k => k.box && x >= k.box[0] && x <= k.box[0] + k.box[2] && y >= k.box[1] && y <= k.box[1] + k.box[3]); if(hit.length) return hit.includes(sel) ? sel : hit[0]; let d = e.pointerType === 'touch' ? 28 : 20, b = null; nums.forEach(k => { if(!k.q || !lit(k)) return; const m = Math.hypot(k.q[0] - x, k.q[1] - y); if(m < d){ d = m; b = k; } }); return b; };
-    cv.addEventListener('pointerdown', e => { if(e.button) return; drag = { x:e.clientX, y:e.clientY, r:rot, t:tilt, m:0, k:at(e) }; try { cv.setPointerCapture(e.pointerId); } catch(_){} wake(); });
-    cv.addEventListener('pointermove', e => { if(drag){ const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.m = Math.max(drag.m, Math.hypot(dx, dy)); if(drag.m > 5){ goal = null; hov = null; rot = drag.r - dx * .007; if(e.pointerType !== 'touch') tilt = Math.max(-.4, Math.min(1, drag.t + dy * .005)); cv.className = 'grab'; } } else if(e.pointerType !== 'touch'){ const h = at(e); cv.className = h ? 'hot' : ''; if(h !== hov){ hov = h; wake(); } } });
-    cv.addEventListener('pointerup', () => { const d = drag; drag = null; cv.className = ''; tap = d && d.m <= 5 ? d : null; });
+    cv.addEventListener('pointerdown', e => { if(e.button) return; if(e.pointerType === 'touch'){ fingers.set(e.pointerId, [e.clientX, e.clientY]); if(fingers.size === 2){ drag = null; tap = null; pinch = two(); return; } if(fingers.size > 2) return; } drag = { x:e.clientX, y:e.clientY, r:rot, t:tilt, m:0, k:at(e) }; try { cv.setPointerCapture(e.pointerId); } catch(_){} wake(); });
+    cv.addEventListener('pointermove', e => { if(fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]); if(pinch && fingers.size === 2){ const n = two(); zoomAt(n.d / pinch.d, n.x, n.y); panX += n.x - pinch.x; panY += n.y - pinch.y; pinch = n; return; } if(drag){ const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.m = Math.max(drag.m, Math.hypot(dx, dy)); if(drag.m > 5){ goal = null; hov = null; rot = drag.r - dx * .007; if(e.pointerType !== 'touch') tilt = Math.max(-.4, Math.min(1, drag.t + dy * .005)); cv.className = 'grab'; } } else if(e.pointerType !== 'touch'){ const h = at(e); cv.className = h ? 'hot' : ''; if(h !== hov){ hov = h; wake(); } } });
+    cv.addEventListener('pointerup', e => { if(lift(e)) return; const d = drag; drag = null; cv.className = ''; tap = d && d.m <= 5 ? d : null; });
     // The press acts on the click that follows, so on a phone the same tap can never land on the sheet it opens.
     cv.addEventListener('click', () => { const d = tap; tap = null; if(!d) return; if(d.k) K.pick(d.k === sel ? null : d.k.id); else if(sel) K.pick(null); if(d.k && sel && document.documentElement.classList.contains('nl-phone') && NLP.openSheet) NLP.openSheet(); });
-    cv.addEventListener('pointercancel', () => { drag = null; }); cv.addEventListener('pointerleave', () => { if(!drag && hov){ hov = null; wake(); } });
+    cv.addEventListener('pointercancel', e => { lift(e); drag = null; }); cv.addEventListener('pointerleave', () => { if(!drag && hov){ hov = null; wake(); } });
     const fit = () => { const r = stage.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1); if(r.width < 40 || (r.width === W && r.height === Hh)) return; W = r.width; Hh = r.height; cv.width = Math.round(W * d); cv.height = Math.round(Hh * d); c.setTransform(d, 0, 0, d, 0, 0); wake(); };
     if(window.ResizeObserver) new ResizeObserver(fit).observe(stage); stage.fit = fit;
     if(window.IntersectionObserver) new IntersectionObserver(e => { if(!e[e.length - 1].isIntersecting) rest(); else wake(); }).observe(stage);
@@ -137,11 +160,16 @@
   }
   function drawKeys(){ keys.innerHTML = Object.keys(AREAS).filter(a => nums.some(k => k.area === a)).map(a => `<button type="button" data-a="${a}" aria-pressed="${area === a}">${K.dot(AREAS[a][1])}${H(AREAS[a][0])}</button>`).join(''); const b = stage.querySelector('[data-b="need"]'); b.setAttribute('aria-pressed', String(need)); }
 
+  // Zoomed in, the chosen number may turn to a place outside the picture: the picture moves to it.
+  function reach(k){
+    if(zoom <= 1) return; const was = rot, p = [panX, panY]; rot = goal; cr = Math.cos(rot); sr = Math.sin(rot); ct = Math.cos(tilt); st = Math.sin(tilt); SC = Math.min(W, Hh * 1.15) / 600 * 1.34 * zoom; const q = proj(k); rot = was;
+    if(q[0] < W * .2 || q[0] > W * .8 || q[1] < Hh * .2 || q[1] > Hh * .75) panTo = [p[0] + W / 2 - q[0], p[1] + Hh * .46 - q[1]];
+  }
   // A number was chosen or let go (here, in the side panel, or with Esc).
   function choose(id){
     if(!stage) return; const k = id && by[id] || null; if(k === sel) return;
     sel = k; area = null; if(k && need && !k.tone) need = false; drawKeys();
-    if(k){ if(spin) turn(false); goal = Math.atan2(k.x, k.z) + .25; flare(k, 1); idle = .35; sent = false; }
+    if(k){ if(spin) turn(false); goal = Math.atan2(k.x, k.z) + .25; reach(k); flare(k, 1); idle = .35; sent = false; }
     wake(2600);
   }
   K.tabs.brain = choose;
@@ -149,7 +177,7 @@
   // ── The tab ──────────────────────────────────────────────────────────────
   function wire(body){
     if(!K.hasPlan() || !K.list().length) return;
-    shape(); if(!stage) build(); load(); drawKeys(); body.querySelector('.nlb-host').replaceWith(stage);
+    shape(); if(!stage) build(); load(); drawKeys(); paintZoom(); body.querySelector('.nlb-host').replaceWith(stage);
     const id = U().chosen; if((id || null) !== (sel ? sel.id : null)) choose(id); stage.fit(); wake();
   }
   function overview(){
@@ -163,13 +191,13 @@
   }
   NLP.addTab(P, { key:'brain', label:'Brain', render:() => K.hasPlan() && K.list().length ? '<div class="nlb-host"></div>' : NLP.empty('Add what comes in and your costs first. Then each number shows here.', NLP.pill('Set up your plan', "NLP.go('nl-yourplan')")), wire, overview });
   // For the tests: how many times it has drawn, and whether it is turning.
-  window.NLB = { state:() => ({ frames, spin, on, sel:sel && sel.id, need, area, zoom, rot, at:nums.map(k => ({ id:k.id, q:k.q, box:k.box })) }) };
+  window.NLB = { state:() => ({ frames, spin, on, sel:sel && sel.id, need, area, zoom, pan:[panX, panY], rot, at:nums.map(k => ({ id:k.id, q:k.q, box:k.box })) }) };
 
   NLP.css('nlb-css', `
 html.nl .nlb-st { position:relative; height:max(420px, calc(100vh - 49px - var(--nl-head-h, 68px) - 32px)); background:radial-gradient(ellipse at 50% 42%,#0A302F 0,#04191A 62%,#031213 100%); border-radius:12px; overflow:hidden; }
 html.nl .nlx-brain { margin-bottom:-30px; }
 html.nl .nlb-st canvas { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:pan-y; } html.nl .nlb-st canvas.grab { cursor:grabbing; } html.nl .nlb-st canvas.hot { cursor:pointer; }
-html.nl .nlb-ctl { position:absolute; right:12px; top:12px; display:flex; gap:6px; }
+html.nl .nlb-ctl { position:absolute; right:12px; top:12px; display:flex; gap:6px; } html.nl .nlb-ctl .z { display:flex; } html.nl .nlb-ctl .z button { border-radius:0; margin-left:-1px; } html.nl .nlb-ctl .z button:first-child { border-radius:999px 0 0 999px; margin:0; } html.nl .nlb-ctl .z button:last-child { border-radius:0 999px 999px 0; } html.nl .nlb-ctl .z button:focus-visible { position:relative; z-index:1; } html.nl .nlb-ctl [data-b="fit"] { min-width:58px; padding:6px 8px; font-variant-numeric:tabular-nums; }
 html.nl .nlb-key { position:absolute; left:12px; right:12px; bottom:12px; display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
 html.nl .nlb-st button { white-space:nowrap; background:rgba(4,25,26,.82); color:#D5E4E0; border:1px solid rgba(160,220,210,.26); border-radius:999px; font:500 13px/1.4 var(--nl-sans); padding:6px 13px; min-height:34px; cursor:pointer; } html.nl .nlb-key button { display:inline-flex; align-items:center; font-size:12.5px; padding:6px 11px; } html.nl .nlb-key .nlk-d { margin-right:7px; box-shadow:none; }
 html.nl .nlb-st button:hover { border-color:rgba(160,220,210,.7); } html.nl .nlb-st button[aria-pressed="true"] { background:#D5E4E0; color:#04191A; } html.nl .nlb-st button:focus-visible { outline:2px solid #FFC25C; outline-offset:2px; }

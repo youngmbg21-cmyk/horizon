@@ -672,12 +672,12 @@
   // Lines that end: how many months of the year each still counts, what a debt's last month (or money
   // from another line) changes in the costs, and what goes to the saving instead.
   function yearEnds(year, base){
-    const cut = {}, out = { n:(list, name) => 12 - (cut[hzEndId(list, name)] || 0), costs:0, saving:0 };
+    const cut = {}, out = { n:(list, name) => 12 - (cut[hzEndId(list, name)] || 0), costs:0, saving:0, more:{} };
     if(!hzHasEnds()) return out;
     for(let m = 0; m < 12; m++){
       const fx = _hzEffect(year * 12 + m, base.income, base.expenses); if(!fx) continue;
       new Set(fx.drop).forEach(id => { cut[id] = (cut[id] || 0) + 1; }); out.saving += fx.save;
-      Object.keys(fx.pay).forEach(id => { const x = (base.expenses || []).find(z => hzEndId('expenses', z.name) === id); out.costs += fx.pay[id] - (Number(x && x.amount) || 0); });
+      Object.keys(fx.pay).forEach(id => { const x = (base.expenses || []).find(z => hzEndId('expenses', z.name) === id); const d = fx.pay[id] - (Number(x && x.amount) || 0); out.costs += d; out.more[id] = (out.more[id] || 0) + d; });
     }
     return out;
   }
@@ -709,7 +709,7 @@
     const ch = hzHasEnds() ? yearTyped(year) : [], ends = () => yearEnds(year, resolveYearBase(year));
     return ch.length ? NLP.whatIf(() => hzYearPlanApply(year, editsOf(ch)), ends) : ends();
   }
-  const withEnds = (year, on) => yearNow(year).map(l => l.id === 'sav' ? l : Object.assign({}, l, { n:on.n(l.group === 'Income' ? 'income' : 'expenses', l.name) }));
+  const withEnds = (year, on) => yearNow(year).map(l => l.id === 'sav' ? l : Object.assign({}, l, { n:on.n(l.group === 'Income' ? 'income' : 'expenses', l.name), more:l.group === 'Income' ? 0 : on.more[hzEndId('expenses', l.name)] || 0 }));
   function yearSum(year, trips){
     // A typed payment moves the month a debt is paid off, so the ends are worked out with it.
     const on = endsTyped(year), ls = withEnds(year, on), sum = g => ls.filter(l => l.group === g).reduce((t, l) => t + (Number(l.now) || 0) * l.n / 12, 0);
@@ -757,7 +757,7 @@
     yearLines(row.year).forEach(l => {
       if(l.group !== grp){ grp = l.group; h += `<div class="nlm-ygrp">${H(grp)}</div>`; }
       const only = scopeOf(l.id) === 'only';
-      h += `<div class="nlm-yline"><span class="nm">${H(l.name)}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${l.id}" class="nl-num-in" value="${H(toShown(l.amount))}" aria-label="${H(l.name)}, each month in ${row.year}" oninput="NLM.yTyping(${row.year})" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveYear(${row.year});}"> <span class="nlm-cur">${H(curSym())} a month</span></span><span class="nlm-yhint nlm-yrsum" id="nlm-yhint-${l.id}">${H(yearHint(l.amount, l.n))}</span>` +
+      h += `<div class="nlm-yline"><span class="nm">${H(l.name)}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-yamt-${l.id}" class="nl-num-in" value="${H(toShown(l.amount))}" aria-label="${H(l.name)}, each month in ${row.year}" oninput="NLM.yTyping(${row.year})" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveYear(${row.year});}"> <span class="nlm-cur">${H(curSym())} a month</span></span><span class="nlm-yhint nlm-yrsum" id="nlm-yhint-${l.id}">${H(yearHint(l.amount, l.n, l.more))}</span>` +
         `<span class="nl-seg nlm-yscope" role="group" aria-label="${H(l.name)}: which years"><button type="button" aria-pressed="${only}" onclick="NLM.yScope('${l.id}','only')">Only ${row.year}</button><button type="button" aria-pressed="${!only}" onclick="NLM.yScope('${l.id}','from')">From ${row.year} on</button></span></div>`;
     });
     h += `<div class="nlm-ygrp">The year’s sum</div><div class="nlm-ytot" id="nlm-ytot" data-year="${row.year}" data-trips="${Math.round(Number(row.trips) || 0)}">${yearTotalsHtml(row.year, row.trips)}</div>`;
@@ -772,11 +772,13 @@
     const all = ch.every(c => c.only) ? `, ${year} only` : ch.every(c => !c.only) ? `, from ${year} on` : '';
     return `Save ${ch.length} changes${all}`;
   }
-  const yearHint = (a, n) => n === 12 ? `= ${money(a * 12)} a year` : `= ${money(a * n)}, it ends after ${n} ${n === 1 ? 'month' : 'months'}`;
+  // `more`: a last payment that is smaller, or money passed on from a cost that ended.
+  const yearHint = (a, n, more) => { const d = Math.round(more || 0), sum = money(a * n + d), why = d > 0 ? ', with money from a cost that ended' : d < 0 ? ', the last payment is smaller' : '';
+    return n === 12 ? `= ${sum} a year${why}` : `= ${sum}, it ends after ${n} ${n === 1 ? 'month' : 'months'}${why}`; };
   let yT = null;
   NLM.yTyping = function(year){
     const tb = document.getElementById('nlm-ytot'); if(tb) tb.innerHTML = yearTotalsHtml(year, Number(tb.dataset.trips) || 0);
-    withEnds(year, endsTyped(year)).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = yearHint(l.now, l.n); });
+    withEnds(year, endsTyped(year)).forEach(l => { const e = document.getElementById('nlm-yhint-' + l.id); if(e) e.textContent = yearHint(l.now, l.n, l.more); });
     const b = document.querySelector('#nl-side .nl-face > .nl-black'); const asleep = !!(b && b.disabled); if(b) b.textContent = yearSaveLabel(year);
     // The first change wakes the Save button at once, so a quick press is never lost.
     clearTimeout(yT); yT = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; NLP.refreshPanel(); const n = id && document.getElementById(id); if(n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, asleep ? 0 : 600);

@@ -54,7 +54,7 @@
     return list.find(x => x.key === k) || list[0];
   }
   // More saving than is left each month: it can be tried, and it is said how much is missing.
-  const gapOf = t => { const f = X.figNow(), g = X.figIf(t.mut); return g.save > f.save + .5 ? X.saveGapSay(g.save) : ''; };
+  const gapOf = t => { const f = X.figNow(), g = X.figIf(t.mut); return g.save > f.save + .5 ? X.saveGapSay(X.whatIf(t.mut, X.saveGap)) : ''; };
   const odds = p => p == null ? 'Not known yet' : `${p} in 100`;
 
   // ── The number cards ─────────────────────────────────────────────────────

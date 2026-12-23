@@ -112,7 +112,7 @@
     T('add-line', 'Add a new expense or income line', { p:'nl-money', tab:'plan' }, ['add an expense','new expense','add a cost','add a bill','add a line','new budget line','add income line','add subscription','lagg till utgift','ny kostnad']),
     T('month', 'Look at or change one month', { p:'nl-money', tab:'plan' }, ['change one month','just one month','this month only','a single month','next month','month by month','en manad','bara en manad']),
     T('propose', 'Propose a change to the person you plan with', { p:'nl-money', tab:'waiting' }, ['propose a change','ask my partner','suggest a change to my partner','plan together','answer a proposal','partner wants a change','foresla en andring','fraga min partner']),
-    T('brain', 'See your numbers in the brain', { p:'nl-today', tab:'brain' }, ['brain','turn the brain','spin the brain','how my numbers are connected','which numbers are connected','brain of my finances','hjarnan','snurra hjarnan','hur hanger siffrorna ihop']),
+    T('brain', 'See your numbers in the brain', { p:'nl-today', tab:'brain' }, ['brain','turn the brain','spin the brain','zoom the brain','zoom in the brain','zoom into the brain','zoom out of the brain','make the brain bigger','make the brain smaller','normal size of the brain','zooma hjarnan','zooma i hjarnan','gor hjarnan storre','how my numbers are connected','which numbers are connected','brain of my finances','hjarnan','snurra hjarnan','hur hanger siffrorna ihop']),
     T('terminal', 'See every key number on one screen', { p:'nl-today', tab:'terminal' }, ['terminal','all kpis','all key numbers on one screen','financial health numbers','performance numbers','compare two numbers','trends of my numbers','months of costs covered','nyckeltal','alla nyckeltal','ekonomisk halsa']),
     T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['how my savings grow','savings chart','savings month by month','compare fun fund and savings','fun fund and savings','fun fund chart','fun fund graph','show me the fun fund','fun fund balance','nojesfonden diagram','sparandet per manad','forecast','cash flow','next 12 months','coming months','short months','which months are short','projection by month','prognos','kassaflode']),
     T('ends', 'Say when a cost or an income ends', { p:'nl-money', tab:'plan' }, ['end date','end dates','set an end date','add an end date','when a cost ends','when an income ends','cost that ends','expense that ends','stop a cost later','pay off a debt','paying off a debt','pay off my loan','pay off my credit card','credit card debt','loan payoff','slutdatum','satt slutdatum','nar en kostnad slutar','nar en inkomst slutar','betala av skuld','betala av lanet','avbetalning','kreditkortsskuld']),
@@ -519,7 +519,8 @@
     advanceDone();
     if(G.i >= G.steps.length){ finishGuide(); return; }
     // The guide stands in the side panel: a folded panel opens for it, once a step.
-    if(NLP.panelFolded && NLP.panelFolded() && G.panelAt !== G.i){ G.panelAt = G.i; NLP.showPanel(); }
+    // Folded by the person's own press (the "hide panel" guide), it stays folded.
+    if(G.panelAt !== G.i){ G.panelAt = G.i; if(NLP.panelFolded && NLP.panelFolded()) NLP.showPanel(); }
     const st = G.steps[G.i]; let el = findTarget(st.target);
     if(isPhone()) el = phoneSheet(st, el);
     if(G.el !== el){ if(G.el) G.el.classList.remove('nld-ring'); G.el = el; G.looks = 0; if(el){ el.classList.add('nld-ring'); if(!isPhone() || G.touched !== G.i) el.scrollIntoView({ block:'nearest' }); } }

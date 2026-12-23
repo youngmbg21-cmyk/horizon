@@ -26,7 +26,7 @@
   function waits(){
     const n = Object.values((typeof state !== 'undefined' && state.nl && state.nl.proposals) || {}).filter(p => p.status === 'pending').reduce((s, p) => s + (p.changes || []).filter(c => !c.dropped && !c.moved).length, 0);
     const b = document.querySelector('#nl-ov > .nl-black');
-    return n || (b && !document.getElementById('nl-ov').hidden && /^(Save|Apply|Add |Send|Type)/.test(b.textContent.trim()) ? 1 : 0);
+    return n || (b && !document.getElementById('nl-ov').hidden && /^(Save|Apply|Send|Add(?! (a|an|it|your)\b))/.test(b.textContent.trim()) ? 1 : 0);
   }
   function words(){
     if(hide.title !== t('hide')){ hide.title = t('hide'); hide.setAttribute('aria-label', t('hide')); door.querySelector('span').textContent = t('show'); }
@@ -58,9 +58,13 @@
     if(!folded || isPhone() || !NLP.isOn()) return;
     const page = e.target.closest && e.target.closest('.panel.active'); if(!page) return;
     if(e.type === 'keydown' && (!/^(Enter| )$/.test(e.key) || e.target.closest('textarea'))) return;
-    if(e.type === 'change' && e.target.type !== 'range') return;
-    const a = at(), row = !e.target.closest('input,select,textarea,a,button') && e.target.closest('[data-nl-row]');
-    setTimeout(() => { const b = at(); if(!folded || !a || !b || a.place !== b.place || a.ym !== b.ym) return;
+    const shown = e.target.dataset && e.target.dataset.nlKeep === 'no' && e.target.closest('.nlx-ctl');   // a number only tried: its answer is in the panel
+    if(e.type === 'change' && e.target.type !== 'range' && !shown) return;
+    const card = e.target.closest('button.nl-kpi'), a = at(), row = !e.target.closest('input,select,textarea,a,button') && e.target.closest('[data-nl-row]');
+    setTimeout(() => { const b = at(); if(!folded || !a || !b) return;
+      // A number card opens the panel for what it chose, on this page or on the one it leads to.
+      if(card && (b.chosen != null || b.open != null || a.place === b.place)){ set(false); return; }
+      if(a.place !== b.place || a.ym !== b.ym) return;
       const gone = (a.chosen != null && b.chosen == null) || (a.open != null && b.open == null);   // let go, or closed
       if(!gone && ((row && b.chosen != null) || a.say !== b.say)) set(false); }, 60);
   }
