@@ -307,8 +307,11 @@
     else { const l = writable(s, list, 'month', v), it = l.find(x => norm(x.name) === norm(name)); if(it) it.amount = amount; else l.push({ id:genId(), name, amount, type:'variable' }); }
   };
   // ── A line typed and not saved waits: leaving the page never throws it away ──
-  // ui().wip: what was typed, by line. Gone when it is saved, cancelled or thrown away.
-  const wip = () => ui().wip || (ui().wip = {}), BOXES = ['nlm-name', 'nlm-amt', 'nlm-owe', 'nlm-rate'];
+  // ui().wip: what was typed, by line and month. Gone when it is saved, cancelled or thrown away.
+  const WAIT = 'horizon-finance-os-v1:waiting', wip = () => ui().wip || (ui().wip = (() => { try { const o = JSON.parse(localStorage.getItem(WAIT) || '{}'); return o && typeof o === 'object' ? o : {}; } catch(_){ return {}; } })());
+  const wipKept = () => { try { const w = wip(); if(Object.keys(w).length) localStorage.setItem(WAIT, JSON.stringify(w)); else localStorage.removeItem(WAIT); } catch(_){} };   // on this device, so a reload does not lose it
+  const wipKey = id => id == null ? '' : `${id}|${CY * 12 + CM + (ui().ym || 0)}`, onPlan = () => state.activePanel === PANEL && (ui().tab || 'plan') === 'plan', wipOpenKey = () => onPlan() ? wipKey(ui().open) : '';
+  const BOXES = ['nlm-name', 'nlm-amt', 'nlm-owe', 'nlm-rate'];
   function keepWip(){
     const st = ui(), k = st.open, ed = st.edit, r = k === 'add' ? 'add' : (NLM._rows || {})[k]; if(!k || !ed || !r) return;
     const vals = {}; BOXES.forEach(id => { const i = document.getElementById(id); if(i) vals[id] = i.value; });
@@ -316,26 +319,29 @@
     if(k === 'add') on = Object.values(vals).some(x => x.trim());
     else { on = vals['nlm-amt'] != null && vals['nlm-amt'].trim() !== String(toShown(r.plan)) || (ed.type != null && ed.type !== (r.type === 'Fixed' ? 'fixed' : 'variable') && r.kind === 'line');
       try { if(!on && window.NLE && r.kind === 'line' && ed.eMode != null){ const d = NLE.draft(r, r.list, ed); on = !!d.why || NLE.changed(r, d); } if(!on && window.NLO && r.list === 'income' && r.kind === 'line' && ed.oHow != null) on = NLO.changed(r, NLO.draft(r, ed)); } catch(_){} }
-    if(!on){ delete wip()[k]; return; }
-    wip()[k] = { ym:st.ym || 0, edit:JSON.parse(JSON.stringify(ed)), vals, cur:state.currency, base:editAmount(), owe:/\d/.test(vals['nlm-owe'] || '') ? fromShown(vals['nlm-owe']) : null, name:k === 'add' ? '' : r.name };
+    if(!on){ delete wip()[wipKey(k)]; wipKept(); return; }
+    wip()[wipKey(k)] = { id:k, at:CY * 12 + CM + (st.ym || 0), edit:JSON.parse(JSON.stringify(ed)), vals, cur:state.currency, base:editAmount(), owe:/\d/.test(vals['nlm-owe'] || '') ? fromShown(vals['nlm-owe']) : null, name:k === 'add' ? '' : r.name }; wipKept();
   }
-  const wipSay = (k, w) => { const n = w.name || (w.vals['nlm-name'] || '').trim() || 'A new line'; return `${n}${w.base != null ? `, ${money(w.base)}` : ''}`; };
-  function wipHtml(){ const st = ui(), l = Object.keys(wip()).filter(k => k !== st.open);
+  const wipSay = (k, w) => { const n = w.name || (w.vals['nlm-name'] || '').trim() || 'A new line', twin = Object.values(wip()).some(x => x !== w && x.id === w.id && w.id !== 'add'); return `${n}${w.base != null ? `, ${money(w.base)}` : ''}${twin || w.edit.where === 'month' ? `, ${NLP.monthLabel(`${Math.floor(w.at / 12)}-${String(w.at % 12 + 1).padStart(2, '0')}`)}` : ''}`; };
+  function wipHtml(){ const l = Object.keys(wip()).filter(k => k !== wipOpenKey());
     return l.map(k => `<p class="nlm-wait"><span>Not saved yet: <b>${H(wipSay(k, wip()[k]))}</b></span>${NLP.pill('Carry on', `NLM.wipOpen('${NLX.js(k)}')`)}${NLP.link('Throw it away', `NLM.wipDrop('${NLX.js(k)}')`)}</p>`).join(''); }
   // Said once, when the line is left.
-  function wipTell(){ const st = ui(), here = state.activePanel === PANEL && (st.tab || 'plan') === 'plan';
-    Object.keys(wip()).forEach(k => { const w = wip()[k]; if(w.told || (here && st.open === k)) return; w.told = true; NLP.toast(`${wipSay(k, w)}: not saved yet. It waits in This month.`, '', { label:'Go back', fn:() => NLM.wipOpen(k) }); }); }
+  function wipTell(){
+    // On This month the row itself says it, and an older message must not lie over it.
+    if(onPlan()){ const t = document.getElementById('nl-toast'); if(t && /It waits in This month/.test(t.textContent)) t.className = 'nl-toast'; Object.keys(wip()).forEach(k => { if(k !== wipOpenKey()) wip()[k].told = true; }); return; }
+    Object.keys(wip()).forEach(k => { const w = wip()[k]; if(w.told) return; w.told = true; wipKept(); NLP.toast(`${wipSay(k, w)}: not saved yet. It waits in This month.`, '', { label:'Go back', fn:() => NLM.wipOpen(k) }); }); }
   NLM.wipOpen = function(k){
-    const w = wip()[k]; if(!w) return; NLP.view(PANEL, 'plan'); const st = ui(); st.ym = w.ym; st.edit = null; NLP.renderPage(PANEL);
-    if(k !== 'add' && !(NLM._rows || {})[k]){ delete wip()[k]; NLP.toast(`${w.name} is no longer in your plan.`, 'warn'); NLP.renderPage(PANEL); return; }
-    w.told = false; st.open = k; st.edit = JSON.parse(JSON.stringify(w.edit)); NLP.renderPage(PANEL);
+    const w = wip()[k]; if(!w) return; const id = w.id, st = ui(); st.open = null; st.edit = null; NLP.view(PANEL, 'plan'); st.ym = Math.max(MIN_OFF, Math.min(MAX_OFF, w.at - CY * 12 - CM)); NLP.renderPage(PANEL);
+    if(wipKey(id) !== k){ delete wip()[k]; w.at = CY * 12 + CM + st.ym; wip()[wipKey(id)] = w; }   // its month has passed: this month
+    if(id !== 'add' && !(NLM._rows || {})[id]){ delete wip()[wipKey(id)]; wipKept(); NLP.toast(`${w.name} is no longer in your plan.`, 'warn'); NLP.renderPage(PANEL); return; }
+    w.told = false; st.open = id; st.edit = JSON.parse(JSON.stringify(w.edit)); NLP.renderPage(PANEL);
     BOXES.forEach(id => { const i = document.getElementById(id); if(i && w.vals[id] != null) i.value = w.cur !== state.currency && id === 'nlm-amt' && w.base != null ? toShown(w.base) : w.cur !== state.currency && id === 'nlm-owe' && w.owe != null ? toShown(w.owe) : w.vals[id]; });
-    NLM.typing(); NLP.refreshPanel(); setTimeout(() => { const i = document.getElementById(k === 'add' && !(w.vals['nlm-name'] || '').trim() ? 'nlm-name' : 'nlm-amt'); if(i){ i.scrollIntoView({ block:'center' }); i.focus({ preventScroll:true }); } }, 60);
+    NLM.typing(); NLP.refreshPanel(); setTimeout(() => { const i = document.getElementById(id === 'add' && !(w.vals['nlm-name'] || '').trim() ? 'nlm-name' : 'nlm-amt'); if(i){ i.scrollIntoView({ block:'center' }); i.focus({ preventScroll:true }); } }, 60);
   };
-  NLM.wipDrop = k => { delete wip()[k]; NLP.renderPage(PANEL); };
+  NLM.wipDrop = k => { delete wip()[k]; wipKept(); NLP.renderPage(PANEL); };
   if(typeof bus !== 'undefined') bus.on('panel:changed', () => setTimeout(wipTell, 0));
   NLM.set = function(k, val){ const st = ui(); st.edit = st.edit || {}; st.edit[k] = val; redrawKeepTyped(); keepWip(); };
-  NLM.close = function(){ const st = ui(); delete wip()[st.open]; st.open = String(st.open || '').startsWith('m:') ? String(CY) : null; st.edit = null; NLP.renderPage(PANEL); };
+  NLM.close = function(){ const st = ui(); delete wip()[wipKey(st.open)]; wipKept(); st.open = String(st.open || '').startsWith('m:') ? String(CY) : null; st.edit = null; NLP.renderPage(PANEL); };
   // While an amount is typed: the side panel's button and preview follow it.
   let typingT = null;
   NLM.typing = function(){
@@ -397,6 +403,7 @@
   NLM.editingOverview = () => editingOverview();
   function openRow(id){
     const st = ui();
+    if(st.open !== id && (st.tab || 'plan') === 'plan' && wip()[wipKey(id)]) return NLM.wipOpen(wipKey(id));   // it opens with what was typed
     if(st.open === id){ st.open = String(id).startsWith('m:') ? String(CY) : null; st.edit = null; }
     else { st.open = id; st.edit = null; }
     NLP.renderPage(PANEL);
@@ -513,7 +520,7 @@
     if(ok !== false){ st.open = null; st.edit = null; st.chosen = null; NLP.renderPage(PANEL); }
   };
   // Saved or removed: nothing waits any more. While it is being saved it is not called unsaved.
-  ['saveLine', 'removeLine'].forEach(f => { const was = NLM[f]; NLM[f] = function(){ const k = ui().open, w = wip()[k]; delete wip()[k]; const r = was.apply(this, arguments); if(w && ui().open === k) wip()[k] = w; return r; }; });
+  ['saveLine', 'removeLine'].forEach(f => { const was = NLM[f]; NLM[f] = function(){ const id = ui().open, k = wipKey(id), w = wip()[k]; delete wip()[k]; const r = was.apply(this, arguments); if(w && ui().open === id) wip()[k] = w; wipKept(); return r; }; });
   NLM.month = function(step){ const st = ui(); st.ym = Math.max(MIN_OFF, Math.min(MAX_OFF, (st.ym || 0) + step)); st.chosen = null; st.open = null; st.edit = null; NLP.renderPage(PANEL); };
   NLM.goMonth = function(key){
     const p = parseKey(key); if(!p) return;

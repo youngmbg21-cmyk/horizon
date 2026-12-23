@@ -171,7 +171,7 @@
         groups:[{ title:'Start here', rows:all.filter(x => x.step === 0 && ['needed', 'unsaved'].includes(stOf(x))).map(x => X.door(H(x.name), { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] }, { label:'Show me', onclick:`NLY.pick_row('${x.id}')` }, H(txt(x, 'what')))) },
           talkGroup()],
         button:nd ? (block ? { label:'Save and start', disabledWhy:block } : { label:'Save and start', onclick:'nlSetupSave()' }) : { label:'Show citizenship and home', onclick:`NLY.pick_row('${home.id}')` },
-        links:true ? [{ label:'Skip for now', short:'Skip', onclick:'nlSetupSkip()' }] : [] };
+        links:[{ label:'Skip for now', short:'Skip', onclick:'nlSetupSkip()' }] };
     }
     if(!r){
       const ps = partState(pi), rows = inPart(pi), bad = STEPS.filter((_, i) => partState(i).key !== 'done'), first = rows.find(isOpen) || rows.find(x => x.edit || x.setup) || rows[0], nd = pi === 0 && s ? s.draftCount() : 0;
@@ -226,7 +226,7 @@
     discard(){ NLP.ui('nl-setup').draft = {}; NLP.renderPage(P); NLP.toast('Changes not saved'); },
     partOf(id){ const r = byId(id) || ROWS[0]; return { id:part(r.step), name:STEPS[r.step], setting:r.name }; },
     back(){ const u = U(); u.set = null; u.pick = null; u.editFor = null; NLP.renderPage(P); },
-    pick_row(id){ const u = U(), q = byId(id); if(!q) return; u.chosen = part(q.step); u.set = q.id; u.pick = null; u.editFor = null; NLP.renderPage(P); const row = document.querySelector(`#panel-${P} [data-nl-row="${u.chosen}"]`); if(row) row.scrollIntoView({ block:'nearest' }); setTimeout(() => { const i = document.getElementById('nly-in'); if(i){ i.focus(); if(i.select) i.select(); } }, 30); },
+    pick_row(id){ const u = U(), q = byId(id); if(!q) return; u.chosen = part(q.step); u.set = q.id; u.pick = null; u.editFor = null; NLP.renderPage(P); const row = document.querySelector(`#panel-${P} [data-nl-row="${u.chosen}"]`); if(row) row.scrollIntoView({ block:'nearest' }); const ov = document.getElementById('nl-ov'); if(ov) ov.scrollTop = 0;   /* another line: from its top */ setTimeout(() => { const i = document.getElementById('nly-in'); if(i){ i.focus(); if(i.select) i.select(); } }, 30); },
     pick(v){ U().pick = v; NLP.refreshPanel(); },
     typing(){ const u = U(), r = cur(); if(!r || !r.edit) return; const b = document.querySelector('#nl-side .nl-face > .nl-black'); if(b){ b.textContent = saveLabel(r); }
       clearTimeout(tT); tT = setTimeout(() => { const el = document.getElementById('nly-in'), pos = el ? el.selectionStart : null; NLP.refreshPanel(); const n = document.getElementById('nly-in'); if(n){ n.focus(); if(pos != null) try { n.setSelectionRange(pos, pos); } catch(_){} } }, 600); },

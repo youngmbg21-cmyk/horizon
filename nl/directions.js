@@ -523,7 +523,7 @@
   function guide(id){
     stopGuide(true);
     const steps = guideSteps(id); if(!steps.length) return;
-    G = { id, steps, i:0, el:null, was:planSig(), saves:steps.some(s => /\bsaves?\b|\bsaved\b|black button|\bpress \*\*(add|apply|save)/i.test(s.t)) };
+    G = { id, steps, i:0, el:null, was:planSig(), saves:/^(Add|Change|Set|Say|Bring|Propose|Count|Tell|Write|Switch)\b/.test((BOOK()[id] || {}).title || '') && !['yourplan', 'notes', 'claude-key'].includes(id) };
     if(isPhone() && NLP.closeSheet) NLP.closeSheet();
     advanceDone(); paint();
     gTimer = setInterval(paint, 400);
@@ -598,9 +598,9 @@
   function next(){ if(!G) return; if(G.el) G.el.classList.remove('nld-ring'); G.el = null; G.i++; paint(); }
   function finishGuide(){
     const bar = document.getElementById('nld-guide'); if(G && G.el) G.el.classList.remove('nld-ring');
-    const unsaved = !!G && G.saves && G.was === planSig();
+    const same = !!G && G.was === planSig(), unsaved = same && G.saves;
     clearInterval(gTimer); G = null;
-    if(bar){ bar.innerHTML = '<span class="nld-gt">' + (unsaved ? 'That’s all the steps. Nothing has been saved yet.' : 'Done. That’s all the steps.') + '</span><span class="nld-ga"><button type="button" class="nld-b" onclick="NLD.stop()">Close</button></span>'; bar.dataset.k = 'done'; placeBar(); setTimeout(() => { if(!G && bar.dataset.k === 'done') dropBar(); }, 4000); }
+    if(bar){ bar.innerHTML = '<span class="nld-gt">' + (unsaved ? 'That’s all the steps. Nothing has been saved yet.' : same ? 'That’s all the steps.' : 'Done. That’s all the steps.') + '</span><span class="nld-ga"><button type="button" class="nld-b" onclick="NLD.stop()">Close</button></span>'; bar.dataset.k = 'done'; placeBar(); setTimeout(() => { if(!G && bar.dataset.k === 'done') dropBar(); }, 4000); }
   }
   function stopGuide(quiet){ if(G && G.el) G.el.classList.remove('nld-ring'); clearInterval(gTimer); G = null; document.querySelectorAll('.nld-ring').forEach(x => x.classList.remove('nld-ring')); dropBar(); void quiet; }
   // The person's own press on the outlined part moves the guide on.

@@ -38,10 +38,11 @@
     const cw = (am[1] || am[4] || '').trim(), cur = { kr:'SEK', sek:'SEK', '$':'USD', usd:'USD', '€':'EUR', eur:'EUR', kes:'KES', '£':'GBP' }[cw] || cw.toUpperCase(); if(cur && cur !== state.currency && !(cw === 'kr' && NLX.sym() === 'kr')) return null;
     q = fold(raw0.slice(0, am.index) + ' 1 ' + raw0.slice(am.index + am[0].length)).replace(FILL, ' ').replace(/\s+/g, ' ').trim();
     const m = /^(?:change |set |make |andra |satt )?(?:our |my |the )?(.+?) (?:to |are |is |till |ar )?(\d[\d ]*)(?: ?(?:kr|sek|eur|usd|kes|gbp))?(?: (?:a|per|i) (?:month|manaden|manad))?$/.exec(q); if(!m || m[1].length < 3) return null;
+    const year = !cw && !am[3] && /^\d{4}$/.test(am[2].trim()) && +am[2] >= CY - 1 && +am[2] <= CY + 60 && !/(month|manaden|manad)$/.test(q);   // "Savings 2030" asks about a year
     const v0 = NLX.typed(am[2].trim().replace(/[.,]$/, '') + (am[3] ? 'k' : ''));
     // "Savings 30000": what is put aside each month, unless a line has that name.
-    if(/^(savings?|(monthly |the )?savings?( target)?|spar|sparande|sparmal|sparandet)$/.test(m[1]) && !lines().some(x => fold(x.x.name) === m[1])){
-      const was = num(state.baseSavings); if(v0 == null) return null;
+    if(/^(save|spara|savings?|(monthly |the )?savings?( target)?|spar|sparande|sparmal|sparandet)$/.test(m[1]) && !lines().some(x => fold(x.x.name) === m[1])){
+      const was = num(state.baseSavings); if(v0 == null || year) return null;
       if(Math.round(v0) === Math.round(was)) return { text:`You save ${M(was)} a month already`, kind:'Line', go:() => NLP.to('nl-money', 'plan', 'sav') };
       return { text:`Saving each month: ${M(was)} to ${M(v0)}`, kind:'Change', go:() => { const r = NLP.propose(`Saving each month: ${M(was)} to ${M(v0)}.`, [{ kind:'set_savings', where:'plan', amount:v0, why:'You typed it in the Ask box.' }]); if(r && r.error) NLP.toast('Nothing was prepared: ' + r.error, 'warn'); } };
     }
@@ -49,7 +50,7 @@
     const v = NLX.typed(am[2].trim().replace(/[.,]$/, '') + (am[3] ? 'k' : '')), was = num(l.x.amount); if(v == null) return null;
     if(Math.round(v) === Math.round(was)) return { text:`${l.x.name} is ${M(was)} already`, kind:'Line', go:() => openLine(l) };
     let eff = ''; try { const a = bals(), b = NLP.whatIf(s => { const y = (l.list === 'income' ? s.baseIncome : s.baseExpenses).find(z => z.id ? z.id === l.x.id : z.name === l.x.name); if(y) y.amount = v; }, bals), d = Math.round(b[0] - a[0]); eff = d ? ` ${NLFX.monthLong(NLFX.model().keys[0])} ends ${M(Math.abs(d))} ${d < 0 ? 'lower' : 'higher'}.` : ''; } catch(_){}
-    return { text:`${l.x.name}: ${M(was)} to ${M(v)}.${eff}`, kind:'Change', go:() => { const r = NLP.propose(`${l.x.name}: ${M(was)} to ${M(v)} a month.`, [{ kind:'set_amount', where:'plan', list:l.list, name:l.x.name, amount:v, why:'You typed it in the Ask box.' }]); if(r && r.error) NLP.toast('Nothing was prepared: ' + r.error, 'warn'); } };
+    return { text:`${l.x.name}: ${M(was)} to ${M(v)}.${eff}`, kind:'Change', year, go:() => { const r = NLP.propose(`${l.x.name}: ${M(was)} to ${M(v)} a month.`, [{ kind:'set_amount', where:'plan', list:l.list, name:l.x.name, amount:v, why:'You typed it in the Ask box.' }]); if(r && r.error) NLP.toast('Nothing was prepared: ' + r.error, 'warn'); } };
   }
   function places(q){
     const out = [], seen = new Set();
@@ -129,7 +130,7 @@
   if(typeof bus !== 'undefined') bus.on('panel:changed', close);
   NLP.suggest = list;
   // The same change, typed while the conversation is open.
-  NLP.typedChange = text => { const q = fold(text).replace(FILL, ' ').replace(/\s+/g, ' ').trim(), c = change(q, text); return c && c.kind === 'Change' ? c : null; };
+  NLP.typedChange = text => { const q = fold(text).replace(FILL, ' ').replace(/\s+/g, ' ').trim(), c = change(q, text); return c && c.kind === 'Change' && !c.year ? c : null; };
 
   NLP.css('nl-suggest-css', `
 html.nl .nl-ask { position:relative; }

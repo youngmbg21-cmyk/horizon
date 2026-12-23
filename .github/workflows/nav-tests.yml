@@ -22,5 +22,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: For anyone, in any country
         run: node tests/neutral.js
+      - name: Faults that were fixed stay fixed
+        run: node tests/faults.js
       - name: Navigation exam, reachability and Handbook walk
         run: node tests/nav/run.js

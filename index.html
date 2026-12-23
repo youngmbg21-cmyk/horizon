@@ -8740,12 +8740,12 @@ function hzAnchor(st) {
 // so the payment ends when the loan is paid, in every year of the plan. Not when the interest was never typed
 // (the last month cannot be known), nor when the person gave the line its own end or took the loan off it.
 function hzHomeLoan(st) {
-  const h = st.home; if (!h || typeof h !== 'object' || !(Number(h.mortgage) > 0) || h.rate == null || h.line === '') return false;
+  const h = st.home; if (!h || typeof h !== 'object' || !(Number(h.mortgage) > 0) || !(Number(h.rate) > 0 || h.free) || h.line === '') return false;   // free: the person typed 0 as the interest
   const to = hzMortgage(); if (!to || h.apart === to.id || (st.lineEnds || {})[to.id]) return false;
   invalidateSelectors(); const owe = Math.round(hzHome().owe * 100) / 100;
   if (!st.lineEnds || typeof st.lineEnds !== 'object') st.lineEnds = {};
   st.lineEnds[to.id] = { owe, rate:Number(h.rate) || 0, at:_hzKey(CY * 12 + CM), to:'fun' };
-  h.line = to.name; delete h.mortgage; delete h.rate; delete h.mAt; delete h.apart; invalidateSelectors();
+  h.line = to.name; delete h.mortgage; delete h.rate; delete h.mAt; delete h.apart; delete h.free; invalidateSelectors();
   return true;
 }
 // The mortgage's line loses its loan: what is left stays with the home, so net worth does not jump.
@@ -9103,7 +9103,7 @@ function _keepFunFundEndSoon(){
   }, 0);
 }
 
-window.addEventListener('load', () => { try { const h = state.home; if (h && Number(h.mortgage) > 0 && !h.mAt) h.mAt = _hzKey(CY * 12 + CM);   /* before anything is explained: it is Horizon's own note, not a change */ if (hzHomeLoan(state)) { save(); if (typeof renderAll === 'function') renderAll(); } } catch(_) {} _keepFunFundEndSoon(); });   // before the first change, whatever page opens
+window.addEventListener('load', () => { try { const h = state.home; if (h && Number(h.mortgage) > 0 && !h.mAt) h.mAt = _hzKey(CY * 12 + CM);   /* before anything is explained: it is Horizon's own note, not a change */ if (hzHomeLoan(state)) { save(); if (typeof renderAll === 'function') renderAll(); const l = hzMortgage(), e = l && hzEndOf('expenses', l.name); if (e && e.end && document.documentElement.classList.contains('nl')) setTimeout(() => NLP.toast(`Your mortgage now ends in ${NLP.monthLabel(e.end)} in your whole plan, so later years have changed.`), 1500); } } catch(_) {} _keepFunFundEndSoon(); });   // before the first change, whatever page opens
 
 // Rolling 12-month window = current month + 11 forward. The canonical
 // "12 months ahead" view every tab uses. Exactly 12 entries.
@@ -11222,6 +11222,7 @@ function scoreLocation(loc) {
 // scope preset inside nav(). The Forecast & Review tab is the new unified
 // home for both views.
 const VALID_PANELS = ['dashboard','transactions','review','monthly','yearly','retirement','funfund','retireanywhere','lifewall','propiq','journal','vault','settings'];
+window._hzHash0 = location.hash;   // the address as it was opened, before the start-up changes it
 let _navFromHash = false;
 function parseHash() {
   const raw = (location.hash||'').replace(/^#/,'');
@@ -19444,7 +19445,7 @@ function renderSettings() {
           }).join('')}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-          <button class="btn btn-danger" onclick="if(confirm(t('settings.data.resetConfirm'))){localStorage.removeItem('${STORAGE_KEY}');localStorage.removeItem('${VAULT_STORAGE_KEY}');location.reload()}">${esc2(t('settings.data.resetAll'))}</button>
+          <button class="btn btn-danger" onclick="if(confirm(t('settings.data.resetConfirm'))){localStorage.removeItem('${STORAGE_KEY}');localStorage.removeItem('${VAULT_STORAGE_KEY}');localStorage.removeItem('${STORAGE_KEY}:waiting');location.reload()}">${esc2(t('settings.data.resetAll'))}</button>
         </div>
       </div>
     </div>`;

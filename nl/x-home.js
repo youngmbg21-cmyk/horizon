@@ -37,20 +37,23 @@
     if(r.value == null || !(r.value > 0)) return { why:'Type what the home is worth.' };
     if(r.owe == null && h.linked) return { why:'Type what is left on the mortgage, or 0 if it is paid.' };
     if(r.owe != null && !(r.owe >= 0)) return { why:'What is left on the mortgage is an amount, or 0.' };
-    const rt = String(f.rate).trim(); r.rate = rt === '' ? 0 : /\d/.test(rt) ? parseFloat(rt.replace(/[^\d.,-]/g, '').replace(',', '.')) : NaN;
-    if(!(r.rate >= 0 && r.rate <= 100)) return { why:'Interest is a number from 0 to 100.' };
+    const rt = String(f.rate).trim(); r.rate = rt === '' ? null : /\d/.test(rt) ? parseFloat(rt.replace(/[^\d.,-]/g, '').replace(',', '.')) : NaN;
+    if(r.rate != null && !(r.rate >= 0 && r.rate <= 100)) return { why:'Interest is a number from 0 to 100.' };
     if(f.src === 'app'){ if(f.ay * 12 + f.am > NOW()) return { why:'The appraisal cannot be in a later month.' }; r.at = keyOf(f.ay * 12 + f.am); }
     if(f.sell){ const a = String(f.age).trim(); r.age = /^\d{1,3}$/.test(a) ? +a : 0; if(age0() >= lifeEnd()) return { why:'Your plan ends this year, so a later sale cannot be counted. Choose “No, I keep it”.' }; if(!(r.age > age0() && r.age <= lifeEnd())) return { why:`Sell at an age from ${age0() + 1} to ${lifeEnd()}.` }; }
     return r;
   }
   // Into the plan: the home, and the loan on its cost line.
   function put(s, r){
-    const old = s.home || {}, h = { value:r.value, src:r.src }, from = hzMortgage(), moved = from && (s.lineEnds || {})[from.id];
+    const past = hzHome(), old = s.home || {}, h = { value:r.value, src:r.src }, from = hzMortgage(), moved = from && (s.lineEnds || {})[from.id];
     if(r.at) h.at = r.at; if(r.sell) h.sell = { age:r.age };
     h.line = r.line || ''; s.home = h;
     const to = hzMortgage(), had = to && (s.lineEnds || {})[to.id], loan = moved && moved.owe != null ? moved : null;
     if(loan && (!to || to.id !== from.id)) hzSetEnd(s, 'expenses', from.name, null);
-    if(!to){ if(!h.line) delete h.line; if(from) h.line = ''; if(r.owe != null){ h.mortgage = r.owe; h.rate = r.rate; h.mAt = keyOf(NOW()); } return; }
+    if(!to){ if(!h.line) delete h.line; if(from) h.line = ''; if(r.owe != null){ h.mortgage = r.owe; h.rate = r.rate; if(r.rate === 0) h.free = true; h.mAt = keyOf(NOW()); } return; }
+    // The interest is not known, or the loan was taken off this cost on purpose and is not touched here: it stays with the home, and no end is worked out for the cost.
+    const off = old.apart === to.id && r.owe != null && Math.abs(r.owe - past.owe) < .01 && r.rate === past.rate;
+    if(r.owe > 0 && (r.rate == null || off)){ if(had && had.owe != null) hzSetEnd(s, 'expenses', to.name, null); h.mortgage = r.owe; h.rate = r.rate; h.mAt = keyOf(NOW()); if(off) h.apart = old.apart; return; }
     if(r.owe > 0){ if(!had || had.owe == null || Math.abs(hzHome0(s, to.id) - r.owe) > .01 || num(had.rate) !== r.rate) hzSetEnd(s, 'expenses', to.name, { owe:r.owe, rate:r.rate, at:keyOf(NOW()), to:(had && had.to) || (loan && loan.to) || 'fun' }); }
     else if(r.owe === 0){ if(had && had.owe != null) hzSetEnd(s, 'expenses', to.name, null); h.mortgage = 0; }
     else if(old.mortgage != null){ h.mortgage = old.mortgage; h.rate = old.rate; if(old.mAt) h.mAt = old.mAt; }
@@ -62,7 +65,7 @@
   function figures(plain){
     const h = hzHome(), s = hzSale(), now = NOW(), wrong = !h.value; let odds = null; if(plain !== true) try { const m = getMonteCarlo(); odds = m && m.pct; } catch(_){}
     const e = h.linked ? hzEndOf('expenses', h.line.name) : null, n = s ? Math.min(ahead(h) + 1, s.y + 1) : ahead(h) + 1;
-    return { value:h.value, src:h.src, at:h.at, owe:h.owe, rate:num(h.rate), end:h.end, own:h.value - h.owe, line:h.line && { id:h.line.id, name:h.line.name, pays:h.line.pays }, wrong, dated:!h.linked && h.line && ((state.lineEnds || {})[h.line.id] || {}).end || null, stops:e && e.stops, rest:e && e.rest,
+    return { value:h.value, src:h.src, at:h.at, owe:h.owe, rate:num(h.rate), noRate:h.owe > 0 && !h.linked && !(h.rate > 0) && !(state.home && state.home.free), loose:h.owe > 0 && !h.linked && !!h.line && h.line.pays > 0 && !((state.lineEnds || {})[h.line.id] || {}).end, end:h.end, own:h.value - h.owe, line:h.line && { id:h.line.id, name:h.line.name, pays:h.line.pays }, wrong, dated:!h.linked && h.line && ((state.lineEnds || {})[h.line.id] || {}).end || null, stops:e && e.stops, rest:e && e.rest,
       left:Array.from({ length:n }, (_, y) => h.left(now + y * 12)), sale:s && Object.assign({}, s), sellAge:h.sellAge, odds,
       // A cost pays a mortgage, but what is left was never typed: say so, do not call it paid.
       unk:!!h.value && !h.linked && !h.owe && !!h.line && h.line.pays > 0 && !(state.home && state.home.mortgage === 0) };
@@ -89,6 +92,7 @@
   function kEnd(f, go){
     if(f.wrong && !f.owe) return null;
     const sold = f.sale && (f.end == null || f.end > f.sale.idx), paid = !f.owe && !f.unk, dated = f.unk && f.dated ? f.dated.split('-').reduce((y, m) => y * 12 + +m - 1) : null, no = !paid && !sold && f.end == null && dated == null, pays = f.line && f.line.pays > 0;
+    if(f.loose && !sold) return NLP.kpi({ id:'mend', icon:'calendar', tone:'amber', label:'Mortgage paid off', value:'Not known', note:f.noRate ? 'type the interest' : 'its cost has no end', noteTone:'amber', graphic:NLP.track([0, C.g]), go });
     return NLP.kpi({ id:'mend', icon:'calendar', tone:no ? pays && !f.unk ? 'ruby' : 'amber' : 'green', label:'Mortgage paid off', value:paid ? 'Paid' : sold ? lab(f.sale.idx) : no ? f.unk ? 'Not known' : pays ? 'Never' : 'Not known' : lab(dated ?? f.end), note:paid ? 'nothing left to pay' : sold ? 'when you sell the home' : no ? f.unk ? 'type what is left on it' : !pays ? 'choose the cost that pays it' : f.stops != null ? 'the plan stops paying it' : 'the payment is too small' : dated != null ? 'from the line in your costs' : `when you are ${ageAt(f.end)}`,
       noteTone:no ? pays && !f.unk ? 'ruby' : 'amber' : 'green', graphic:NLP.track([paid ? 100 : no ? 0 : Math.max(8, 100 - ((sold ? f.sale.idx : dated ?? f.end) - NOW()) / 3.6), C.g]), go });
   }
@@ -111,7 +115,7 @@
       ${box('value', app ? 'Appraised value' : 'My estimate', v.value, X.sym(), app ? 'on the appraisal' : 'what you think it would sell for')}
       ${app ? `<div>Appraised in<span class="nlq-in"><select id="nlq-am" data-nl-keep="no" aria-label="Month of the appraisal" onchange="NLQ.set('am',+this.value)">${MON.map((m, i) => `<option value="${i}"${i === v.am ? ' selected' : ''}>${m}</option>`).join('')}</select> <select id="nlq-ay" data-nl-keep="no" aria-label="Year of the appraisal" onchange="NLQ.set('ay',+this.value)">${Array.from({ length:Math.max(11, CY - v.ay + 1) }, (_, i) => CY - i).map(y => `<option${y === v.ay ? ' selected' : ''}>${y}</option>`).join('')}</select></span><small${old(at) ? ' class="warn"' : ''}>${old(at) ? 'over 2 years old, ask for a new one' : v.ay * 12 + v.am > NOW() ? 'a later month' : H(ago(at))}</small></div>` : ''}
       ${box('owe', 'Left on the mortgage', v.owe, X.sym(), 'from your bank')}
-      ${box('rate', 'Interest', v.rate, '%', v.rate === '' && f.owe > 0 ? '<span class="warn">type it, or the loan looks too cheap</span>' : 'a year')}
+      ${box('rate', 'Interest', v.rate, '%', (v.rate === '' || f.noRate) && f.owe > 0 ? '<span class="warn">type it, so the plan knows when it ends</span>' : 'a year')}
       <div class="nlq-pay">You pay each month${pay}</div>
       ${dateSay(f)}
       ${f.why ? `<p class="wide nlq-why" role="alert">${H(f.why)}</p>` : ''}</div>`;
@@ -119,7 +123,7 @@
   // The cost line says a date of its own: say which of the two counts before it is saved.
   function dateSay(f){
     const at = f.base.dated; if(!at || !f.line || !(state.lineEnds || {})[f.line.id]) return '';
-    const t = f.owe > 0 ? f.end != null ? `Your “${f.line.name}” line says it ends in ${NLP.monthLabel(at)}. With what is left here, it is paid off in ${lab(f.end)}. If you save, ${lab(f.end)} is used in both places.` : `Your “${f.line.name}” line says it ends in ${NLP.monthLabel(at)}, but with what is left here the payment never clears it.` : `Your “${f.line.name}” line ends in ${NLP.monthLabel(at)}. Type what is left, and Horizon checks that date for you.`;
+    const t = f.owe > 0 ? f.noRate ? `Your “${f.line.name}” line ends in ${NLP.monthLabel(at)}. Type the interest, and Horizon checks that date for you.` : f.end != null ? `Your “${f.line.name}” line says it ends in ${NLP.monthLabel(at)}. With what is left here, it is paid off in ${lab(f.end)}. If you save, ${lab(f.end)} is used in both places.` : `Your “${f.line.name}” line says it ends in ${NLP.monthLabel(at)}, but with what is left here the payment never clears it.` : `Your “${f.line.name}” line ends in ${NLP.monthLabel(at)}. Type what is left, and Horizon checks that date for you.`;
     return `<p class="wide nlq-nt warn">${H(t)}</p>`;
   }
   function chart(f){

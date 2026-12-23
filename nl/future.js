@@ -502,7 +502,7 @@
   };
   NLF.savNow = v => {
     if(noNum(v)) return;
-    if(/^\s*[-−]/.test(v)){ NLP.toast('Type 0 or more. Nothing was changed.', 'warn'); const i = document.getElementById('nlf-sv-n'); if(i) i.value = toDisp(savedSoFar()); return; }
+    if((/[-−–—]\s*[\d.,]|\d\s*[-−–—]\s*$|^\s*\(.*\d.*\)\s*$/.test(v))){ NLP.toast('Type 0 or more. Nothing was changed.', 'warn'); const i = document.getElementById('nlf-sv-n'); if(i) i.value = toDisp(savedSoFar()); return; }
     const was = savedSoFar(), nv = Math.max(0, Math.round(fromDisp(v)));
     if(nv === Math.round(was) || parseMoney(v) === toDisp(was)) return;
     NLP.record(`Saved so far ${M(was)} → ${M(nv)}`, s => { s.savingsNow = nv; NLF.savSeen(s, nv); });
@@ -544,7 +544,7 @@
     if(f === 'owner'){ nv = ['me','spouse','joint'].includes(v) ? v : 'me'; if(a.owner === nv) return; change(`${a.name} belongs to ${nv === 'me' ? youName() : nv === 'spouse' ? 'your partner' : 'both of you'}`, ['externalAssets'], s => { s.externalAssets[idx].owner = nv; }); return; }
     if(f !== 'name' && noNum(v)) return;
     // Minus is not saved as 0: say so and put the old amount back.
-    if(['balance','monthlyContribution','monthlyPayout'].includes(f) && /^\s*[-−]/.test(v)){ NLP.toast('Type 0 or more. Nothing was changed.', 'warn'); const i = document.getElementById({ balance:'nlf-ac-b-', monthlyContribution:'nlf-ac-c-', monthlyPayout:'nlf-pe-p-' }[f] + id); if(i) i.value = toDisp(a[f] || 0); return; }
+    if(['balance','monthlyContribution','monthlyPayout'].includes(f) && (/[-−–—]\s*[\d.,]|\d\s*[-−–—]\s*$|^\s*\(.*\d.*\)\s*$/.test(v))){ NLP.toast('Type 0 or more. Nothing was changed.', 'warn'); const i = document.getElementById({ balance:'nlf-ac-b-', monthlyContribution:'nlf-ac-c-', monthlyPayout:'nlf-pe-p-' }[f] + id); if(i) i.value = toDisp(a[f] || 0); return; }
     if(f === 'name'){ nv = String(v || '').trim(); if(!nv || nv === a.name) return; label = `${a.name} renamed to ${nv}`; }
     else if(f === 'growthRate'){ nv = Math.round(parseNum(v) * 10) / 10; if(!(nv >= -10 && nv <= 30)){ NLP.toast('Growth must be between −10% and 30% a year.', 'warn'); return; } if(nv === (a.growthRate ?? state.growthRate)) return; label = `${a.name}: growth ${pct(a.growthRate ?? state.growthRate)} → ${pct(nv)}`; }
     else if(f === 'startAge'){ nv = Math.round(parseNum(v)); if(!(nv >= 40 && nv <= 100)){ NLP.toast('The start age must be between 40 and 100.', 'warn'); return; } if(nv === a.startAge) return; label = `${a.name}: pays from age ${nv}`; }

@@ -691,10 +691,10 @@ Amounts the person says are in ${state.currency || baseCur()}.`;
     const r = boot0 ? boot0.apply(this, arguments) : undefined;
     if(NLP.isOn() && needsSetup()){
       closeClassicPopups();
-      const want = (location.hash || '').replace(/^#/, '').split('/')[0];
+      const want = (window._hzHash0 || '').replace(/^#/, '').split('/')[0];
       nav(want === SETTINGS ? SETTINGS : YP);
     }
-    else if(NLP.isOn() && !onboardOK()){ closeClassicPopups(); const want = (location.hash || '').replace(/^#/, '').split('/')[0]; if(state.activePanel === 'settings') nav(NLP.has(want) ? want : 'nl-today'); }   // the old start-up sends them to Settings
+    else if(NLP.isOn() && !onboardOK()){ closeClassicPopups(); const [want, tab] = (window._hzHash0 || '').replace(/^#/, '').split('/'); if(state.activePanel === 'settings'){ if(!NLP.has(want)) nav('nl-today'); else if(tab) NLP.view(want, tab); else nav(want); } }   // the old start-up sends them to Settings
     return r;
   };
 
