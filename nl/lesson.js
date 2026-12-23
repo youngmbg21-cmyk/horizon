@@ -236,8 +236,8 @@
       // is refused while the conversation is about one of the couple dying.
       const recent = ((state.nl && state.nl.chat) || []).filter(m => m.role === 'user').slice(-6).map(m => String(m.content || '')).join(' ');
       const death = /\b(die|dies|died|dead|death|pass(es|ed)? away|passing|widow|survivor|efterlevande|dör|död|avlider)\b/i;
-      const surv = ((state.nl && state.nl.chat) || []).slice(-12).some(m => m.card && /^survivor/.test(m.card.type || ''));
-      if(death.test(recent) || surv || death.test(JSON.stringify(input || {}))) return { error:'Do not use walk_through for what happens if one of them dies: it can only draw the plan as it is, so it cannot show any what-if. Use survivor_picture, then show_survivor_questions or show_survivor_card.' };
+      const surv = ((state.nl && state.nl.chat) || []).slice(-12).some(m => m.card && /^surv/.test(m.card.type || ''));
+      if(death.test(recent) || surv || death.test(JSON.stringify(input || {}))) return { error:'Do not use walk_through for what happens if one of them dies: it can only draw the plan as it is, so it cannot show any what-if. Use survivor_answer.' };
       const { steps, errs } = build(input || {});
       if(steps.length < 2) return { error:'Not enough steps could be drawn. ' + errs.join('; ') };
       const n = state.nl; if(!n || !Array.isArray(n.chat)) return { error:'Chat not ready.' };

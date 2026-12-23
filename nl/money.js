@@ -545,6 +545,7 @@
     const out = [];
     if(isSug(r)) out.push(NLP.badge('Suggested', 'amber'));
     else if(r.src && r.src.only) out.push(NLP.badge('This month only', 'steel'));
+    if(r.kind === 'line' && r.list === 'income' && window.NLO && NLO.note(r.name)) out.push(NLP.badge(NLO.note(r.name).replace(/^./, c => c.toUpperCase()), 'steel'));
     if(r.kind === 'line' && window.NLT && NLT.waitsOn && NLT.waitsOn(r.name, r.list)) out.push(NLP.badge('Waiting for an answer', 'amber'));
     if(r.kind === 'line' && r.status && (r.status.key === 'high' || r.status.key === 'low')) out.push(NLP.badge(r.status.text, r.status.kind));
     return out.join(' ');

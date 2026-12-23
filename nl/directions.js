@@ -85,6 +85,7 @@
     { id:'accounts', p:'nl-future', tab:'accounts', words:['accounts','investments','portfolio','assets','pensions','konton','investeringar','tillgangar','pensioner'] },
     { id:'networth', p:'nl-future', tab:'networth', words:['net worth','net worth history','home value','house value','mortgage balance','my home','our home','my house','home and net worth','home equity','house equity','appraised value','appraisal','home appraisal','the part i own','nettoformogenhet','bostadens varde','mitt hem','min bostad','mitt hus','vardering','bostadsvardering','marknadsvarde'] },
     { id:'wall', p:'nl-future', tab:'wall', words:['life wall','wall','bricks','livsvagg','vaggen'] },
+    { id:'family', p:'nl-future', tab:'family', words:['if something happens','if something happens to one of us','if one of us dies','if i die','life insurance check','om nagot hander','om en av oss dor','efterlevande'] },
     { id:'papers', p:'nl-notebook', tab:'papers', words:['papers','my papers','notebook','papper','anteckningsbok'] },
     { id:'files', p:'nl-notebook', tab:'files', words:['files','letters','brev','documents','uploads','docs','filer','dokument'] },
     { id:'notes', p:'nl-notebook', tab:'notes', words:['notes','journal','diary','anteckningar','dagbok'] },
@@ -108,6 +109,7 @@
     T('review', 'Read the full review', { p:'nl-today', tab:'review' }, ['full review','financial review','analyse my finances','ai financial analysis','health check','review my plan','granska min ekonomi']),
     T('expenses', 'Change a monthly expense', { p:'nl-money', tab:'plan' }, ['change an expense','edit expenses','my expenses','mina utgifter','vara utgifter','costs','spending','bills','budget lines','monthly costs','categories','groceries budget','utgifter','kostnader','andra utgift']),
     T('income', 'Change your income', { p:'nl-money', tab:'plan' }, ['change my income','edit income','salary','pay','wages','earnings','paycheck','inkomst','lon','andra inkomst']),
+    T('whose-income', 'Say whose an income is, and how often it comes', { p:'nl-money', tab:'plan' }, ['whose income','whose income is it','income owner','one time income','one off income','yearly bonus','my bonus','bonus once a year','income once a year','vems inkomst','engangsinkomst','arsbonus','min bonus']),
     T('savings-target', 'Change how much you save each month', { p:'nl-money', tab:'plan', row:'sav' }, ['savings target','savings','my savings','monthly savings','save more','save less','how much i save','what i save','what we save','savings goal','sparmal','spara mer','manadssparande']),
     T('add-line', 'Add a new expense or income line', { p:'nl-money', tab:'plan' }, ['add an expense','new expense','add a cost','add a bill','add a line','new budget line','add income line','add subscription','lagg till utgift','ny kostnad']),
     T('month', 'Look at or change one month', { p:'nl-money', tab:'plan' }, ['change one month','just one month','this month only','a single month','next month','month by month','en manad','bara en manad']),
@@ -136,6 +138,7 @@
     T('accounts', 'See your accounts and pensions', { p:'nl-future', tab:'accounts' }, ['my accounts','investments','portfolio','assets','pensions','isk','401k','pension pots','konton','tillgangar']),
     T('add-account', 'Add an account that grows', { p:'nl-future', tab:'accounts' }, ['add an account','new account','add investment','add savings account','add isk','add brokerage','add stocks','add a fund','nytt konto','lagg till konto']),
     T('minpension', 'Bring in pensions from minPension', { p:'nl-future', tab:'accounts' }, ['minpension','min pension file','minpension file','pension statement','pension forecast file','bring in my pensions','import my pensions','import pensions','bring in from minpension','hamta fran minpension','importera pension','pensionsprognos']),
+    T('pension-paper', 'Bring in a pension paper from any country', { p:'nl-future', tab:'accounts' }, ['pension paper','pension letter','pension from another country','foreign pension','read my pension letter','photo of my pension','pensionsbrev','pension fran ett annat land','pensionspapper']),
     T('add-pension', 'Add a pension', { p:'nl-future', tab:'accounts' }, ['add a pension','new pension','state pension','work pension','itp','allman pension','tjanstepension','lagg till pension']),
     T('networth', 'See your net worth, with your home', { p:'nl-future', tab:'networth' }, ['net worth','what we own','value of my home','what is my house worth','what is my home worth','how much is my house worth','bolan','bolanet','husets varde','bostadens varde','vad ar huset vart','mitt bolan','add my home','my mortgage balance','what is left on my mortgage','how much of my home i own','how much of the house do i own','type the appraised value','appraised value of my home','when is my mortgage paid off','nettoformogenhet','vad ager vi','hur mycket ager jag av huset','vad ar mitt hem vart','nar ar bolanet betalt','kvar pa bolanet']),
     T('sell-home', 'Count the sale of your home in retirement', { p:'nl-future', tab:'networth' }, ['sell my home','sell the house','sell my house when i retire','count my home in retirement','use my home for retirement','salja huset','salja bostaden','salja mitt hem']),
@@ -143,6 +146,7 @@
     T('growth', 'Change how fast your savings grow', { p:'nl-future', tab:'accounts', row:'sav' }, ['savings growth','growth rate','return rate','expected return','interest rate on savings','change growth','avkastning','tillvaxt']),
     T('edit-account', 'Change an account', { p:'nl-future', tab:'accounts' }, ['change an account','edit account','account balance','monthly contribution','contribution','andra konto','insattning']),
     T('wall', 'Read your life wall', { p:'nl-future', tab:'wall' }, ['life wall','bricks','my whole life','year by year life','livsvagg']),
+    T('family', 'See what happens if something happens to one of you', { p:'nl-future', tab:'family' }, ['if something happens','something happens to one of us','one of us dies','left alone','widow','widower','survivor','survivor benefits','life insurance','death','trygghet','livforsakring','efterlevandeskydd','om nagot hander oss']),
     T('files', 'Add a document', { p:'nl-notebook', tab:'files' }, ['upload a file','add a document','download my files','save my files','download all files','upload document','my documents','pdf','attach','ladda upp fil','dokument']),
     T('template', 'Fill a template with your plan', { p:'nl-notebook', tab:'files' }, ['fill a template','template','fill in a form','fill excel','mall','fyll i mall']),
     T('notes', 'Write a note', { p:'nl-notebook', tab:'notes' }, ['write a note','new note','journal entry','diary','notes','skriv anteckning','dagbok']),
@@ -496,7 +500,7 @@
   }
   // The clicks a person makes to reach a place: the door, the tab, then the link or the line.
   const SUBGO = { 'nl-today/review':['Press **Write a full review** at the top right.', '#panel-nl-today [onclick*="today.report"]'], 'nl-money/bank':['Press **Bank files** under the table.'], 'nl-money/history':['Press **Changes to the plan** under the table.'], 'nl-money/waiting':['Press **Waiting for you two** under the table.'],
-    'nl-future/wall':['Press **Life wall** at the top right.'], 'nl-future/networth':['Press the **My part of the home** card at the top, or the **Your home** row under your accounts.', '#nlf-tbl .nlq-go'], 'nl-future/goals':['Press **Your goals** under the side panel.', '#nl-side [onclick*="goals"]'] };
+    'nl-future/wall':['Press **Life wall** at the top right.'], 'nl-future/family':['Press **If something happens** at the top right.', '#panel-nl-future [onclick*="family"]'], 'nl-future/networth':['Press the **My part of the home** card at the top, or the **Your home** row under your accounts.', '#nlf-tbl .nlq-go'], 'nl-future/goals':['Press **Your goals** under the side panel.', '#nl-side [onclick*="goals"]'] };
   function navSteps(pl){
     const s = [];
     if(pl.chat || pl.info && !pl.p) return s;
@@ -615,6 +619,8 @@
   // Returns { handled:true } when a direction answered, so the AI is not called.
   window.nlReader = function(text){
     if(window.__nlSkipReader){ window.__nlSkipReader = false; return null; }
+    // "What if something happens to …?": the app works it out itself, with the same numbers as the page (nl/x-survivor.js).
+    const own = window.NLSV && NLSV.answer(text); if(own){ state.nl.chat.push(Object.assign({ role:'assistant', at:Date.now() }, own)); return { handled:true }; }
     let d = null; try { d = read(text); } catch(err){ console.warn('[nl] reader', err); return null; }
     return act(d, text) ? { handled:true } : null;
   };

@@ -94,7 +94,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
   console.log(`3. Head buttons: ${heads.length ? heads.length + ' not covered' : 'all covered'}`);
 
   // 4. Walk every chapter: each outlined button must exist; nav steps are pressed for real.
-  const NO_PRESS = ['A minPension file','A file','Back to the old look','Restore the backup','Connect and sign in','Download a copy now','Choose a bank file','Save to Papers','#nlst-row-rates button','Add this pension','Save trip','Change to','#nl-ask-input','[onclick="nlShowHow()"]','#nl-links [onclick="nlShowHistory()"]'];
+  const NO_PRESS = ['A minPension file','A pension paper','A file','Back to the old look','Restore the backup','Connect and sign in','Download a copy now','Choose a bank file','Save to Papers','#nlst-row-rates button','Add this pension','Save trip','Change to','#nl-ask-input','[onclick="nlShowHow()"]','#nl-links [onclick="nlShowHistory()"]'];
   let walked = 0;
   const [part, parts] = (process.env.PART || '1/1').split('/').map(Number);
   for(const id of chapters.filter((_, i) => i % parts === part - 1)){

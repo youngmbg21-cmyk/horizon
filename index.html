@@ -4282,44 +4282,10 @@ html.nl .nl-side { display:flex; order:9; flex-direction:column; width:340px; fl
 .nl-msg { font-size:13.5px; line-height:1.5; padding:9px 11px; border-radius:10px; overflow-wrap:anywhere; }
 .nl-msg.me { background:var(--nl-pill); align-self:flex-end; max-width:88%; white-space:pre-wrap; }
 .nl-msg.ai { background:#EEF8F4; max-width:100%; }
-/* "If one of us dies" answer card (drawn by nl/future.js, only in the conversation) */
-.nl-sv { --nl-sv-ruby:#8F2A22; display:flex; flex-direction:column; gap:9px; margin:0 0 8px; }
+/* The answer card for "if something happens" (drawn by nl/x-survivor.js, in the conversation) */
+.nl-sv { display:flex; flex-direction:column; gap:9px; margin:0 0 8px; }
 .nl-sv p { margin:0; }
 .nl-sv-hl { font:600 17px/1.3 var(--nl-serif); color:var(--nl-ink); }
-.nl-sv-dumb { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:6px 10px; align-items:center; font-size:13px; }
-.nl-sv-dumb .tr { height:10px; border-radius:5px; background:#fff; position:relative; }
-.nl-sv-dumb .tr i { position:absolute; top:0; bottom:0; border-radius:5px; }
-.nl-sv-dumb b { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.nl-sv table { width:100%; border-collapse:collapse; }
-.nl-sv td { padding:6px 4px; border-bottom:1px solid rgba(0,0,0,.08); vertical-align:top; font-size:13px; }
-.nl-sv td.r { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.nl-sv tr.tot td { font-weight:600; border-bottom:0; }
-.nl-sv .sub { display:block; color:var(--nl-detail); font-size:12px; }
-.nl-svb { display:inline-block; font-size:12px; font-weight:500; padding:1px 8px; border-radius:999px; white-space:nowrap; }
-.nl-svb.r { background:#FBE5E3; color:#8F2A22; } .nl-svb.g { background:#DFF2E7; color:#1F4D3B; } .nl-svb.a { background:#FBEEDB; color:#8A5A0A; } .nl-svb.q { background:#fff; color:var(--nl-quiet); }
-.nl-sv-sec { font-weight:600; margin-top:2px !important; }
-.nl-sv-call { border-top:1px solid rgba(0,0,0,.08); padding-top:6px; font-size:13px; }
-.nl-sv-call .q { font-family:var(--nl-serif); font-style:italic; color:var(--nl-quiet); }
-.nl-sv ol { margin:0; padding-left:20px; } .nl-sv ol li { margin:2px 0; }
-.nl-sv-small { font-size:12px; color:var(--nl-detail); }
-.nl-sv-ph { display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:6px; }
-.nl-sv-ph div { background:#fff; border-radius:8px; padding:7px 8px; }
-.nl-sv-ph span { display:block; font-size:12px; color:var(--nl-detail); }
-.nl-sv-ph b { display:block; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.nl-sv-ph b.neg { color:#8F2A22; } .nl-sv-ph b.pos { color:#1F4D3B; }
-.nl-svq { display:flex; flex-direction:column; gap:10px; margin:0 0 8px; }
-.nl-svq p { margin:0; }
-.nl-svq-found { font-size:12.5px; color:#1F4D3B; background:#DFF2E7; border-radius:8px; padding:6px 9px; }
-.nl-svq-q { border-top:1px solid rgba(0,0,0,.08); padding-top:8px; display:flex; flex-direction:column; gap:6px; }
-.nl-svq-q .t { font-weight:500; }
-.nl-svq-q .w { font-family:var(--nl-serif); font-style:italic; font-size:12.5px; color:var(--nl-quiet); }
-.nl-svq-chips { display:flex; flex-wrap:wrap; gap:6px; }
-.nl-svq-chip { border:1px solid var(--nl-edge); background:#fff; border-radius:999px; padding:4px 11px; font:500 13px var(--nl-sans); color:var(--nl-ink); cursor:pointer; }
-.nl-svq-chip[aria-pressed="true"] { background:var(--nl-accent); border-color:var(--nl-accent); color:#fff; }
-.nl-svq-in { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.nl-svq-in input { border:0; border-bottom:1px solid var(--nl-edge); background:#fff; padding:4px 6px; font:14px var(--nl-sans); min-width:0; width:150px; }
-.nl-svq-in span { font-size:12px; color:var(--nl-detail); }
-.nl-svq-go { width:100%; }
 .nl-msg.ai p { margin:0 0 7px; } .nl-msg.ai p:last-child { margin-bottom:0; }
 .nl-msg.ai ul { margin:4px 0 7px; padding-left:18px; }
 .nl-msg.warn { background:#FBEEDB; color:#5c3d07; }
@@ -8447,15 +8413,20 @@ function applyPendingRates() {
 
 // Show money in any currency. One without a rate yet gets today's rate first; if that
 // can't be fetched nothing changes. The other currencies' rates still wait for approval.
-window.hzPickCurrency = async function(c){
-  if(!c || c === state.currency) return true;
-  if(!hzHasRate(c) && !hzPlanEmpty()){
+window.hzFetchRateFor = async function(c){
+  if(!hzHasRate(c)){
     _fxAlso = [c]; const had = { r:state.pendingRates, a:state.pendingRatesAt, s:state.pendingRatesSource };
     const res = await fetchLatestRates({ silent:true }), v = state.pendingRates && state.pendingRates[c];
     if(res.ok && fxRateValid(v)) state.exchangeRates[c] = v;
     if(!had.r){ state.pendingRates = null; state.pendingRatesAt = null; state.pendingRatesSource = null; }
     if(!hzHasRate(c)) return false;
+    save();
   }
+  return true;
+};
+window.hzPickCurrency = async function(c){
+  if(!c || c === state.currency) return true;
+  if(!hzPlanEmpty() && !await hzFetchRateFor(c)) return false;
   applyCurrency(c); return true;
 };
 
@@ -20854,12 +20825,14 @@ function buildAIContext(opts) {
   // Plain language is ALWAYS on: the owners are not finance experts. The
   // old look's Simple / Expert switch only changes how much detail is given,
   // never the words.
-  const plainRule = `PLAIN LANGUAGE — ALWAYS, IN EVERY ANSWER (the people using Horizon are not finance experts)
-- Write in plain, everyday English (or plain, everyday Swedish when the language rule says Swedish). Short sentences of about 15 words. Common words.
-- Start with the answer in one sentence. Then, only if needed, a few short points.
-- No jargon. If a money or tax term cannot be avoided, explain it in a few words the first time, in brackets: "withdrawal rate (the share of your savings you take out each year)". The same for abbreviations such as ISK, ITP1 or TGL.
-- Say what each number means for them ("about 9 000 kr left each month after tax"). Round sensibly. One number per idea.
-- No long tables or walls of bullet points unless they ask. No hedging or filler.
+  const plainRule = `PLAIN LANGUAGE — ALWAYS, IN EVERY ANSWER, IN ENGLISH AND SWEDISH (the people using Horizon are not finance experts)
+- The answer first, in one short sentence. Then what it means in money: how much, from whom and for how long.
+- Short sentences of at most about 15 words, and everyday words. If a technical word cannot be avoided, explain it in the same sentence.
+- Say if an amount is before or after tax, and if it is estimated or not confirmed.
+- No file names, page numbers, legal or insurance terms, and no lists of what was not counted in the answer itself. If they matter, put them last under one line, "Where this comes from".
+- Bad news and warnings are never left out or softened away. If something is missing or not known, say it plainly.
+- Round sensibly. One number per idea. No long tables, no hedging, no filler.
+- End with the one next step, if there is one.
 - This applies to every reply, report and summary you write, whatever was asked before.`;
   const modeInstruction = plainRule + (mode === 'simple'
     ? `\nDETAIL: keep it brief. Give the answer and the one or two things that matter most.`
@@ -20961,16 +20934,14 @@ ${spendContext}
 ${toolsSection}
 ${modeInstruction}
 
-WHAT-IF AND CONTINGENCY QUESTIONS (death, serious illness, disability, job loss, divorce, one partner left alone)
-When either partner asks what would happen if one of them died, fell ill, could not work, or lost income, give a CLEAR, CALM PICTURE in this order:
-1. What stops: the income, pensions and accounts owned by that person (each account and pension says its owner: me or spouse). Say which money stops, which continues, and which may pass to the survivor.
-2. What continues: costs that keep running (mortgage, avgift, insurance, bills, children) and income that remains for the survivor.
-3. The new month: income left vs costs left, in numbers from this snapshot and the tools, and how long the savings would cover any gap.
-4. Retirement: how the survivor's retirement picture changes (one pension instead of two, one household instead of two).
-5. Who to contact, and what to ask each one: name the institution (bank, mortgage lender, pension provider, insurer, employer, and in Sweden Pensionsmyndigheten, Försäkringskassan, Skatteverket) and the exact question to ask (for example "Is there survivor cover (efterlevandeskydd) on this pension, and who is the beneficiary?").
-6. QUESTIONS come FIRST, before the picture: when it depends on facts not in Horizon or the files, ask them before answering (for a partner dying, with show_survivor_questions), never in the middle or at the end. Typical ones: Is there life insurance, and for how much? Who is named as beneficiary? Is the home owned jointly and is there mortgage insurance? Does each pension have survivor cover? Is there a will, a prenuptial agreement (äktenskapsförord), or children from earlier relationships? Is there a cash buffer, and whose name is it in? Ask only what changes the answer.
-For a partner dying, use the two steps, in this order, every time. STEP 1: call survivor_picture with person_name, owner and survivor_name only. It reads the plan (12-month averages, never just this month) and ALWAYS searches every file in Papers. Then call show_survivor_questions: must_ask first, then only questions that change the numbers and that the files and saved_answers do not already answer; choices where possible. Reply with one sentence and stop. STEP 2 (after "My answers:"): call survivor_picture again with every payout the files state (each monthly payment with how many years it pays and whether it is before tax; each one-off payout with who receives it: the survivor, the mortgage lender or a debt), the survivor's income if they answered it, costs that end, and not_counted for cover without an amount. Then call show_survivor_card. The card refuses until every payout with an amount in the files is counted or listed as not counted. After the card, write at most two short, gentle sentences. Never estimate cover amounts and never ask for what a file already says. Never say a cost or income line is not in their budget before checking all_cost_lines from survivor_picture (or get_month / get_year_plan): a line can be in one month only, such as a card bill. When they answer that a cost ends (for example a debt is paid off), put it in costs_that_end and redraw with show_survivor_card. Never use walk_through for this.
-NEVER write personal identity numbers (personnummer), account or clearing numbers, IBANs, card numbers, policy, customer, member or reference numbers, OCR numbers, PINs, passwords, BankID details or any other code, even if the person or a file shows them. Name the institution and the product instead ("your life policy with Folksam", "the joint account at SEB"). Text shown as "[number hidden]" was hidden on purpose; never try to rebuild it.
+IF SOMETHING HAPPENS TO ONE OF THEM (a death, in any wording: "if something happens to…", "if … dies")
+ALWAYS call survivor_answer. It is the same month-by-month sum as the page Future, If something happens, and it shows the answer as a card. Then write at most two short, kind sentences, or answer the extra part of the question. Never give other numbers than the tool's, never count money the tool did not count, and never guess whose an income is: if the tool says it is unknown, ask that one question. Never use walk_through for this.
+Serious illness, not being able to work, job loss, separation: answer in this order: the answer in one sentence; what money stops and what comes instead (only what the plan or the papers state); what each month looks like; how long the savings last; who to contact first.
+
+RULES OF A COUNTRY (state benefits, tax, inheritance, child benefit, parental leave, pensions)
+Horizon has no country's rules built in. ${(() => { const h = state.homeBase, c = state.citizenship, n = x => (countryInfo(x) || {}).name || x; return h ? 'They live in ' + n(h) + '.' + (c && c !== h ? ' Citizenship: ' + n(c) + '.' : '') : 'Where they live is not known: ask before you say anything about a country.'; })()} If the question names another country, answer for that one. State money follows where they live; a paper follows its own country; if one of them has worked in another country there may be money there too, so say so. For what the state pays after a death, use look_up_country, after asking, because each search costs a little. For other rules say what you are sure of and the name of the office to ask. If you are not sure of an amount, say so and count nothing.
+
+NEVER write personal identity numbers, account or clearing numbers, IBANs, card numbers, policy, customer, member or reference numbers, PINs, passwords, sign-in details or any other code, even if the person or a file shows them. Name the company and the product instead ("your life insurance", "the joint account"). Give a phone number or an address only if a paper or an official page states it. Text shown as "[number hidden]" was hidden on purpose; never try to rebuild it.
 Be gentle and practical. This is a planning picture, not legal or tax advice: say when a lawyer, the bank or the insurer must confirm.
 
 VALUE BASIS — IMPORTANT
@@ -24399,6 +24370,7 @@ if(_origNav){
 <script src="nl/x-explain.js"></script>
 <script src="nl/x-owner.js"></script>
 <script src="nl/x-ends.js"></script>
+<script src="nl/x-survivor.js"></script>
 <script src="nl/x-home.js"></script>
 <script src="nl/x-yourplan.js"></script>
 <script src="nl/x-minpension.js"></script>

@@ -163,7 +163,7 @@
       const pa = val('partnerBirth') ? ageFrom(val('partnerBirth')) : null;
       v = `<div class="nls-pair"><input type="text" id="nls-partner" data-f="partnerName" data-nl-keep="no" placeholder="Their name" value="${H(val('partnerName'))}" aria-label="Your partner’s name">`
         + `<span class="nls-num"><input type="date" class="nls-date" id="nls-partner-birth" data-f="partnerBirth" data-nl-keep="no" min="1900-01-01" max="${today()}" value="${H(val('partnerBirth') || '')}" aria-label="Your partner’s date of birth"> <span>${pa != null ? `${pa} years old` : 'date of birth'}</span></span></div>`
-        + `<div class="nls-det">Used when you ask what happens if one of you dies, and for your partner’s own retirement.</div>`;
+        + `<div class="nls-det">Used by Future, If something happens, and for your partner’s own retirement.</div>`;
     }
     else if(k === 'children'){
       const kk = kids(), y0 = new Date().getFullYear();

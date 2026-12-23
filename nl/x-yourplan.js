@@ -179,7 +179,7 @@
       const headline = ps.key === 'done' ? `${STEPS[pi]} is done.`.replace('Pensions is', 'Pensions are') : bad.length === 1 ? `5 of 6 parts are done. ${bad[0]} ${isAre} ${ps.key === 'check' ? 'worth a look' : 'missing'}.` : `${6 - bad.length} of 6 parts are done. ${STEPS[pi]} ${/s$/.test(STEPS[pi]) ? 'are' : 'is'} ${ps.key === 'check' ? 'worth a look' : ps.key === 'unsaved' ? 'not saved yet' : 'missing'}.`;
       return { headline, graphic:`<p class="nl-say">${H(partSub(pi))}. Press a line to change it here.</p>`,
         groups:[{ title:STEPS[pi], rows:rows.map(x => ({ text:`${H(x.name)}: ${H(txt(x, 'value'))}`, badge:isOpen(x) ? { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] } : null, why:H(txt(x, 'what')), link:{ label:x.edit || x.setup ? 'Change' : 'Open ' + x.where.split(', ')[1], onclick:x.edit || x.setup ? `NLY.pick_row('${x.id}')` : `NLY.open('${x.id}')` } })) }].concat(pi === 0 ? [talkGroup()] : []),
-        button:nd ? { label:'Save my changes', onclick:'nlSetupSave()' } : pi === 4 && ps.key !== 'done' && window.NLMP ? { label:'Bring in from minPension', onclick:'NLMP.start()' } : { label:pi === 4 ? 'Open Accounts' : 'Change it', onclick:first.edit || first.setup ? `NLY.pick_row('${first.id}')` : `NLY.open('${first.id}')` },
+        button:nd ? { label:'Save my changes', onclick:'nlSetupSave()' } : pi === 4 && ps.key !== 'done' && window.NLMP ? NLMP.button() : { label:pi === 4 ? 'Open Accounts' : 'Change it', onclick:first.edit || first.setup ? `NLY.pick_row('${first.id}')` : `NLY.open('${first.id}')` },
         links:[{ label:'What Horizon can do', short:'What it can do', onclick:"NLP.go('nl-cando')" }] };
     }
     if(u.editFor !== r.id){ u.editFor = r.id; u.pick = null; }

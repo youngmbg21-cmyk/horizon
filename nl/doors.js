@@ -18,12 +18,12 @@
     { key:'money', label:'Money', mark:['credit-card','steel'], tabs:[
       ['This month','nl-money','plan',['bank','history','waiting']], ['Next 12 months','nl-money','forecast'], ['Trips','nl-plans','trips'], ['Years ahead','nl-money','years']] },
     { key:'future', label:'Future', mark:['compass','violet'], tabs:[
-      ['Retirement','nl-future','runway',['wall']], ['Accounts','nl-future','accounts',['networth']], ['Try a change','nl-future','change',['goals']], ['Places','nl-plans','places']] },
+      ['Retirement','nl-future','runway',['wall','family']], ['Accounts','nl-future','accounts',['networth']], ['Try a change','nl-future','change',['goals']], ['Places','nl-plans','places']] },
     { key:'papers', label:'Papers', mark:['card-index-dividers','amber'], tabs:[['Papers','nl-notebook','papers']] },
     { key:'settings', label:'Settings', mark:['gear','grey'], tabs:[['Your plan','nl-yourplan',''], ['This app','nl-settings','app']] },
   ];
   // Names of the views that have no tab of their own.
-  const SUB = { 'nl-today/review':'Full review', 'nl-money/bank':'Bank files', 'nl-money/history':'Changes to the plan', 'nl-money/waiting':'Waiting for you two', 'nl-future/goals':'Goals', 'nl-future/wall':'Life wall', 'nl-future/networth':'Your home and net worth' };
+  const SUB = { 'nl-today/review':'Full review', 'nl-money/bank':'Bank files', 'nl-money/history':'Changes to the plan', 'nl-money/waiting':'Waiting for you two', 'nl-future/goals':'Goals', 'nl-future/wall':'Life wall', 'nl-future/family':'If something happens', 'nl-future/networth':'Your home and net worth' };
   const first = d => d.tabs[0];
   const same = (t, panel, tab) => t[1] === panel && (!t[2] || t[2] === tab || (t[3] || []).includes(tab));
   // { door, tab, sub } of a page. A page with no known tab belongs to the first tab that shows it.
@@ -70,6 +70,7 @@
     'nl-plans/trips':['How Trips works', 'A trip’s costs count in the month you pay them. A trip fits when the Fun Fund stays above zero.'],
     'nl-future/runway':['How Retirement works', 'Your accounts and saving grow each year until you retire, then pay for your life. The chart is one likely path.', 'The odds test your plan against 1 000 different futures on the market, shown as a number out of 100.'],
     'nl-future/wall':['How the life wall works', 'Each brick is a part of your life. Green holds, amber wobbles, red runs short.'],
+    'nl-future/family':['How If something happens works', 'It shows what the one who is left gets, pays and does first. Choose who at the top.', 'It uses each month of your plan, your papers and whose each income is. What is not known is said, never guessed.', 'Trying other children or another country does not change your plan.'],
     'nl-future/accounts':['How Accounts works', 'Each account is what it holds now, plus what you add, with its own growth until you retire. It is an estimate.'],
     'nl-future/networth':['How your home and net worth work', 'The value minus the mortgage is your net worth in the home. The mortgage is the same loan as on its line in This month. The home is not in your retirement odds unless you choose to sell it.'],
     'nl-future/change':['How Try a change works', 'Horizon runs your whole plan again with the change and shows both side by side. Nothing is saved until you press the black button.'],
@@ -103,7 +104,7 @@
     if(d.tabs.length > 1) ph.insertAdjacentHTML('afterend', `<div class="nl-tabs-row" role="tablist" aria-label="${H(d.label)}">${d.tabs.map(t => `<button type="button" role="tab" class="nl-tab${t === v.tab ? ' on' : ''}" aria-selected="${t === v.tab}" onclick="NLP.view('${t[1]}','${t[2]}')">${H(t[0])}</button>`).join('')}</div>`);
     const on = head.querySelector('.nl-tab.on'); if(on && on.offsetLeft + on.offsetWidth > on.parentNode.clientWidth) on.parentNode.scrollLeft = on.offsetLeft - 12;
     let at = head;
-    if(v.sub && tab !== 'wall'){
+    if(v.sub && tab !== 'wall' && tab !== 'family'){
       head.insertAdjacentHTML('afterend', `<div class="nl-crumb"><button type="button" class="nl-gp" onclick="NLP.view('${v.tab[1]}','${v.tab[2]}')">‹ ${H(v.tab[0])}</button><h2>${H(v.sub)}</h2></div>`);
       at = head.nextSibling;
     }

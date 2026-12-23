@@ -80,6 +80,8 @@ module.exports = [
   ['how do I sync', 'chapter:sync'], ['how do I add my claude key', 'chapter:claude-key'], ['how do I change one month only', 'chapter:month'],
   // e) walk me through it (app steps) vs money lessons
   ['bring in my pensions from minpension', 'nl-future/accounts'], ['importera pension', 'nl-future/accounts'], ['how do i import my minpension file', 'chapter:minpension'],
+  ['if something happens', 'nl-future/family'], ['om något händer', 'nl-future/family'], ['life insurance', 'nl-future/family'], ['how do i see what happens if one of us dies', 'chapter:family'],
+  ['whose income is it', 'nl-money/plan'], ['yearly bonus', 'nl-money/plan'], ['årsbonus', 'nl-money/plan'], ['pension from another country', 'nl-future/accounts'], ['how do i bring in a pension paper', 'chapter:pension-paper'],
   ['walk me through adding a pension', 'guide:add-pension'], ['show me how to add a trip', 'guide:add-trip'], ['guide me through changing the currency', 'guide:currency'],
   ['walk me through my expenses', 'ai'], ['walk me through my retirement', 'ai'], ['walk me through december', 'ai'],
   ['walk me through my retirement plan', 'ai'], ['walk me through our plan', 'ai'], ['guida mig genom min pensionsplan', 'ai'], ['walk me through how to plan a trip', 'guide:add-trip'],

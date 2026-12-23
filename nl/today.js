@@ -216,7 +216,7 @@
       id:'pension', text:'No pension is counted',
       detail:'Retirement rests on savings alone',
       why:'Your odds rest on savings alone. State and work pensions usually lift them.', head:'No pension is counted yet.',
-      badge:{ text:'Missing', kind:'amber' }, act:window.NLMP ? 'Bring in from minPension' : 'Add a pension', go:"NLP.today.go('pension')", also:[{ label:'Type it in yourself', onclick:'NLP.today.penForm()' }],
+      badge:{ text:'Missing', kind:'amber' }, act:window.NLMP ? NLMP.button().label : 'Add a pension', go:"NLP.today.go('pension')", also:[{ label:'Type it in yourself', onclick:'NLP.today.penForm()' }],
     });
     if(profile && onlyName) out.push(profile);   // a missing name changes no number, so it comes last
     return out;

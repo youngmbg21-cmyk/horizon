@@ -149,21 +149,23 @@
     const ra = state.retirementAge;
     const item = { id:genId(), name:String(p.name || 'Pension').trim() || 'Pension', monthlyPayout:Math.max(0, Math.round(Number(p.monthlyPayout) || 0)),
       startAge:Math.round(Number(p.startAge) || ra), endAge:p.endAge ? Math.round(Number(p.endAge)) : null, assetType:'pension' };
+    if(['me','spouse','joint'].includes(p.owner)) item.owner = p.owner;
     if(change(label || (item.name + ' added'), ['externalAssets'], s => { if(!Array.isArray(s.externalAssets)) s.externalAssets = []; s.externalAssets.push(item); })){
       U().penSug = null; U().penForm = false; U().open = null;
       return item;
     }
     return null;
   }
+  NLF.penWho = b => { b.parentNode.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); };
   NLF.penAddForm = () => {
     const v = id => (document.getElementById(id) || {}).value;
     const payout = fromDisp(v('nlf-pn-pay'));
     const age = Math.round(parseNum(v('nlf-pn-age')));
     if(!(payout > 0)){ NLP.toast('Type how much the pension pays a month first.', 'warn'); document.getElementById('nlf-pn-pay')?.focus(); return; }
     if(!(age >= 40 && age <= 100)){ NLP.toast('Type the age it starts paying, between 40 and 100.', 'warn'); document.getElementById('nlf-pn-age')?.focus(); return; }
-    const name = String(v('nlf-pn-name') || '').trim() || 'Pension';
+    const name = String(v('nlf-pn-name') || '').trim() || 'Pension', who = document.querySelector('#nlf-pn-who .on');
     ['nlf-pn-name','nlf-pn-pay','nlf-pn-age'].forEach(id => document.getElementById(id)?.removeAttribute('id'));
-    addPension({ name, monthlyPayout:payout, startAge:age }, name + ' added');
+    addPension({ name, monthlyPayout:payout, startAge:age, owner:who ? who.dataset.w : null }, name + ' added');
   };
   NLF.penShowForm = () => { const st = U(); st.penForm = !st.penForm; st.chosen = 'pen-none'; st.open = st.penForm ? 'pen-none' : null; NLP.renderPage(P); };
   NLF.penOpen = () => {
@@ -174,320 +176,17 @@
   NLF.penSugDrop = () => { U().penSug = null; NLP.renderPage(P); NLP.toast('Suggested pension dropped'); };
   NLF.askPension = () => NLP.ask('I want to add my pension');
 
-  // ── What if one of us dies (asked of the assistant, never a page) ─────
-  // Two steps, both drawn in the conversation only:
-  //   1. survivor_picture reads the plan (next 12 months, not just today),
-  //      ALWAYS searches every file in Papers for cover, and returns what it
-  //      found, the answers saved before and the questions that must be asked.
-  //      show_survivor_questions then shows those questions as a small form.
-  //   2. With the answers, survivor_picture works out the money over time
-  //      (each payment for as many years as it pays, payouts that clear the
-  //      mortgage or a debt) and show_survivor_card draws the answer. The card
-  //      is refused until every payout found in the files is counted or
-  //      listed as not counted, with the reason.
-  // Nothing is ever saved to the plan.
-  let lastSurv = null;
-  const SV = () => { if(!state.nlSurvivor || typeof state.nlSurvivor !== 'object') state.nlSurvivor = {}; const s = state.nlSurvivor; s.answers = s.answers || {}; return s; };
-  const COVER_QUERIES = ['life insurance livförsäkring', 'efterlevandeskydd familjeskydd survivor', 'tgl grupplivförsäkring group life', 'förmånstagare beneficiary', 'återbetalningsskydd refund', 'inkomstförsäkring income insurance', 'family protection familjeskydd per month', 'barnpension child', 'försäkring insurance cover one time payment', 'pension pensionsbesked', 'bolån låneskydd mortgage insurance', 'testamente will äktenskapsförord'];
-  async function notebookCover(){
-    const tools = window.NL_EXTRA_TOOLS || [], sf = tools.find(t => t.def.name === 'search_files'), lf = tools.find(t => t.def.name === 'list_files');
-    let list = null; try { list = lf ? await lf.run({}) : null; } catch(_){}
-    const names = list && Array.isArray(list.files) ? list.files.map(f => f.file) : [];
-    if(!sf || !names.length) return { files_checked:0, file_names:[], passages:[] };
-    const seen = new Map();
-    for(const q of COVER_QUERIES){
-      let r = null; try { r = await sf.run({ query:q }); } catch(_){}
-      ((r && r.results) || []).forEach((x, i) => { if(!seen.has(x.ref)) seen.set(x.ref, Object.assign({ hits:0, rank:99 }, x)); const e = seen.get(x.ref); e.hits++; e.rank = Math.min(e.rank, i); });
-    }
-    const passages = [...seen.values()].sort((a, b) => strongAmt(b.text) - strongAmt(a.text) || b.hits - a.hits || a.rank - b.rank).slice(0, 24)
-      .map(x => ({ ref:x.ref, file:x.file, where:x.where, text:String(x.text || '').slice(0, 320), states_an_amount:!!strongAmt(x.text) }));
-    return { files_checked:names.length, file_names:names, passages };
-  }
-  // A passage that states a payout: an amount next to cover words.
-  const strongAmt = t => { t = String(t || ''); return /\d[\d\s.,]{3,}\s?(kr|sek|:-)|\bsek\s?\d|price base amount|prisbasbelopp/i.test(t) && /insur|försäkr|cover|skydd|protection|pension|tgl|payment|utbetal|lump|engångs/i.test(t) ? 1 : 0; };
-  const refsIn = t => (String(t || '').match(/\[(\d+)\]|\bref\s*(\d+)/gi) || []).map(x => +x.replace(/\D/g, ''));
-  const wordIn = (name, who) => { const w = String(who || '').trim().toLowerCase(); return !!w && new RegExp('(^|[^\\p{L}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^\\p{L}]|$)', 'iu').test(String(name || '')); };
-  const isMortgage = n => /mortgage|bolån|huslån|bostadslån|\blån\b/i.test(String(n || ''));
-  // Each budget line's average over the next 12 months of the plan (not just today).
-  function planLines(){
-    const inc = new Map(), exp = new Map(), now = new Map(), months = new Map(), max = new Map(); let sav = 0;
-    for(let i = 0; i < 12; i++){
-      const d = new Date(CY, CM + i, 1), e = getEffective(d.getFullYear(), d.getMonth());
-      (e.incomeItems || []).forEach(x => { inc.set(x.name, (inc.get(x.name) || 0) + (Number(x.amount) || 0)); if(i === 0) now.set('i:' + x.name, Number(x.amount) || 0); });
-      (e.expenseItems || []).forEach(x => { const v = Number(x.amount) || 0; exp.set(x.name, (exp.get(x.name) || 0) + v); if(v){ months.set(x.name, (months.get(x.name) || 0) + 1); max.set(x.name, Math.max(max.get(x.name) || 0, v)); } });
-      sav += Number(e.savings) || 0;
-    }
-    const avg = m => [...m.entries()].map(([name, t]) => ({ name, amount:t / 12 })).filter(x => x.amount > 0 || true);
-    return { inc:avg(inc).map(x => Object.assign(x, { thisMonth:now.get('i:' + x.name) ?? 0 })), exp:avg(exp).map(x => Object.assign(x, { months:months.get(x.name) || 0, max:max.get(x.name) || 0 })), sav:sav / 12 };
-  }
-  const r0 = v => Math.round(Number(v) || 0);
-  const ownerOf = a => a.owner === 'spouse' ? 'spouse' : a.owner === 'joint' ? 'joint' : 'me';
-
-  NLP.addTool({
-    def:{ name:'survivor_picture',
-      description:'Work out what happens to the household if one partner dies. Read-only; nothing is saved. Call it FIRST with only person_name, owner and survivor_name: it reads the plan (12-month averages), searches every file in Papers for cover and returns the passages, saved_answers and must_ask. Then ask with show_survivor_questions. Once answered, call it again with every payout from the files (payments, lump_sums), costs that end and not_counted, then call show_survivor_card. Amounts are SEK.',
-      input_schema:{ type:'object', properties:{
-        person_name:{ type:'string', description:'The partner who dies, as named in the budget lines.' },
-        owner:{ type:'string', enum:['me','spouse'], description:'Owner their accounts and pensions are filed under.' },
-        survivor_name:{ type:'string', description:'The partner who is left, as named in the budget lines.' },
-        survivor_income_monthly:{ type:'number', description:'Survivor\'s own income, SEK a month after tax, only if the person answered it. Otherwise the plan\'s 12-month average is used.' },
-        payments:{ type:'array', description:'Every monthly payment to the survivor found in the files or given by the person.', items:{ type:'object', properties:{
-          name:{ type:'string' }, monthly:{ type:'number', description:'SEK a month.' }, years:{ type:'number', description:'How many years it pays; leave out for life.' },
-          before_tax:{ type:'boolean', description:'true if the amount is before tax; leave out if unknown (then it is treated as before tax).' },
-          source:{ type:'string', description:'The file and [ref], or "your answer".' } }, required:['name','monthly','source'], additionalProperties:false } },
-        lump_sums:{ type:'array', description:'Every one-off payout found in the files or given by the person.', items:{ type:'object', properties:{
-          name:{ type:'string' }, amount:{ type:'number', description:'SEK.' },
-          pays:{ type:'string', enum:['survivor','mortgage','debt'], description:'Who gets it: the survivor, the mortgage lender (the mortgage cost stops), or a debt (that cost stops).' },
-          debt_line:{ type:'string', description:'For pays=debt: the budget line it clears, e.g. "Chase".' },
-          source:{ type:'string', description:'The file and [ref], or "your answer".' } }, required:['name','amount','pays','source'], additionalProperties:false } },
-        costs_that_end:{ type:'array', items:{ type:'string' }, description:'Budget lines that would end for another reason the person gave (e.g. a debt they said is paid off).' },
-        not_counted:{ type:'array', description:'Cover found in the files that is NOT counted, with why (e.g. no amount stated).', items:{ type:'object', properties:{ what:{ type:'string' }, why:{ type:'string' }, source:{ type:'string' } }, required:['what','why','source'], additionalProperties:false } },
-        retirement_spending_share:{ type:'number', description:'Share of the couple\'s retirement spending one person needs. Default 0.65.' },
-        pause_saving:{ type:'boolean', description:'Default true.' },
-        survivor_age:{ type:'integer' }
-      }, required:['person_name','owner','survivor_name'], additionalProperties:false } },
-    label:() => 'Reading your plan and files',
-    async run(input){
-      const who = String(input.person_name || '').trim(), surv = String(input.survivor_name || '').trim();
-      if(!who || !surv) return { error:'person_name and survivor_name are needed' };
-      const own = input.owner === 'spouse' ? 'spouse' : 'me';
-      const share = Number.isFinite(+input.retirement_spending_share) && +input.retirement_spending_share > 0 && +input.retirement_spending_share <= 1.2 ? +input.retirement_spending_share : 0.65;
-      const pause = input.pause_saving !== false;
-      const payments = (input.payments || []).filter(p => Number(p.monthly) > 0);
-      const lumps = (input.lump_sums || []).filter(l => Number(l.amount) > 0);
-      for(const x of payments.concat(lumps)) if(!String(x.source || '').trim()) return { error:`Say where "${x.name}" comes from (a file and [ref], or "your answer"). Never estimate cover.` };
-      const files = await notebookCover();
-      const pl = planLines();
-      // A line with both names ("Anna & Erik rental") is shared: it carries on, counted once.
-      const both = i => wordIn(i.name, who) && wordIn(i.name, surv);
-      let incStops = pl.inc.filter(i => wordIn(i.name, who) && !both(i)), incOther = pl.inc.filter(i => (both(i) || (!wordIn(i.name, who) && !wordIn(i.name, surv))) && i.amount > 0);
-      const survLines = pl.inc.filter(i => wordIn(i.name, surv) && !both(i));
-      // No income line carries the name of the person who dies (e.g. one line called
-      // "Income"): the unnamed lines cannot be counted on top of the survivor's own
-      // income, or the household income is counted twice. They are treated as
-      // stopping, and the assistant is told to ask.
-      const incUnclear = !incStops.length && incOther.some(i => !both(i));
-      if(incUnclear){ incStops = incOther.filter(i => !both(i)); incOther = incOther.filter(both); }
-      const stopNames = incStops.map(i => i.name);
-      const survPlan = survLines.reduce((t, x) => t + x.amount, 0), survNow = survLines.reduce((t, x) => t + x.thisMonth, 0);
-      const survIncome = Number.isFinite(+input.survivor_income_monthly) && +input.survivor_income_monthly >= 0 ? +input.survivor_income_monthly : survPlan;
-      // Costs: the person's own lines end; a mortgage or debt paid off by a payout ends; lines the person said end.
-      const ptax = typeof getPensionTaxRate === 'function' ? getPensionTaxRate() : 0.25;
-      const paysMortgage = lumps.some(l => l.pays === 'mortgage');
-      const debtLines = lumps.filter(l => l.pays === 'debt' && l.debt_line).map(l => l.debt_line.toLowerCase());
-      const endNames = (input.costs_that_end || []).map(x => String(x).toLowerCase());
-      const ends = [], stays = [];
-      pl.exp.forEach(x => {
-        const why = wordIn(x.name, who) ? 'their own cost' : (paysMortgage && isMortgage(x.name)) ? 'paid off by the mortgage insurance' : debtLines.some(d => x.name.toLowerCase().includes(d)) ? 'paid off by insurance' : endNames.some(d => x.name.toLowerCase().includes(d)) ? 'your answer' : '';
-        (why ? ends : stays).push(Object.assign({ why }, x));
-      });
-      const expAfter = stays.reduce((t, x) => t + x.amount, 0), expNow = pl.exp.reduce((t, x) => t + x.amount, 0);
-      const incNow = pl.inc.reduce((t, x) => t + x.amount, 0);
-      const leftNow = incNow - expNow - pl.sav;
-      const net = p => (Number(p.monthly) || 0) * (p.before_tax === false ? 1 : 1 - ptax);
-      // Year by year until the last payment ends (at least 1 year, at most 30).
-      const lastYear = Math.min(30, Math.max(1, ...payments.map(p => Number(p.years) > 0 ? Math.ceil(+p.years) : 1)));
-      const yearLeft = y => survIncome + incOther.reduce((t, x) => t + x.amount, 0) + payments.filter(p => !(Number(p.years) > 0) || y <= +p.years).reduce((t, p) => t + net(p), 0) - expAfter - (pause ? 0 : pl.sav);
-      const phases = []; for(let y = 1; y <= lastYear + 1; y++){ const v = yearLeft(y), last = phases[phases.length - 1]; if(last && Math.round(last.left) === Math.round(v)) last.to = y; else phases.push({ from:y, to:y, left:v }); }
-      if(phases.length) phases[phases.length - 1].open = true;
-      const accounts = (getInvestmentAssets() || []).map(a => ({ name:a.name, owner:ownerOf(a), balance:r0(a.balance) })).concat(savedSoFar() ? [{ name:'Savings from Money', owner:'joint', balance:r0(savedSoFar()) }] : []);
-      const toSurvivor = lumps.filter(l => l.pays === 'survivor').reduce((t, l) => t + (+l.amount), 0);
-      let cash = accounts.reduce((t, a) => t + a.balance, 0) + toSurvivor, months = 0, short = false;
-      for(let m = 0; m < 12 * 60; m++){ const v = yearLeft(Math.floor(m / 12) + 1); if(v < 0){ short = true; cash += v; if(cash < 0) break; months++; } }
-      const monthsCover = short ? (cash < 0 ? months : null) : null;
-      const pens = getPensionAssets() || [];
-      const pensStop = pens.filter(p => ownerOf(p) === own);
-      // Accounts and pensions whose owner was never chosen count as the first person's.
-      const ownerUnset = (state.externalAssets || []).filter(a => !['me','spouse','joint'].includes(a.owner)).map(a => a.name);
-      const before = getRetirementNumbers();
-      // Money taken from savings to fill the monthly gap before the survivor retires.
-      // The survivor's age: what the assistant passed, else the partner's date of birth (when you die) or your own age (when your partner dies).
-      const partnerAge = typeof hzAgeFromDate === 'function' && state.partner ? hzAgeFromDate(state.partner.birthDate) : null;
-      const knownSurvAge = own === 'me' ? partnerAge : (Number(state.currentAge) || null);
-      const survAge = Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? Math.round(+input.survivor_age) : (knownSurvAge || 0);   // unknown: the assistant asks, and nothing is assumed
-      const monthsToRet = Math.max(0, Math.round(((Number(state.retirementAge) || 65) - survAge) * 12));
-      let drawn = 0; for(let m = 0; m < monthsToRet; m++){ const v = yearLeft(Math.floor(m / 12) + 1); if(v < 0) drawn -= v; }
-      const after = NLP.whatIf(st => {
-        st.externalAssets = (st.externalAssets || []).filter(a => !(a.assetType === 'pension' && ownerOf(a) === own));
-        // The dead person's accounts stop being paid into, and the gap comes out of what is saved.
-        const invNow = st.externalAssets.filter(a => a.assetType !== 'pension'), invTotal = invNow.reduce((t, a) => t + (Number(a.balance) || 0), 0) + savedSoFar() + toSurvivor;
-        const keep = invTotal > 0 ? Math.max(0, 1 - drawn / invTotal) : 0;
-        invNow.forEach(a => { if(ownerOf(a) === own) a.monthlyContribution = 0; a.balance = (Number(a.balance) || 0) * keep; });
-        if(st.savingsNow) st.savingsNow = savedSoFar() * keep;
-        if(toSurvivor > 0) st.externalAssets.push({ id:'whatif-lumps', name:'Insurance payouts', assetType:'investment', accountType:'standard', taxRate:0, balance:toSurvivor * keep, monthlyContribution:0, growthRate:st.growthRate });
-        payments.filter(p => !(Number(p.years) > 0)).forEach((p, i) => st.externalAssets.push({ id:'whatif-pay-' + i, name:p.name, assetType:'pension', monthlyPayout:Number(p.monthly) || 0, startAge:st.currentAge }));
-        st.baseIncome = (st.baseIncome || []).filter(i => !stopNames.includes(i.name));
-        st.baseExpenses = (st.baseExpenses || []).filter(x => !ends.some(e => e.name === x.name));
-        if(pause){ st.baseSavings = 0; Object.values(st.yearlyBases || {}).forEach(b => { if(b && b.savings != null) b.savings = 0; }); Object.values(st.monthlyOverrides || {}).forEach(o => { if(o && o.savings != null) o.savings = 0; }); }
-        st.retirementExpenses = (st.retirementExpenses || []).map(x => Object.assign({}, x, { amount:(Number(x.amount) || 0) * share }));
-        if(survAge >= 18 && survAge < (st.retirementAge || 65)) st.currentAge = survAge;
-      }, () => { const n = getRetirementNumbers(); return { runout:n.runoutAge || null, verdict:n.verdict }; });
-      // What must be asked before the answer (unless already answered).
-      const sv = SV(), must = [];
-      if(survLines.length && Math.round(survNow) !== Math.round(survPlan) && !sv.answers['survivor_income'])
-        must.push({ id:'survivor_income', why:`${surv}'s income is ${r0(survNow)} SEK this month but ${r0(survPlan)} SEK a month on average over the next 12 months`, suggest:{ kind:'amount', prefill_sek:r0(survPlan) } });
-      if(!survLines.length && !sv.answers['survivor_income'])
-        must.push({ id:'survivor_income', why:`No income line named "${surv}"`, suggest:{ kind:'amount' } });
-      const cited = new Set(payments.concat(lumps).map(x => refsIn(x.source)).flat().concat((input.not_counted || []).map(x => refsIn(x.source + ' ' + x.what)).flat()));
-      const amountPassages = files.passages.filter(p => p.states_an_amount);
-      const uncounted = amountPassages.filter(p => !cited.has(+p.ref));
-      lastSurv = { who, surv, own, share, pause, sav:pl.sav, leftNow, phases, monthsCover, files, uncounted:uncounted.map(p => p.ref), mustOpen:must.map(m => m.id), asked:false,
-        incStops:incStops.filter(i => i.amount > 0), survIncome, survSource:Number.isFinite(+input.survivor_income_monthly) ? 'Your answer' : (survLines.length ? 'Average of the next 12 months in your plan' : ''), incOther,
-        payments:payments.map(p => ({ name:p.name, monthly:+p.monthly, years:Number(p.years) > 0 ? +p.years : null, before_tax:p.before_tax, source:String(p.source).slice(0, 140) })),
-        lumps:lumps.map(l => ({ name:l.name, amount:+l.amount, pays:l.pays, debt_line:l.debt_line || '', source:String(l.source).slice(0, 140) })),
-        ends:ends.map(x => ({ name:x.name, amount:x.amount, why:x.why })), contSum:expAfter, contNames:stays.slice().sort((a, b) => b.amount - a.amount).slice(0, 2).map(x => x.name),
-        notCounted:(input.not_counted || []).map(x => ({ what:String(x.what).slice(0, 100), why:String(x.why).slice(0, 160), source:String(x.source).slice(0, 120) })),
-        pensStop:pensStop.length, lastsTo:after.runout || null, lifeExp:state.lifeExp || 90 };
-      return {
-        currency_note:'All amounts SEK; convert to the display currency before quoting.',
-        plan_basis:'12-month averages of the plan, not only this month',
-        income_stops:incStops.map(i => ({ line:i.name, monthly:r0(i.amount) })),
-        survivor_age_used:survAge || null, survivor_age_source:Number.isFinite(+input.survivor_age) && +input.survivor_age >= 18 ? 'your answer' : knownSurvAge ? (own === 'me' ? 'partner date of birth in Setup' : 'age in Setup') : 'not known: ask',
-        children:state.hasChildren === false ? 'none' : (Array.isArray(state.children) && state.children.length ? state.children.map(c => ({ name:c.name || 'a child', age:c.birthYear ? new Date().getFullYear() - c.birthYear : null })) : 'not said in Setup: ask'),
-        owners_not_set:ownerUnset.length ? `Nobody has said whose these are, so they are counted as the first person's: ${ownerUnset.join(', ')}. Ask the person whose each one is (they can also choose it on Future, Accounts) before you rely on what stops.` : undefined,
-        income_note:incUnclear ? `No income line is named "${who}". The unnamed income lines are treated as stopping, so only ${surv}'s own income (your answer) is counted. Ask the person whose income each line is if that is wrong.` : undefined,
-        survivor_income:{ used:r0(survIncome), plan_average:r0(survPlan), this_month:r0(survNow), source:lastSurv.survSource },
-        costs_end:ends.map(x => ({ line:x.name, monthly:r0(x.amount), why:x.why })), costs_continue_total:r0(expAfter),
-        // Every cost line in the next 12 months, including one-month lines (e.g. a card bill in one month only), so nothing is called "not in the budget" by mistake.
-        all_cost_lines:pl.exp.map(x => ({ line:x.name, average_a_month:r0(x.amount), months_with_it:x.months, biggest_month:r0(x.max) })),
-        left_each_month_now:r0(leftNow), phases:phases.map(p => ({ years:p.open ? `${p.from}+` : (p.from === p.to ? String(p.from) : `${p.from}-${p.to}`), left_each_month:r0(p.left) })),
-        months_savings_cover_gap:monthsCover, savings_available:r0(accounts.reduce((t, a) => t + a.balance, 0) + toSurvivor),
-        pension_tax_rate_used_for_before_tax_payments:Math.round(ptax * 100) + '%',
-        retirement:{ couple_now:before.runoutAge || 'past ' + (state.lifeExp || 90), survivor_alone:after.runout || 'past ' + (state.lifeExp || 90) },
-        from_your_files:files,
-        saved_answers:sv.answers,
-        must_ask:must,
-        payouts_not_yet_counted:uncounted.map(p => ({ ref:p.ref, file:p.file, text:p.text })),
-        next:must.length || !Object.keys(sv.answers).length
-          ? 'STEP 1: call show_survivor_questions now. Put must_ask first, then only questions that change the numbers and that neither the files nor saved_answers already answer (who receives each payout, whether a cost such as a debt would end, whether payments are before or after tax). Use choices where you can. Then reply with ONE short sentence and stop.'
-          : (uncounted.length ? 'Count every payout in payouts_not_yet_counted: run survivor_picture again with each one in payments or lump_sums (source with its [ref]) or in not_counted with why. Then call show_survivor_card.' : 'Call show_survivor_card, then reply with at most two short sentences.'),
-      };
-    }
-  });
-
-  NLP.addTool({
-    def:{ name:'show_survivor_questions',
-      description:'Step 1 of "if one of us dies": show the questions as a small form in the conversation, BEFORE the answer. Each question has choices or a box for an amount or words. Answers are saved and come back in survivor_picture.saved_answers. Ask at most 6. Never ask for ID, account or policy numbers.',
-      input_schema:{ type:'object', properties:{
-        intro:{ type:'string', description:'One sentence, e.g. "Before I work it out, 4 quick questions."' },
-        found:{ type:'array', items:{ type:'string' }, description:'Short names of the cover found in the files, e.g. "Nordea life cover".' },
-        questions:{ type:'array', maxItems:6, items:{ type:'object', properties:{
-          id:{ type:'string', description:'Short stable id, e.g. "survivor_income", "nordea_payee", "chase".' },
-          text:{ type:'string' }, kind:{ type:'string', enum:['choice','amount','text'] },
-          options:{ type:'array', items:{ type:'string' }, description:'For choice: 2 to 4 options; add "Not sure" when useful.' },
-          prefill_sek:{ type:'number', description:'For amount: a suggested value in SEK (e.g. the plan average).' },
-          hint:{ type:'string', description:'Where the suggestion comes from.' },
-          quote:{ type:'string', description:'The file passage the question is about, with its [ref].' }
-        }, required:['id','text','kind'], additionalProperties:false } }
-      }, required:['questions'], additionalProperties:false } },
-    label:() => 'Preparing a few questions',
-    run(input){
-      const clean = t => (typeof window.hzMaskIds === 'function' ? window.hzMaskIds(String(t || '')) : String(t || '')).slice(0, 240);
-      const qs = (input.questions || []).slice(0, 6).map(q => ({ id:String(q.id || '').replace(/[^\w-]/g, '').slice(0, 40) || 'q', text:clean(q.text), kind:['choice','amount','text'].includes(q.kind) ? q.kind : 'text',
-        options:(q.options || []).slice(0, 5).map(o => clean(o).slice(0, 60)), prefill:Number.isFinite(+q.prefill_sek) ? +q.prefill_sek : null, hint:clean(q.hint).slice(0, 100), quote:clean(q.quote).slice(0, 200) }));
-      if(lastSurv) lastSurv.asked = true;
-      window.__nlCard = { type:'survivorQ', intro:clean(input.intro) || `Before I work it out, ${qs.length} quick ${qs.length === 1 ? 'question' : 'questions'}.`, files:lastSurv ? lastSurv.files.files_checked : 0, found:(input.found || []).slice(0, 8).map(f => clean(f).slice(0, 60)), questions:qs };
-      return { ok:true, note:'The questions are shown as a form above your reply. Reply with ONE short sentence and stop; the person answers in the form and Horizon sends you the answers.' };
-    }
-  });
-
-  NLP.addTool({
-    def:{ name:'show_survivor_card',
-      description:'Step 2: draw the answer card from the last survivor_picture. Call it only after the questions are answered and every payout in the files is counted or listed as not counted. You give only names and words: who to contact with the exact question for each.',
-      input_schema:{ type:'object', properties:{
-        contacts:{ type:'array', maxItems:6, items:{ type:'object', properties:{ institution:{ type:'string' }, question:{ type:'string' } }, required:['institution','question'], additionalProperties:false } }
-      }, required:['contacts'], additionalProperties:false } },
-    label:() => 'Drawing the picture',
-    run(input){
-      if(!lastSurv) return { error:'Call survivor_picture first.' };
-      const open = lastSurv.mustOpen.filter(id => !SV().answers[id]);
-      if(open.length) return { error:`Ask first: call show_survivor_questions with ${open.join(', ')}, then wait for the answers.` };
-      if(lastSurv.uncounted.length) return { error:`Not every payout in the files is counted. For each of these refs, add it to payments or lump_sums (with the [ref] in source) or to not_counted with why, by calling survivor_picture again: ${lastSurv.uncounted.join(', ')}.` };
-      const clean = t => (typeof window.hzMaskIds === 'function' ? window.hzMaskIds(String(t || '')) : String(t || '')).slice(0, 220);
-      window.__nlCard = Object.assign({ type:'survivor2' }, lastSurv, { contacts:(input.contacts || []).slice(0, 6).map(c => ({ institution:clean(c.institution).slice(0, 80), question:clean(c.question) })) });
-      return { ok:true, note:'The card is shown above your reply. Write at most two short, gentle sentences. Do not repeat numbers.' };
-    }
-  });
+  // ── If something happens to one of you: the page and its answer card are in nl/x-survivor.js ─────
+  // The card the assistant shows with its answer. Cards from before that file lead to the page instead.
+  window.nlCardHtml = c => { if(!c) return ''; if(c.type === 'surv') return window.NLSV ? NLSV.cardHtml(c) : ''; return /^survivor/.test(c.type || '') ? `<div class="nl-sv"><p>${state.lang === 'sv' ? 'Det här svaret räknades på det gamla sättet. Sidan har det nya.' : 'This answer was worked out the old way. The page has the new one.'}</p><button type="button" class="nl-black" onclick="NLP.view('nl-future','family')">${state.lang === 'sv' ? 'Öppna sidan' : 'Open the page'}</button></div>` : ''; };
   window.nlTakeCard = () => { const c = window.__nlCard || null; window.__nlCard = null; return c; };
-
-  // The questions form: choices are buttons, amounts and words are boxes.
-  window.nlSvPick = btn => { const q = btn.closest('.nl-svq-q'); q.querySelectorAll('.nl-svq-chip').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false')); };
-  window.nlSvSave = btn => {
-    const box = btn.closest('.nl-svq'), sv = SV(), lines = [];
-    box.querySelectorAll('.nl-svq-q').forEach((q, i) => {
-      const id = q.dataset.id, text = q.dataset.text;
-      const pick = q.querySelector('.nl-svq-chip[aria-pressed="true"]'), inp = q.querySelector('input');
-      const v = pick ? pick.textContent.trim() : inp ? inp.value.trim() : '';
-      if(!v) return;
-      const shown = inp && q.dataset.kind === 'amount' ? `${v} a month` : v;
-      sv.answers[id] = { q:text, a:shown, at:new Date().toISOString() };
-      lines.push(`${i + 1}. ${text} ${shown}`);
-    });
-    if(!lines.length){ NLP.toast('Answer at least one question first.', 'warn'); return; }
-    save();
-    NLP.ask('My answers:\n' + lines.join('\n') + '\nPlease work it out.');
-  };
-  function questionsHtml(c){
-    const sv = SV().answers;
-    const qh = (q, i) => {
-      const saved = sv[q.id] ? sv[q.id].a : '';
-      let ctl = '';
-      if(q.kind === 'choice' && q.options.length) ctl = `<div class="nl-svq-chips">${q.options.map(o => `<button type="button" class="nl-svq-chip" aria-pressed="${saved === o}" onclick="nlSvPick(this)">${H(o)}</button>`).join('')}</div>`;
-      else if(q.kind === 'amount') ctl = `<div class="nl-svq-in"><input type="text" inputmode="decimal" value="${H(saved ? saved.replace(/ a month$/, '') : (q.prefill != null ? NLP.money(q.prefill) : ''))}" aria-label="${H(q.text)}">${q.hint ? `<span>${H(q.hint)}</span>` : ''}</div>`;
-      else ctl = `<div class="nl-svq-in"><input type="text" value="${H(saved)}" aria-label="${H(q.text)}"></div>`;
-      return `<div class="nl-svq-q" data-id="${H(q.id)}" data-kind="${H(q.kind)}" data-text="${H(q.text)}"><span class="t">${i + 1}. ${H(q.text)}</span>${q.quote ? `<span class="w">${H(q.quote)}</span>` : ''}${ctl}</div>`;
-    };
-    return `<div class="nl-svq"><p class="nl-sv-hl">${H(c.intro)}${c.files ? ` I read your ${c.files} file${c.files > 1 ? 's' : ''} first.` : ''}</p>
-      ${c.found && c.found.length ? `<div class="nl-svq-found">Found in your files: ${H(c.found.join(', '))}.</div>` : ''}
-      ${c.questions.map(qh).join('')}
-      <button type="button" class="nl-black nl-svq-go" onclick="nlSvSave(this)">Save answers and work it out</button>
-      <p class="nl-sv-small">Answers are saved. Next time I only ask what is new.</p></div>`;
-  }
-  function answerHtml(c){
-    const Mo = v => NLP.money(Math.abs(v)), sg = v => (v < 0 ? '−' : '+'), b = (t, k) => `<span class="nl-svb ${k}">${H(t)}</span>`;
-    const yrs = m => m < 24 ? `${m} months` : (() => { const y = Math.round(m / 6) / 2; return `${Math.floor(y)}${y % 1 ? '½' : ''} years`; })();
-    const ph = c.phases || [], label = p => p.open ? (p.from === 1 ? 'Each month' : `After ${p.from - 1} years`) : p.from === p.to ? `Year ${p.from}` : `Years ${p.from}–${p.to}`;
-    const first = ph[0] || { left:0 };
-    let head;
-    if(ph.length > 1) head = `${H(c.surv)} would be ${first.left < 0 ? `about ${Mo(first.left)} short` : `about ${Mo(first.left)} ahead`} each month in the first ${first.to === 1 ? 'year' : first.to + ' years'}, then ${ph[1].left < 0 ? `about ${Mo(ph[1].left)} short` : `about ${Mo(ph[1].left)} ahead`}.`;
-    else head = first.left < 0 ? `${H(c.surv)} would be about ${Mo(first.left)} short each month${c.pause ? ', with saving paused' : ''}.` : `${H(c.surv)} would still have about ${Mo(first.left)} left each month${c.pause ? ' with saving paused' : ''}.`;
-    head += c.monthsCover != null ? ` Your savings${c.lumps.some(l => l.pays === 'survivor') ? ' and the payouts' : ''} cover that for about ${yrs(c.monthsCover)}.` : ph.some(p => p.left < 0) ? ' Your savings cover the gap for good.' : '';
-    const row = (name, sub, badge, amt) => `<tr><td>${name}${sub ? `<span class="sub">${sub}</span>` : ''}</td><td>${badge}</td><td class="r">${amt}</td></tr>`;
-    const lasts = c.lastsTo && c.lastsTo < c.lifeExp ? `runs out at about ${c.lastsTo}` : `still lasts past ${c.lifeExp}`;
-    const otherEnds = c.ends.filter(e => e.why !== 'their own cost'), ownEnds = c.ends.filter(e => e.why === 'their own cost');
-    return `<div class="nl-sv">
-      <p class="nl-sv-hl">${head}</p>
-      <div class="nl-sv-ph">${ph.slice(0, 3).map(p => `<div><span>${H(label(p))}</span><b class="${p.left < 0 ? 'neg' : 'pos'}">${sg(p.left)}${Mo(p.left)}</b></div>`).join('')}</div>
-      <table><tbody>
-        ${c.incStops.map(i => row(`${H(i.name)}’s income`, `Your line “${H(i.name)}”`, b('Stops', 'r'), '−' + Mo(i.amount))).join('')}
-        ${row(`${H(c.surv)}’s income`, H(c.survSource || ''), b('Continues', 'g'), Mo(c.survIncome))}
-        ${c.incOther.map(i => row(H(i.name), 'Your plan', b('Continues', 'g'), Mo(i.amount))).join('')}
-        ${c.payments.map(p => row(H(p.name) + (p.years ? `, ${p.years} years` : ', for life'), `${H(p.source)} · ${p.before_tax === false ? 'after tax' : p.before_tax === true ? 'before tax' : 'tax not stated, counted as before tax'}`, b('Pays', 'g'), Mo(p.monthly))).join('')}
-        ${ownEnds.length ? row(H(ownEnds.map(x => x.name).join(', ')), `${H(c.who)}’s own costs`, b('End', 'q'), '−' + Mo(ownEnds.reduce((t, x) => t + x.amount, 0))) : ''}
-        ${otherEnds.map(e => row(H(e.name), H(e.why[0].toUpperCase() + e.why.slice(1)), b('Ends', 'q'), '−' + Mo(e.amount))).join('')}
-        ${row(H(c.contNames.length ? c.contNames.join(', ') + ' and other costs' : 'Other costs'), '', b('Continue', 'g'), Mo(c.contSum))}
-        ${row('Monthly saving', '', c.pause ? b('Paused', 'q') : b('Continues', 'g'), c.pause ? Mo(0) : Mo(c.sav))}
-      </tbody></table>
-      ${c.lumps.length ? `<p><b>Paid once:</b> ${c.lumps.map(l => `${H(l.name)}, about ${Mo(l.amount)}, ${l.pays === 'mortgage' ? 'pays off the mortgage' : l.pays === 'debt' ? `pays off ${H(l.debt_line || 'a debt')}` : `to ${H(c.surv)}, added to savings`} (${H(l.source)})`).join('; ')}.</p>` : ''}
-      ${c.notCounted.length ? `<p><b>Not counted, and why:</b> ${c.notCounted.map(n => `${H(n.what)}: ${H(n.why)} (${H(n.source)})`).join('; ')}.</p>` : ''}
-      <p><b>Retirement for ${H(c.surv)} alone:</b> with ${c.pensStop ? `${H(c.who)}’s pension${c.pensStop > 1 ? 's' : ''} stopped` : 'the pensions you have'} and spending at ${Math.round(c.share * 100)}% of what you planned together, the money ${lasts}.</p>
-      ${c.contacts.length ? `<p class="nl-sv-sec">Who to contact, and what to ask</p>${c.contacts.map(x => `<div class="nl-sv-call">${H(x.institution)} ${b('Ask', 'a')}<br><span class="q">“${H(x.question.replace(/^["“]|["”]$/g, ''))}”</span></div>`).join('')}` : ''}
-      <p class="nl-sv-small">I read ${c.files && c.files.files_checked ? `all ${c.files.files_checked} file${c.files.files_checked > 1 ? 's' : ''}` : 'your Papers (there are no files yet)'}. A planning picture from your numbers, not legal advice. No ID, account or policy numbers are shown.</p>
-    </div>`;
-  }
-  window.nlCardHtml = function(c){
-    if(!c) return '';
-    if(c.type === 'survivorQ') return questionsHtml(c);
-    if(c.type === 'survivor2') return answerHtml(c);
-    return '';
-  };
 
   // The assistant may PREPARE a pension; the person adds it with one press.
   NLP.addTool({
     def:{ name:'prepare_pension',
       description:'Prepare a pension for the person to add to their retirement plan. Nothing is saved: it shows on Future, Accounts marked Suggested, with an Add button. Use it when they tell you about a pension, or when a pension statement in their files states one. Amounts are SEK a month before tax.',
       input_schema:{ type:'object', properties:{
-        name:{ type:'string', description:'Short name, e.g. "Allmän pension" or the provider.' },
+        name:{ type:'string', description:'Short name, e.g. "State pension" or the provider.' },
         monthly_payout:{ type:'number', description:'SEK a month before tax.' },
         start_age:{ type:'integer', description:'Age it starts paying.' },
         end_age:{ type:'integer', description:'Only if it stops paying at an age; leave out for a lifelong pension.' },
@@ -538,14 +237,15 @@
   // ── Drawing ─────────────────────────────────────────────────────────────
   function render(host){
     ensurePlan();
-    let tab = NLP.tabOf(P, 'runway'); if(!['runway','wall','accounts','networth'].includes(tab)) tab = 'runway';
+    let tab = NLP.tabOf(P, 'runway'); if(!['runway','wall','family','accounts','networth'].includes(tab)) tab = 'runway';
     const actions = tab === 'accounts' ? NLP.addMenu('+ Add', [
         { icon:'bar-chart', label:'An account that grows', sub:'What it holds, what you add, growth a year', go:'NLF.accAdd()' },
         { icon:'shield', label:'A pension that pays', sub:'A set amount each month from an age', go:'NLF.penOpen()' },
-        { icon:'inbox-tray', label:'A minPension file', sub:'The PDF is read on this device', go:'NLMP.start()' }])
+        ...(window.NLMP && NLMP.sweden() ? [{ icon:'inbox-tray', label:'A minPension file', sub:'The PDF is read on this device', go:'NLMP.start()' }] : []),
+        { icon:'inbox-tray', label:'A pension paper', sub:'A statement from any country, PDF or photo', go:'NLMP.start(1)' }])
       : tab === 'networth' ? ''
-      : `<div class="nl-seg" role="group" aria-label="How to show it"><button type="button" aria-pressed="${tab === 'runway'}" onclick="NLP.view('nl-future','runway')">Line</button><button type="button" aria-pressed="${tab === 'wall'}" onclick="NLP.view('nl-future','wall')">Life wall</button></div>`;
-    host.innerHTML = `<div class="nl-wrap nlf">${NLP.head({ title:'Future', panel:P, actions, tabs:[{ key:tab, on:true }] })}${tab === 'accounts' ? accountsHtml() : tab === 'networth' ? networthHtml() : tab === 'wall' ? wallHtml() : retireHtml()}</div>`;
+      : `<div class="nl-seg" role="group" aria-label="How to show it"><button type="button" aria-pressed="${tab === 'runway'}" onclick="NLP.view('nl-future','runway')">Line</button><button type="button" aria-pressed="${tab === 'wall'}" onclick="NLP.view('nl-future','wall')">Life wall</button><button type="button" aria-pressed="${tab === 'family'}" onclick="NLP.view('nl-future','family')">${state.lang === 'sv' ? 'Om något händer' : 'If something happens'}</button></div>`;
+    host.innerHTML = `<div class="nl-wrap nlf">${NLP.head({ title:'Future', panel:P, actions, tabs:[{ key:tab, on:true }] })}${tab === 'accounts' ? accountsHtml() : tab === 'networth' ? networthHtml() : tab === 'wall' ? wallHtml() : tab === 'family' && window.NLSV ? NLSV.html() : retireHtml()}</div>`;
     const tb = host.querySelector('#nlf-tbl'), wall = host.querySelector('#nlf-wall');
     if(tb) NLP.rows(tb, P, id => {
       const st = U(); id = String(id);
@@ -725,9 +425,10 @@
         ${whoRow(p, false)}
         <div class="nl-inrow">${NLP.link('Remove this pension', `NLF.accDel('${H(p.id)}')`)}${NLP.link('Done', 'NLF.accClose()')}</div></div>`;
     const edNew = () => `<div class="nlf-ed nlf-acc">
-        <label class="nlf-wide">Name<input type="text" id="nlf-pn-name" placeholder="e.g. Allmän pension" value=""></label>
+        <label class="nlf-wide">Name<input type="text" id="nlf-pn-name" placeholder="e.g. State pension" value=""></label>
         <label>Pays a month<input type="text" inputmode="decimal" class="nl-num-in" id="nlf-pn-pay" value=""><span class="nlf-u">${H(sym())} before tax</span></label>
         <label>From age<input type="text" inputmode="numeric" class="nl-num-in nlf-short" id="nlf-pn-age" value="${ra}"></label>
+        ${window.NLO && NLO.hasTwo() ? `<div class="nlf-who"><span>Whose</span><span class="nlf-who-b" id="nlf-pn-who">${[['me', youName()], ['spouse', NLO.typed('spouse') || 'Your partner'], ['joint', 'Both']].map(([k, l]) => `<button type="button" class="nl-gp" data-w="${k}" aria-pressed="false" onclick="NLF.penWho(this)">${H(l)}</button>`).join('')}</span></div>` : ''}
         <div class="nl-inrow">${NLP.pill('Add this pension', 'NLF.penAddForm()')}${NLP.link('Cancel', 'NLF.penShowForm()')}</div></div>`;
     let rows = list.map(x => `<tr data-nl-row="${H(x.id)}"><td>${NLP.cell(sw(x.col), x.name, x.sub)}</td><td class="r nl-hide">${H(M(x.now))}</td><td class="r nl-hide">${H(M(x.add))}</td><td class="r">${H(M(x.then))}</td></tr>` + (String(st.open) === String(x.id) ? ed(x.a ? edAcc(x.a) : edSav()) : '')).join('');
     rows += pens.map(p => `<tr data-nl-row="${H(p.id)}"><td>${NLP.cell(sw('var(--nlf-amber)'), p.name, `Pension, from age ${p.startAge ?? ra}${p.endAge ? ` to ${p.endAge}` : ', for life'}${p.owner === 'spouse' ? ', your partner’s' : ''}`)}</td><td class="r nl-hide"></td><td class="r nl-hide"></td><td class="r">${H(M(p.monthlyPayout))}<span class="sub">a month</span></td></tr>` + (String(st.open) === String(p.id) ? ed(edPen(p)) : '')).join('');
@@ -877,6 +578,7 @@
     const tab = NLP.tabOf(P, 'runway');
     if(tab === 'accounts') return (window.NLMP && NLMP.active() ? NLMP.overview() : null) || ovAccounts();
     if(tab === 'networth') return ovNetworth();
+    if(tab === 'family' && window.NLSV) return NLSV.overview();
     return (tab === 'wall' ? ovBrick() : null) || ovRetire();
   }
   NLF.dots = n => `<div class="nlf-dots" role="img" aria-label="${n} of 100 futures last">${Array.from({ length:100 }, (_, i) => `<i class="${i >= n ? 's' : ''}"></i>`).join('')}</div>`;
@@ -890,7 +592,7 @@
     if(c === 'spend') return { headline:`You plan to spend ${M(atAge(n.totalExp, state.retirementAge))} a month, after tax.`, graphic:NLP.receipt(rx.map(e => [e.name, e.amount * mult]).concat([['Together', n.totalExp]]), true), groups:[], button:st.open === 'spend' ? { label:'Done', onclick:'NLF.rxClose()' } : { label:'Change these lines', onclick:'NLF.rxOpen()' } };
     if(c === 'gross') return { headline:`About ${taxPct}% goes in tax.`, graphic:say('A blend of each account’s tax, weighted by its size. You take out more than you spend, and the difference is tax.'), groups:[], button:{ label:'Ask how tax is worked out', onclick:"NLP.ask('How is the tax on my retirement money worked out?')" } };
     if(c === 'pension') return pens.length ? { headline:`${pens.length} ${pens.length === 1 ? 'pension pays' : 'pensions pay'} part of it.`, graphic:NLP.receipt(pens.map(p => [`${p.name}, from ${p.startAge ?? state.retirementAge}`, p.monthlyPayout])), groups:[], button:{ label:'Open Accounts', onclick:"NLP.view('nl-future','accounts')" } }
-      : { headline:'No pension is counted yet.', graphic:say('Your savings pay for everything. State and work pensions usually lift your odds.'), groups:[], button:{ label:'Bring in from minPension', onclick:'NLMP.start()' }, links:[{ label:'Type it instead', onclick:'NLF.penOpen()' }] };
+      : { headline:'No pension is counted yet.', graphic:say('Your savings pay for everything. State and work pensions usually lift your odds.'), groups:[], button:NLMP.button(), links:[{ label:'Type it instead', onclick:'NLF.penOpen()' }] };
     if(c === 'draw') return { headline:drawPct == null ? 'No savings are counted yet.' : `You would take ${pct(drawPct)} of your savings a year.`, graphic:say('Taking about 4% a year or less is a common rule of thumb for money that lasts.'), groups:[], button:drawPct == null ? { label:'Open Accounts', onclick:"NLP.view('nl-future','accounts')" } : { label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
     const mc = mcNow(); if(!mc) return { headline:n.runoutAge ? `Your money runs out at ${n.runoutAge}.` : `Your money lasts past ${le}.`, groups:[], button:{ label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
     const sure = mcSurer(), moved = movedGroup(), gap = window.NLE ? NLE.shortFrom() : null;
@@ -901,7 +603,7 @@
   }
   function ovAccounts(){
     const st = U(), pens = pensions(), ra = state.retirementAge, list = pots(), c = NLP.chosen(P);
-    const start = { label:'Bring in from minPension', onclick:'NLMP.start()' };
+    const start = NLMP.button();
     if(st.penSug) return Object.assign(ovRetire());
     if(st.penForm) return { headline:'A pension that pays you each month.', graphic:say('Type what your statement says: the amount before tax, and the age it starts.'), groups:[], button:start, links:[{ label:'Tell the assistant instead', onclick:'NLF.askPension()' }] };
     const p = pens.find(x => String(x.id) === String(c)), x = list.find(y => String(y.id) === String(c)) || list[0];
