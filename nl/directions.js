@@ -504,24 +504,60 @@
     if(!G) return;
     advanceDone();
     if(G.i >= G.steps.length){ finishGuide(); return; }
-    const st = G.steps[G.i], el = findTarget(st.target);
-    if(G.el !== el){ if(G.el) G.el.classList.remove('nld-ring'); G.el = el; if(el){ el.classList.add('nld-ring'); if(!G.scrolled){ el.scrollIntoView({ block:'nearest' }); } } }
+    const st = G.steps[G.i]; let el = findTarget(st.target);
+    if(isPhone()) el = phoneSheet(st, el);
+    if(G.el !== el){ if(G.el) G.el.classList.remove('nld-ring'); G.el = el; G.looks = 0; if(el){ el.classList.add('nld-ring'); el.scrollIntoView({ block:'nearest' }); } }
     else if(el && !el.classList.contains('nld-ring')) el.classList.add('nld-ring');
     let bar = document.getElementById('nld-guide');
-    // In the side panel, above the conversation, so it never covers the page; on a phone, above the tab bar.
-    const home = !isPhone() && document.getElementById('nl-face-hd');
-    if(!bar){ bar = document.createElement('div'); bar.id = 'nld-guide'; bar.setAttribute('role', 'status'); bar.setAttribute('aria-live', 'polite'); }
-    if(home && bar.previousElementSibling !== home) home.after(bar); else if(!home && bar.parentNode !== document.body) document.body.appendChild(bar);
+    if(!bar){ bar = document.createElement('div'); bar.id = 'nld-guide'; bar.setAttribute('role', 'status'); bar.setAttribute('aria-live', 'polite'); document.body.appendChild(bar); }
     const html = `<span class="nld-gn">Step ${G.i + 1} of ${G.steps.length}</span><span class="nld-gt">${mdLite(st.t)}</span><span class="nld-ga">${!el ? '<button type="button" class="nld-b main" onclick="NLD.next()">Next</button>' : ''}<button type="button" class="nld-b" onclick="NLD.stop()">Stop</button></span>`;
     if(bar.dataset.k !== G.id + ':' + G.i + ':' + !!el){ bar.innerHTML = html; bar.dataset.k = G.id + ':' + G.i + ':' + !!el; }
+    placeBar();
+    // Just after a step opens the page may still be moving: look again a few times, then leave the scrolling to the person.
+    if(isPhone() && el && G.looks < 4){ G.looks++; keepClear(el, bar); }
   }
+  // Where the guide stands. In the side panel, above what it shows, so it never covers the page.
+  // On a phone the panel is a sheet: while it is closed the guide rests on top of it, so the Ask box stays free.
+  function placeBar(){
+    const bar = document.getElementById('nld-guide'); if(!bar) return;
+    const side = document.getElementById('nl-side'), hd = document.getElementById('nl-face-hd'), root = document.documentElement;
+    const float = isPhone() && side && !side.classList.contains('open');
+    if(!float && hd){ if(bar.previousElementSibling !== hd) hd.after(bar); }
+    else if(bar.parentNode !== document.body) document.body.appendChild(bar);
+    bar.classList.toggle('float', !!float);
+    bar.style.bottom = float ? Math.round(window.innerHeight - side.getBoundingClientRect().top + 8) + 'px' : '';
+    if(float) root.style.setProperty('--nl-guide-h', Math.round(bar.offsetHeight + 16) + 'px'); else root.style.removeProperty('--nl-guide-h');
+  }
+  function dropBar(){ const bar = document.getElementById('nld-guide'); if(bar) bar.remove(); document.documentElement.style.removeProperty('--nl-guide-h'); }
+  // Phone: a part inside the closed panel can only be shown with the panel open, and a part of the page only with it closed. Once a step.
+  function phoneSheet(st, el){
+    const side = document.getElementById('nl-side'); if(!side || !st.target || G.sheetAt === G.i) return el;
+    const open = side.classList.contains('open');
+    if(el){ G.sheetAt = G.i; if(open && !side.contains(el) && !el.closest('#nl-tabbar, #nl-bar')) NLP.closeSheet(); return el; }
+    if(!open) NLP.openSheet();
+    el = findTarget(st.target);
+    if(!el && window.nlFace && nlFace() === 'chat'){ nlFlip('overview'); el = findTarget(st.target); }
+    if(el) G.sheetAt = G.i; else if(!open) NLP.closeSheet();
+    return el;
+  }
+  // Phone: scroll the page so the outlined part stands clear of the top bar and of the guide.
+  function keepClear(el, bar){
+    if(el.closest('#nl-ov, #nl-chat')){ el.scrollIntoView({ block:'nearest' }); const q = el.getBoundingClientRect(), t = document.elementFromPoint(q.left + q.width / 2, q.bottom - 2); if(!t || !(el.contains(t) || t.contains(el))) el.scrollIntoView({ block:'center' }); return; }   // the panel's own black button may cover its last lines
+    if(el.closest('#nl-side, #nl-tabbar, #nl-bar') || !bar.classList.contains('float')) return;
+    const top = (document.getElementById('nl-bar')?.getBoundingClientRect().bottom || 0) + 10, end = bar.getBoundingClientRect().top - 10, r = el.getBoundingClientRect();
+    if(r.top >= top && r.bottom <= end) return;
+    const by = r.height > end - top ? r.top - top : (r.top + r.bottom) / 2 - (top + end) / 2;
+    let p = el.parentElement; while(p && p !== document.body && !(p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+    (p && p !== document.body ? p : document.scrollingElement).scrollBy({ top:by, behavior:'instant' });
+  }
+  new MutationObserver(placeBar).observe(document.getElementById('nl-side'), { attributes:true, attributeFilter:['class'] });
   function next(){ if(!G) return; if(G.el) G.el.classList.remove('nld-ring'); G.el = null; G.i++; paint(); }
   function finishGuide(){
     const bar = document.getElementById('nld-guide'); if(G && G.el) G.el.classList.remove('nld-ring');
     clearInterval(gTimer); G = null;
-    if(bar){ bar.innerHTML = '<span class="nld-gt">Done. That’s all the steps.</span><span class="nld-ga"><button type="button" class="nld-b" onclick="NLD.stop()">Close</button></span>'; bar.dataset.k = 'done'; setTimeout(() => { if(!G && bar.dataset.k === 'done') bar.remove(); }, 4000); }
+    if(bar){ bar.innerHTML = '<span class="nld-gt">Done. That’s all the steps.</span><span class="nld-ga"><button type="button" class="nld-b" onclick="NLD.stop()">Close</button></span>'; bar.dataset.k = 'done'; placeBar(); setTimeout(() => { if(!G && bar.dataset.k === 'done') dropBar(); }, 4000); }
   }
-  function stopGuide(quiet){ if(G && G.el) G.el.classList.remove('nld-ring'); clearInterval(gTimer); G = null; document.querySelectorAll('.nld-ring').forEach(x => x.classList.remove('nld-ring')); const bar = document.getElementById('nld-guide'); if(bar) bar.remove(); void quiet; }
+  function stopGuide(quiet){ if(G && G.el) G.el.classList.remove('nld-ring'); clearInterval(gTimer); G = null; document.querySelectorAll('.nld-ring').forEach(x => x.classList.remove('nld-ring')); dropBar(); void quiet; }
   // The person's own press on the outlined part moves the guide on.
   document.addEventListener('click', e => { if(!G || !G.el) return; if(G.el === e.target || G.el.contains(e.target)){ const at = G.i; setTimeout(() => { if(G && G.i === at) next(); }, 350); } }, true);
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && G){ stopGuide(); } });
@@ -585,7 +621,8 @@ html.nl .nld-b.main { background:var(--nl-black); color:#fff; border-color:var(-
 html.nl .nld-b:focus-visible { outline:2px solid var(--nl-accent); outline-offset:2px; }
 html.nl .nld-ring { outline:2px solid var(--nl-accent) !important; outline-offset:3px !important; }
 html.nl #nld-guide { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin:12px 16px 0; background:var(--nl-surface); color:var(--nl-ink); border:1px solid var(--nl-line); border-left:3px solid var(--nl-accent); border-radius:10px; padding:10px 12px; font:13.5px/1.45 var(--nl-sans); flex:0 0 auto; }
-html.nl.nl-phone #nld-guide { position:fixed; left:12px; right:12px; bottom:calc(76px + env(safe-area-inset-bottom,0px)); z-index:1100; margin:0; box-shadow:0 6px 20px rgba(17,17,19,.12); }
+html.nl.nl-phone #nld-guide { margin-bottom:12px; }
+html.nl.nl-phone #nld-guide.float { position:fixed; left:12px; right:12px; bottom:calc(200px + env(safe-area-inset-bottom,0px)); z-index:1100; margin:0; box-shadow:0 6px 20px rgba(17,17,19,.12); }
 html.nl #nld-guide .nld-gn { flex:1 0 100%; }
 html.nl .nld-gn { font-size:12px; color:var(--nl-detail); white-space:nowrap; }
 html.nl .nld-gt { flex:1 1 220px; min-width:0; } html.nl .nld-gt b { font-weight:600; }

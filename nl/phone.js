@@ -21,7 +21,7 @@ html.nl.nl-phone .nl-logo { margin-right:4px; }
 html.nl.nl-phone .nl-where { display:inline; font-size:14px; color:var(--nl-detail); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .nl-where { display:none; }
 html.nl.nl-phone .main-row { flex-direction:column; position:relative; }
-html.nl.nl-phone .content { padding-bottom:calc(var(--nl-sheet-closed, 132px) + 60px + env(safe-area-inset-bottom,0px)); scrollbar-gutter:auto; }
+html.nl.nl-phone .content { padding-bottom:calc(var(--nl-sheet-closed, 132px) + 60px + var(--nl-guide-h, 0px) + env(safe-area-inset-bottom,0px)); scrollbar-gutter:auto; }
 /* The tab bar */
 #nl-tabbar { display:none; }
 html.nl.nl-phone #nl-tabbar { display:grid; grid-template-columns:repeat(5,1fr); position:fixed; left:0; right:0; bottom:0; z-index:60; background:var(--nl-surface); border-top:1px solid var(--nl-line); padding:6px 4px calc(8px + env(safe-area-inset-bottom,0px)); font:500 11.5px/1.2 var(--nl-sans); }
@@ -74,7 +74,7 @@ html.nl.nl-phone table.nl-tbl td:not(.r):not(.mk):first-of-type, html.nl.nl-phon
 html.nl.nl-phone table.nl-tbl td.r { margin-left:auto; width:auto !important; flex-shrink:0; white-space:nowrap; }
 html.nl.nl-phone table.nl-tbl td { width:auto !important; min-width:0; }
 /* Toasts sit above the sheet and the tab bar, and wrap instead of spilling. */
-html.nl.nl-phone .nl-toast.on { bottom:calc(150px + 58px + env(safe-area-inset-bottom,0px)); max-width:calc(100vw - 24px); white-space:normal; border-radius:14px; text-align:center; justify-content:center; flex-wrap:wrap; }
+html.nl.nl-phone .nl-toast.on { bottom:calc(150px + 58px + var(--nl-guide-h, 0px) + env(safe-area-inset-bottom,0px)); max-width:calc(100vw - 24px); white-space:normal; border-radius:14px; text-align:center; justify-content:center; flex-wrap:wrap; }
 html.nl.nl-phone table.nl-tbl tbody tr.on { background:var(--nl-chosen); }
 html.nl.nl-phone table.nl-tbl tbody tr.sug { background:#F3FAF7; }
 html.nl.nl-phone table.nl-tbl td[colspan] { flex:1 1 100%; }
