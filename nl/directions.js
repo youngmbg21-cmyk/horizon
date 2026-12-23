@@ -189,7 +189,7 @@
     if(pl.info === 'history'){ nlShowHistory(); return { ok:true }; }
     if(pl.info === 'panel'){ setTimeout(() => guide('panel'), 0); return { ok:true }; }   // it points at the button; the press stays the person's
     if(pl.info === 'full'){   // the same: it opens the page and points at the button
-      if(!onboardOK() || window.NLK && !NLK.hasPlan()) return { blocked:'setup' };
+      if(!onboardOK()) return { blocked:'setup' }; if(window.NLK && !NLK.hasPlan()) return { blocked:'plan' };
       const p = NLP.activePage(), k = p && p.panel === 'nl-today' ? NLP.tabOf('nl-today', NLP.defaultTab('nl-today')) : '', go = pl.tab === 'terminal' || k === 'terminal' ? 'terminal' : 'brain';
       if(window.NLFS && NLFS.on()){ if(k !== go) NLP.view('nl-today', go); return { ok:true }; }
       if(k !== go) NLP.view('nl-today', go); setTimeout(() => guide(go === 'terminal' ? 'full-terminal' : 'full'), 0); return { ok:true }; }
@@ -419,7 +419,7 @@
     const doingNote = d.doing ? ' I only take you there: pressing the button is yours to do.' : '';
     if(d.kind === 'go'){
       const r = land(d.pl);
-      if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); return true; }
+      if(r.blocked){ sayBlocked(r.blocked); return true; }
       const where = d.what ? `**${d.what}** in ${placeName(d.pl)}` : `**${placeName(d.pl)}**`;
       const book = d.task && BOOK()[d.task] ? [{ label:'How do I do it?', chapter:d.task }] : [];
       say(`Here is ${where}.${syncNote(d.pl)}${doingNote}`, book);
@@ -451,7 +451,7 @@
   });
   function press(id, j){
     const c = chat() || []; const m = c.find(x => x.id === id); const b = m && m.buttons && m.buttons[j]; if(!b) return;
-    if(b.go){ const r = land(b.go); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); save(); NLP.refreshPanel(); } return; }
+    if(b.go){ const r = land(b.go); if(r.blocked){ sayBlocked(r.blocked); save(); NLP.refreshPanel(); } return; }
     if(b.chapter){ chapterMsg(b.chapter); save(); NLP.refreshPanel(); return; }
     if(b.guide){ guide(b.guide); return; }
     if(b.book){ openBook(b.book); return; }
@@ -514,6 +514,7 @@
     if(pl.p === 'nl-notebook' && KIND_TAB[pl.tab]){ const k = { files:'Letter', notes:'Note', decisions:'Decision', reports:'Report' }[pl.tab]; s.push({ t:`Press **${KIND_TAB[pl.tab]}** to show only those.`, target:`#panel-nl-notebook [onclick="NBK.kind('${k}')"]`, done:() => at(pl.p) && NLP.ui(pl.p).kind === k }); }
     return s;
   }
+  function sayBlocked(why){ if(why === 'plan') say('There is nothing to show in full screen yet. Add what comes in and your costs first.', [{ label:'Set up your plan', go:{ p:'nl-yourplan', tab:'' } }]); else say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); }
   function guide(id){
     stopGuide(true);
     const steps = guideSteps(id); if(!steps.length) return;
@@ -635,7 +636,7 @@
   // ── For other files and the tests ────────────────────────────────────────
   window.NLD = {
     read:t => { const d = read(t); if(d && (d.kind === 'chapter' || d.kind === 'guide')) d.title = (BOOK()[d.task] || TASK[d.task] || {}).title || TASK[d.task].label; return d; }, placeName, PLACES, TASKS, press, openBook, guide:id => guide(id), next, stop:() => stopGuide(),
-    go(id){ const t = TASK[id], p = PLACES.find(x => x.id === id); const pl = t ? t.place : p; if(!pl) return; const r = land(pl); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); save(); NLP.refreshPanel(); } },
+    go(id){ const t = TASK[id], p = PLACES.find(x => x.id === id); const pl = t ? t.place : p; if(!pl) return; const r = land(pl); if(r.blocked){ sayBlocked(r.blocked); save(); NLP.refreshPanel(); } },
     guideState:() => G ? { id:G.id, i:G.i, n:G.steps.length, step:G.steps[G.i] && G.steps[G.i].t, target:!!G.el } : null,
     guideSteps, findTarget, misses,
     missesHtml(){ const m = misses(); if(!m.length) return '<div class="nls-val">None yet</div><p class="nl-cs">When Horizon cannot place what you typed, the words are kept here for 90 days, so the task list can learn them.</p>';
