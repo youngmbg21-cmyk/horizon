@@ -348,7 +348,7 @@
     if(r === 'add' || r.kind !== 'savings') h += `<div class="nl-field"><span class="lb">Type</span>${pills('type', [['fixed','Fixed'],['variable','Variable']])}<span></span></div>`;
     h += `<div class="nl-field"><span class="lb">Where</span>${pills('where', [['plan', whereLabel('plan', v)], ['month', whereLabel('month', v)], ['year', whereLabel('year', v)]])}<span></span></div>`;
     h += `<p class="nl-note">${H(whereNote(ed.where, v))}</p>`;
-    h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">${H(isAdd ? 'Add it' : 'Save it')} with the black button at the bottom of the side panel, or press Enter.</span>`;
+    h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">${H(isAdd ? 'Add it' : 'Save it')} with the black button in the side panel, or press Enter.</span>`;
     if(!isAdd && r.kind === 'line') h += NLP.link('Remove this line', 'NLM.removeLine()');
     h += NLP.link('Cancel', 'NLM.close()') + `</div></div></td></tr>`;
     void field;
@@ -595,13 +595,6 @@
     const own = ['income','expenses','savings'].filter(f => s[f] != null).map(f => `${name[f]} ${word(s[f])}`);
     return { text:own.join(' · ') + (own.length < 3 ? ', the rest from your plan' : ''), key:vals.join('/') };
   }
-  function yearBadge(row){
-    const s = row.source || {}, vals = ['income','expenses','savings'].map(f => s[f]);
-    if(vals.some(v => v === row.year)) return NLP.badge(`Changed for ${row.year}`, 'amber');
-    const fol = vals.filter(v => v != null);
-    if(fol.length) return NLP.badge(`Follows ${Math.max(...fol)}`, 'grey');
-    return NLP.badge('Your plan', 'green');
-  }
   function yearSugs(y){ return pendingList().filter(x => x.c.where === 'year' && (x.c.year === y)); }
   // Every line of a year in one list, each with its own box (like the retirement
   // spending list under Future), and one choice: only this year, or this year on.
@@ -684,7 +677,7 @@
         `<span class="nl-seg nlm-yscope" role="group" aria-label="${H(l.name)}: which years"><button type="button" aria-pressed="${only}" onclick="NLM.yScope('${l.id}','only')">Only ${row.year}</button><button type="button" aria-pressed="${!only}" onclick="NLM.yScope('${l.id}','from')">From ${row.year} on</button></span></div>`;
     });
     h += `<div class="nlm-ygrp">The year’s sum</div><div class="nlm-ytot" id="nlm-ytot" data-year="${row.year}" data-trips="${Math.round(Number(row.trips) || 0)}">${yearTotalsHtml(row.year, row.trips)}</div>`;
-    h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">Save with the black button at the bottom of the side panel, or press Enter.</span>${NLP.link('Cancel', 'NLM.close()')}</div></div></td></tr>`;
+    h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">Save with the black button in the side panel, or press Enter.</span>${NLP.link('Cancel', 'NLM.close()')}</div></div></td></tr>`;
     return h;
   }
   const whenOf = (c, year) => c.only ? `${year} only` : `from ${year} on`;
@@ -817,7 +810,7 @@
     const tr = tripsIn(x.key);
     if(tr.amount){ h += `<div class="nlm-ygrp">Trips</div><div class="nlm-yline"><span class="nm">${H(tr.names.join(', '))}</span><span class="nlm-amtw">${H(money(tr.amount))}</span><span class="nlm-yhint"></span><span>${NLP.link('Change it in Trips', "NLP.view('nl-plans','trips')")}</span></div>`; }
     h += `<div class="nlm-ygrp">The month’s sum</div><div class="nlm-ytot" id="nlm-mtot" data-key="${x.key}">${monthTotalsHtml(x.key)}</div>`;
-    h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">Save with the black button at the bottom of the side panel, or press Enter.</span>${NLP.link('Open it in This month', `NLM.goMonth('${x.key}')`)}${NLP.link('Cancel', 'NLM.close()')}</div></div></td></tr>`;
+    h += `<div class="nlm-edacts"><span class="nl-note nlm-savehint">Save with the black button in the side panel, or press Enter.</span>${NLP.link('Open it in This month', `NLM.goMonth('${x.key}')`)}${NLP.link('Cancel', 'NLM.close()')}</div></div></td></tr>`;
     return h;
   }
   const mWhen = (c, key) => c.only ? `${monLabel(key)} only` : `from ${monLabel(key)} on`;

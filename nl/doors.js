@@ -53,7 +53,31 @@
   NLP.openDoor = key => { const d = DOORS.find(x => x.key === key); if(d) NLP.view(first(d)[1], first(d)[2]); };
 
   // ── The number cards ─────────────────────────────────────────────────────
-  const C = NLP.C = { g:'#3A8A62', a:'#E0A63C', r:'#C2453B', s:'#6F86BF', v:'#7A44B8', n:'#DFE0E4', m:'#9FD4C2' };
+  NLP.C = { g:'#3A8A62', a:'#E0A63C', r:'#C2453B', s:'#6F86BF', v:'#7A44B8', n:'#DFE0E4', m:'#9FD4C2' };
+  // How this works, for the page that is open: what it shows, where the numbers come from, what a press does.
+  const HOW = {
+    'nl-today/now':['How Today works', 'The four cards sum up your plan. Press one to open its page.', 'The list shows what needs you, most pressing first. Several warnings with one cause share one row.'],
+    'nl-today/review':['How the full review works', 'Horizon reads your whole plan and sorts it into what goes well, what needs care and what to do next. Every line says which number it rests on.'],
+    'nl-money/plan':['How This month works', 'Your plan’s lines are gathered in groups. Press a group to see its lines, and a line to change it.', 'What comes in, less costs, trips and saving, is what is left. It goes to the Fun Fund.'],
+    'nl-money/forecast':['How Next 12 months works', 'Each bar is what the Fun Fund holds at the end of a month. What is left one month carries over to the next.', 'Below zero means the month is short.'],
+    'nl-money/years':['How Years ahead works', 'Whole years, in today’s money, from your plan. Years that are the same share one line.', 'A change can count for one year or for that year and on.'],
+    'nl-money/bank':['How bank files work', 'The file is read on this device. Horizon sorts each row and compares it with your plan. It never changes the plan by itself.'],
+    'nl-money/waiting':['How Waiting for you two works', 'One of you proposes a change, the other says yes or no. Nothing changes before the yes.'],
+    'nl-plans/trips':['How Trips works', 'A trip’s costs count in the month you pay them. A trip fits when the Fun Fund stays above zero.'],
+    'nl-future/runway':['How Retirement works', 'Your accounts and saving grow each year until you retire, then pay for your life. The chart is one likely path.', 'The odds test your plan against 100 different futures on the market.'],
+    'nl-future/wall':['How the life wall works', 'Each brick is a part of your life. Green holds, amber wobbles, red runs short.'],
+    'nl-future/accounts':['How Accounts works', 'Each account is what it holds now, plus what you add, with its own growth until you retire. It is an estimate.'],
+    'nl-future/networth':['How net worth works', 'Everything you own, less the mortgage. Your home counts here but not in the money for retirement.'],
+    'nl-future/change':['How Try a change works', 'Horizon runs your whole plan again with the change and shows both side by side. Nothing is saved until you press the black button.'],
+    'nl-future/goals':['How goals work', 'Say a goal in your own words. Horizon lists the changes it needs, and you apply them when you agree.'],
+    'nl-plans/places':['How Places works', 'Each place’s monthly cost is set against your retirement income. Up to 70% fits.'],
+    'nl-notebook/papers':['How Papers works', 'Letters, notes, decisions and reports in one list. Files stay on this device, and the assistant can read and quote them.'],
+    'nl-yourplan/':['How Your plan works', 'Everything your plan rests on, in six parts. An orange dot means something is missing.'],
+    'nl-settings/app':['How This app works', 'How Horizon looks, speaks, keeps your data safe and thinks. Press a line and change it in this panel.'],
+  };
+  NLP.howOf = () => { const p = typeof state !== 'undefined' && state.activePanel, spec = NLP.page && NLP.page(p); if(!spec) return null;
+    const x = HOW[p + '/' + (NLP.ui(p).tab || NLP.defaultTab(p) || '')] || HOW[p + '/' + (NLP.defaultTab(p) || '')]; return x ? { title:x[0], lines:x.slice(1) } : null; };
+
   // Tiny pictures: a share bar, a row of parts, a line.
   NLP.track = (...p) => `<span class="nl-tr">${p.map(x => `<i style="width:${Math.max(0, Math.min(100, x[0])).toFixed(1)}%;background:${x[1]}"></i>`).join('')}</span>`;
   NLP.cells = colours => colours.map(c => `<i style="background:${c}"></i>`).join('');

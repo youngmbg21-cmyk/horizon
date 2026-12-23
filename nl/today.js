@@ -14,20 +14,12 @@
 
   // ── Small helpers ─────────────────────────────────────────────────────
   const num = v => Number(v) || 0;
-  const pct = v => Math.round(v) + '%';
   const nom = () => typeof FE !== 'undefined' && !!(FE.display && FE.display.isNominal());
   const lensWords = () => nom() ? 'future money' : 'today’s money';
   const lifeExp = () => num(state.lifeExp) || 90;
   const ageTxt = a => (Math.round(a * 10) / 10).toString();
   const plural = (n, one, many) => n === 1 ? one : many;
-  // "Nov 2026 to Mar 2027" when the months follow each other, else a short list.
-  const monthSpan = ms => {
-    const idx = ms.map(m => { const [y, mo] = m.key.split('-').map(Number); return y * 12 + mo; });
-    const run = idx.every((v, i) => !i || v === idx[i - 1] + 1);
-    if(run) return `${NLP.monthLabel(ms[0].key)} to ${NLP.monthLabel(ms[ms.length - 1].key)}`;
-    const n = ms.map(m => NLP.monthShort(m.key));
-    return n.length > 4 ? n.slice(0, 3).join(', ') + ` and ${n.length - 3} more` : listWords(n);
-  };
+  // "a, b and c".
   const listWords = arr => arr.length <= 1 ? (arr[0] || '') : arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1];
 
   // ── Money over your life: accumulation joined to the retirement sim ──────

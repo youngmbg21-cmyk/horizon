@@ -558,7 +558,7 @@
     read:t => { const d = read(t); if(d && (d.kind === 'chapter' || d.kind === 'guide')) d.title = (BOOK()[d.task] || TASK[d.task] || {}).title || TASK[d.task].label; return d; }, placeName, PLACES, TASKS, press, openBook, guide:id => guide(id), next, stop:() => stopGuide(),
     go(id){ const t = TASK[id], p = PLACES.find(x => x.id === id); const pl = t ? t.place : p; if(!pl) return; const r = land(pl); if(r.blocked === 'setup'){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); save(); NLP.refreshPanel(); } },
     guideState:() => G ? { id:G.id, i:G.i, n:G.steps.length, step:G.steps[G.i] && G.steps[G.i].t, target:!!G.el } : null,
-    guideSteps, findTarget, placeName, misses,
+    guideSteps, findTarget, misses,
     missesHtml(){ const m = misses(); if(!m.length) return '<div class="nls-val">None yet</div><p class="nl-cs">When Horizon cannot place what you typed, the words are kept here for 90 days, so the task list can learn them.</p>';
       const top = {}; m.forEach(x => { const k = fold(x.t).trim(); top[k] = (top[k] || 0) + 1; });
       const list = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 8);

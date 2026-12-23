@@ -426,17 +426,6 @@ Amounts the person says are in ${state.currency || 'SEK'}.`;
   const seg = (key, opts) => `<span class="nl-seg" role="group" aria-label="${H(SET[key].label)}">${opts.map(o => `<button type="button" aria-pressed="${SET[key].get() === o[0]}" onclick="nlSettingSet('${key}','${o[0]}')">${H(o[1])}</button>`).join('')}</span>`;
   const row = (id, label, valueHtml, act, cls) => `<div class="nl-field nls-row${cls ? ' ' + cls : ''}" id="nlst-row-${id}"><span class="lb">${H(label)}</span><div class="v">${valueHtml}</div><div class="a">${act || ''}</div></div>`;
   const det = t => `<div class="nls-det">${t}</div>`;
-  function aboutSummary(){
-    const p = prof(), bits = [];
-    if(state.userName) bits.push(H(state.userName));
-    if(state.citizenship) bits.push(H(countryName(state.citizenship)) + ' citizen');
-    if(state.homeBase) bits.push('lives in ' + H(countryName(state.homeBase)));
-    if(p.maritalStatus) bits.push(H(maritalLabel(p.maritalStatus)));
-    if(state.currentAge) bits.push('age ' + H(state.currentAge));
-    if(state.partner && (state.partner.name || state.partner.birthDate)) bits.push('partner ' + H(state.partner.name || '') + (window.hzAgeFromDate && hzAgeFromDate(state.partner.birthDate) != null ? ' (' + hzAgeFromDate(state.partner.birthDate) + ')' : ''));
-    if(state.hasChildren === false) bits.push('no children'); else if(Array.isArray(state.children) && state.children.length) bits.push(state.children.length === 1 ? '1 child' : state.children.length + ' children');
-    return bits.join(' · ');
-  }
   const keyOk = () => !!(state.aiKeys && state.aiKeys.claude);
   function syncInfo(){
     const s = state.sync || {};

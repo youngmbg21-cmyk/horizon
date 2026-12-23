@@ -88,7 +88,7 @@
       const d = { id:X.id('d'), at:Date.now(), what, why, snap:{ pct:X.figNow().pct } };
       list().unshift(d);
       const u = U(); u.decNew = false; u.chosen = d.id; w.removeAttribute('id'); if(y) y.removeAttribute('id');
-      save(); NLP.toast('Decision kept');
+      save(); NLP.renderPage(P); NLP.toast('Decision kept');
     },
     pick(id){ const u = U(); u.chosen = String(id); NLP.renderPage(P); const r = document.querySelector(`#panel-${P} [data-nl-row="${CSS.escape(String(id))}"]`); if(r) r.scrollIntoView({ block:'nearest' }); },
     open(id){ const u = U(); u.chosen = String(id); u.decOpen = String(u.decOpen) === String(id) ? null : String(id); u.decNew = false; if(state.activePanel !== P) NLP.view(P, 'decisions', true); else NLP.renderPage(P); focus('nld-why'); },
@@ -96,7 +96,7 @@
     saveWhy(id){
       const d = byId(id), i = document.getElementById('nld-why'); if(!d || !i) return;
       d.why = i.value.replace(/\s+/g, ' ').trim(); d.keptAt = Date.now(); d.snap = { pct:X.figNow().pct };
-      i.removeAttribute('id'); U().decOpen = null; save(); NLP.toast(d.why ? 'Reason saved' : 'Reason cleared');
+      i.removeAttribute('id'); U().decOpen = null; save(); NLP.renderPage(P); NLP.toast(d.why ? 'Reason saved' : 'Reason cleared');
     },
     keep(id){ const d = byId(id); if(!d) return; d.keptAt = Date.now(); d.snap = { pct:X.figNow().pct }; save(); NLP.toast('Decision kept. Horizon asks again only if the plan moves.'); },
     never(id){ const d = byId(id); if(!d) return; d.mode = d.mode === 'never' ? null : 'never'; save(); },

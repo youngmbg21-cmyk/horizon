@@ -25,7 +25,7 @@ Every design question is answered by drawing the same part of the page four ways
 |---|---|---|
 | **The SAP way** | White header band, labelled filters, a quiet list, details in a side panel | Dense admin data; people who want every control labelled |
 | **The Legora way** | Nothing boxed, one quiet list; each fact shows where it was read (number + quoted words); work answered in its row; one ask box; tabs and chips | Careful reading of documents |
-| **The Stripe way** | A calm table, numbers right-aligned, status a soft badge, "+ filter" chips, tabs with counts, white space, ONE accent; side panel with a small graphic and a timeline; figure cards ONLY on a "how are we doing?" page | Fast scanning of many records |
+| **The Stripe way** | A calm table, numbers right-aligned, status a soft badge, "+ filter" chips, tabs with counts, white space, ONE accent; side panel with a small graphic and a timeline; number cards at the top of a page that has key numbers (section 3a) | Fast scanning of many records |
 | **The Legora + Stripe way** | Stripe's frame with Legora's reading: each row carries the source's own words and their reference, work answered in the row, one ask box | The default. Usually the recommendation |
 
 Every new page is drawn with L+S among its options.
@@ -42,10 +42,12 @@ From top to bottom, every list or work page has the same parts, in this order:
    wears the filter colour. A tab with 0 is hidden unless it is the chosen one.
 4. **Filter chips** on one line: `+ Status`, `+ Owner`, `+ Date`. An applied filter is shown in colour. A
    filter value with no rows behind it is never listed.
-5. **ONE table** (or one quiet list). Columns, left to right: a small number or mark column · the name (ink,
+5. **Number cards, always on top.** A page with key numbers shows them right under the head, before
+   everything else (section 3a). Never at the bottom.
+6. **ONE table** (or one quiet list). Columns, left to right: a small number or mark column · the name (ink,
    the one bold thing in the row) · one grey detail line (often the source's own words in quotes) · a soft
    status badge · right-aligned numbers. No buttons on the row. A long name takes two lines then "…".
-6. **The side panel** (right): shows the CHOSEN row. A press on a row CHOOSES it (the panel fills); a second
+7. **The side panel** (right): shows the CHOSEN row. A press on a row CHOOSES it (the panel fills); a second
    press OPENS it. Esc lets go.
 
 The side panel always has the same five parts, top to bottom:
@@ -56,6 +58,23 @@ The side panel always has the same five parts, top to bottom:
 4. **ONE black button** — the single next step. One filled button per area, ever.
 5. **Small print + the ask box** — at the very foot: a line of green text links (short words, one row,
    never wrapped; what does not fit is left out), then the assistant's ask box, always last.
+
+### 3a. Number cards, colour and symbols
+
+- Three or four cards in one row, right under the head: a small symbol in a soft round field, a label, the
+  number in serif, a few words of meaning, and one tiny picture (a bar, parts, or a line).
+- A card is a door: a press opens the page behind the number.
+- No big amounts of money as the number: a share, a count, an age or a month. Amounts belong in the words or the table.
+- Each page has one symbol in its head; each kind of row has its own. The soft field carries the meaning:
+  green good, amber care, red short, blue planned, violet later, grey neutral. A symbol never stands alone: words always say the same.
+- The symbols are the picture set in `nl/marks.js`, never the device's own emoji.
+
+### 3b. The four doors
+
+- The bar has four places: Today, Money, Future, Papers. Settings is one word at the right, and one menu
+  holds how money is shown. A new page goes behind one of these doors, never beside them.
+- A door has at most four tabs. A smaller view sits under its tab, reached by a link, with a way back.
+- One cause, one warning: several problems with the same cause share one row.
 
 A panel is NEVER EMPTY: when nothing is chosen it shows an overview of the page (what's next, read from the
 data).
@@ -165,6 +184,7 @@ column disappears for people without the right to see it, leaving no gap.
 ## 9. A one-glance checklist for any new or changed screen
 
 - [ ] One head row: title · tabs with counts · actions at the right. No sentence, no banner.
+- [ ] Key numbers? Then the number cards are at the top, right under the head.
 - [ ] One table or quiet list; row = mark · name · grey detail (source words in serif quotes) · soft badge.
 - [ ] Row press chooses, second press opens; chosen row light green.
 - [ ] Side panel: headline · small graphic · groups of door rows · ONE black button · links + ask box at foot.

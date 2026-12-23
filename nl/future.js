@@ -650,10 +650,6 @@
   }
   setTimeout(() => { try { nwSnapshot(); } catch(_){} }, 3000);
   // The entry to compare with: the earliest one in the last 12 months, before this month.
-  function nwBase(){
-    const h = nwHist(), cut = ymOf(new Date(new Date().getFullYear(), new Date().getMonth() - 12, 1)), cur = ymOf(new Date());
-    return h.find(e => e.m >= cut && e.m < cur) || null;
-  }
   function nwChart(w, h, hist){
     const pts = hist.map((e, i) => [i, +e.total]);
     const lo = Math.min(0, ...pts.map(p => p[1])), hi = Math.max(1, ...pts.map(p => p[1]));
@@ -808,7 +804,6 @@
   // Whose is it? Used when one of you dies: that person's pensions stop and
   // nothing more is paid into their accounts. Joint accounts carry on.
   const youName = () => String(state.userName || '').trim() || 'You';
-  const whoWord = o => o === 'spouse' ? 'Your partner' : o === 'joint' ? 'Both of you' : youName();
   function whoRow(a, joint){
     const cur = a.owner === 'spouse' ? 'spouse' : a.owner === 'joint' && joint ? 'joint' : a.owner === 'me' ? 'me' : '';
     const opts = [['me', youName()], ['spouse', 'Your partner']].concat(joint ? [['joint', 'Both']] : []);

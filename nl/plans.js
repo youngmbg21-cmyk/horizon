@@ -97,9 +97,15 @@
   }
   const COLS = 4;   // the widest table here; a row that opens spans it
   function pendingFor(tr){ return NLP.pendingChanges().filter(c => c.kind === 'set_trip_cost' && c.trip === tr.name); }
+  // "May to Aug 2026": the first and last month with a cost.
+  function spanWords(tr){
+    const ks = (tr.expenses || []).map(e => String(e.date || '').slice(0, 7)).filter(k => /^\d{4}-\d{2}$/.test(k)).sort(), a = ks[0], z = ks[ks.length - 1];
+    if(!a) return '';
+    return a === z ? NLP.monthLabel(a) : `${a.slice(0, 4) === z.slice(0, 4) ? NLP.monthShort(a) : NLP.monthLabel(a)} to ${NLP.monthLabel(z)}`;
+  }
   function tripRow(tr, ff){
     const st = S(), s = tripStatus(tr, ff), pend = pendingFor(tr);
-    const range = typeof _tripMonthRange === 'function' ? _tripMonthRange(tr) : '';
+    const range = spanWords(tr);
     let extra = '';
     pend.forEach(c => {
       const ex = (tr.expenses || []).find(x => x.name === c.cost);
@@ -167,7 +173,6 @@
   // ── Places ───────────────────────────────────────────────────────────
   const VERDICT = { feasible:{ text:'Fits', kind:'green', cls:'ok' }, conditional:{ text:'Tight', kind:'amber', cls:'tight' }, infeasible:{ text:'Doesn’t fit', kind:'ruby', cls:'no' } };
   const places = () => (typeof retirePlaces === 'function' ? retirePlaces() : []).map(scoreLocation);
-  const placeById = id => places().find(p => String(p.id) === String(id)) || null;
   const deepDiveOf = id => ((typeof state !== 'undefined' && state.vault) || []).find(v => v && v.type === 'deepdive' && v.locationId === id) || null;
   const isRunning = id => { try { return typeof _runningAnalysis !== 'undefined' && _runningAnalysis.has(id); } catch(_){ return false; } };
   const pct = x => Math.round(x * 100);
