@@ -253,7 +253,7 @@
     // The one next step.
     const cmpOK = window.NLC && e.changed.every(k => ['baseSavings','retirementAge','retirementScenario'].includes(k)) && !retSame;
     const button = retSame ? { label:'See the next 12 months', onclick:"NLX.go('nl-money','forecast')" }
-      : cmpOK ? { label:'Compare with before', onclick:'NLXE.compare()' } : { label:'See it on Runway', onclick:"NLX.go('nl-future','runway')" };
+      : cmpOK ? { label:'Compare with before', onclick:'NLXE.compare()' } : { label:'See your retirement', onclick:"NLX.go('nl-future','runway')" };
     const links = [];
     const u = typeof window.nlUndoState === 'function' ? window.nlUndoState() : { ok:false }, h0 = ((state.nl && state.nl.history) || [])[0];
     if(u.ok && h0 && h0.at === e.histAt && h0.at >= e.at - 5 * 60 * 1000) links.push({ label:'Undo', short:'Undo', onclick:'nlUndo()' });
@@ -263,6 +263,7 @@
 
   window.NLXE = {
     // Shown while the person stays where the change was made.
+    follow(){ if(cur && cur.ctx) cur.ctx = ctxNow(); },
     active(){ if(!cur || isOff() || !NLP.isOn()) return false; if(document.getElementById('nlm-amt')) return false; if(!sameCtx(cur.ctx, ctxNow())){ cur = null; return false; } return true; },
     overview(){ try { return overview(); } catch(err){ console.warn('[nl] explain', err); cur = null; return null; } },
     // What a change would do, before it is saved: mutate(state) on a copy.

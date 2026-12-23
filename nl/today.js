@@ -1,9 +1,11 @@
 /* ══ NEW LOOK (L+S) · Today ═════════════════════════════════════════════════
-   "How are we doing": four status cards, money over your life (with what-ifs
-   drawn dashed, never saved), the next 12 months and the Fun Fund.
-   "Needs you": what waits for the person, read from their real data.
-   Every number comes from the app's own engine (getProjection,
-   FE.retirement.numbers, get12Months, getLifeWallData). New look only.     */
+   One page: the number cards, one list of what needs you (most important
+   first: the plan's own checks, what is new this week, reminders) and the
+   Fun Fund for the next 12 months. Press a row and the side panel says why
+   and offers the way out. "Write a full review" opens nl/review.js.
+   Also here: the money-over-your-life chart (NLP.life), drawn on
+   Future · Retirement, and the assistant's show_what_if.
+   Every number comes from the app's own engine. New look only.             */
 (function(){
   'use strict';
   if(!window.NLP) return;
@@ -153,8 +155,8 @@
   const GO = {
     pending:() => { if(typeof window.nlFlip === 'function') window.nlFlip('chat'); },
     short:() => goTab('nl-money', 'forecast'), trips:() => goTab('nl-plans', 'trips'),
-    runout:() => goTab('nl-future', 'runway'), pension:() => goTab('nl-future', 'accounts'), profile:() => NLP.go('nl-yourplan'),
-    rates:() => { NLP.ui('nl-settings').tab = 'general'; NLP.go('nl-settings'); setTimeout(() => document.getElementById('nlst-row-rates')?.scrollIntoView({ block:'center' }), 80); },
+    runout:() => goTab('nl-future', 'runway'), pension:() => { goTab('nl-future', 'accounts'); if(window.NLMP) NLMP.start(); }, profile:() => NLP.go('nl-yourplan'),
+    rates:() => nlSettingsOpen('rates'),
   };
   function needs(d){
     const out = [];
@@ -165,25 +167,21 @@
       why:'Horizon prepared these. Nothing changes until you press Apply.',
       badge:{ text:'Waiting for you', kind:'amber' }, act:'See them in the conversation', go:"NLP.today.go('pending')",
     });
-    if(d.short.length){
-      const first = d.short[0], low = d.short.reduce((a, m) => num(m.funFund) < num(a.funFund) ? m : a, first);
-      const names = d.short.map(m => NLP.monthShort(m.key));
-      out.push({
-        id:'short', text:d.short.length === 1 ? `${NLP.monthLabel(first.key)} runs short` : `${d.short.length} months run short`,
-        detail:d.short.length === 1 ? `Fun Fund ends the month at ${NLP.money(first.funFund)}` : `${monthSpan(d.short)}; lowest ${NLP.money(low.funFund)} in ${NLP.monthLabel(low.key)}`,
-        why:d.short.length === 1 ? `The Fun Fund goes below zero in ${NLP.monthLabel(first.key)}.` : `The Fun Fund is below zero in ${d.short.length} of the next 12 months.`,
-        badge:{ text:'Needs you now', kind:'ruby' }, act:d.short.length === 1 ? `See why ${NLP.monthShort(first.key)} is short` : 'See the short months', go:"NLP.today.go('short')",
-      });
-    }
-    if(d.tripCause){
-      const names = d.noFit;
-      out.push({
-        id:'trips', text:names.length === 1 ? `${names[0]} doesn’t fit the next 12 months` : `${names.length} trips don’t fit the next 12 months`,
-        detail:names.length === 1 ? 'It takes the Fun Fund below zero. Plans › Trips shows ways to make it fit.' : `${listWords(names.slice(0, 3))}${names.length > 3 ? ' and more' : ''}. Plans › Trips shows ways to make them fit.`,
-        why:`${names.length === 1 ? 'This trip takes' : 'These trips take'} the Fun Fund below zero.`,
-        badge:{ text:'Needs you now', kind:'ruby' }, act:'See ways to make it fit', go:"NLP.today.go('trips')",
-      });
-    }
+    const fm = NLFX.model(), cause = fm.cause, names = fm.shorts.map(x => NLFX.monthLong(x.key));
+    if(fm.shorts.length) out.push({
+      id:'short', fix:true, text:cause ? `${cause.name} empties the Fun Fund` : names.length === 1 ? `${names[0]} runs short` : `${names.length} months run short`,
+      detail:cause ? `${names.length > 4 ? names.length + ' months' : NLFX.names(names)} ${plural(names.length, 'ends', 'end')} below zero because of it`
+        : `The Fun Fund ends ${names.length > 4 ? names.length + ' months' : NLFX.names(names)} below zero`,
+      why:'The Fun Fund pays for trips and extras. Below zero, the month costs more than you have.',
+      badge:{ text:'Needs you now', kind:'ruby' }, act:'See the ways to fix it', go:"NLP.today.go('short')",
+    });
+    const other = d.noFit.filter(x => !cause || x !== cause.name);
+    if(other.length) out.push({
+      id:'trips', text:other.length === 1 ? `${other[0]} doesn’t fit the next 12 months` : `${other.length} trips don’t fit the next 12 months`,
+      detail:other.length === 1 ? 'The Fun Fund cannot pay for it in time' : NLFX.names(other.slice(0, 3)) + (other.length > 3 ? ' and more' : ''),
+      why:'A smaller budget or a later month usually makes a trip fit.',
+      badge:{ text:'Doesn’t fit', kind:'ruby' }, act:'Open your trips', go:"NLP.today.go('trips')",
+    });
     const L = lifeExp();
     if(d.life.runout && d.life.runout < L){
       out.push({
@@ -211,10 +209,10 @@
       badge:{ text:'Waiting for you', kind:'amber' }, act:'Review the rates', go:"NLP.today.go('rates')",
     });
     if(typeof getPensionAssets === 'function' && !getPensionAssets().length) out.push({
-      id:'pension', text:'No pension added',
-      detail:'Your retirement counts only your savings and investments',
-      why:'A pension would lower what you take from savings each year.',
-      badge:{ text:'Missing', kind:'amber' }, act:'Add a pension in Future', go:"NLP.today.go('pension')",
+      id:'pension', text:'No pension is counted',
+      detail:'Retirement rests on savings alone',
+      why:'Your odds rest on savings alone. State and work pensions usually lift them.', head:'No pension is counted yet.',
+      badge:{ text:'Missing', kind:'amber' }, act:window.NLMP ? 'Bring in from minPension' : 'Add a pension', go:"NLP.today.go('pension')", also:[{ label:'Type it in yourself', onclick:'NLP.today.penForm()' }],
     });
     return out;
   }
@@ -240,20 +238,20 @@
     // 1. Last month's bank file (clears by itself once a file covers that month).
     const txs = Array.isArray(state.transactions) ? state.transactions : [];
     if(!txs.some(t => String(t.date || '').slice(0, 7) === prevKey))
-      add('bank', { period:prevKey, text:`Add ${prev.toLocaleDateString('en-GB', { month:'long' })}’s bank file`, detail:'So the Money plan can compare your plan with what really went out', why:'Each month, Horizon compares your plan with the bank.', badge:{ text:'Due', kind:'amber' }, act:'Add a bank file', run:() => goTab('nl-money', 'bank') });
+      add('bank', { period:prevKey, text:`${prev.toLocaleDateString('en-GB', { month:'long' })}’s bank file`, detail:'So Money can compare plan and bank', head:`${prev.toLocaleDateString('en-GB', { month:'long' })}’s bank file is not in yet.`, why:'With it, each line shows what the bank really took. Until then Money shows your plan only.', badge:{ text:'Due', kind:'amber' }, act:'Add a bank file', run:() => { goTab('nl-money', 'bank'); if(window.NLM) NLM.pickFile(); } });
     // 2. A copy saved as a file in the last month (clears by itself after a download).
     const lf = Date.parse((typeof window.nlAutoInfo === 'function' && window.nlAutoInfo().lastFile) || '');
     if(!lf || Date.now() - lf > 30 * 864e5)
-      add('backup', { period:ymKey(now), text:'Save a backup file', detail:lf ? 'No file saved in the last month' : 'No file saved yet; copies in this browser go if it is cleared', why:'A file kept somewhere safe survives a cleared browser or a lost computer.', badge:{ text:'Due', kind:'amber' }, act:'Download a copy', run:() => { if(typeof exportSlice === 'function') exportSlice('all'); } });
+      add('backup', { period:ymKey(now), text:'Save a backup file', detail:lf ? 'No file saved in the last month' : 'No file saved yet', head:'Your plan is only in this browser.', why:'If the browser is cleared, the copies go too. One file a month is enough.', badge:{ text:'Due', kind:'amber' }, act:'Save a backup file', run:() => { if(typeof exportSlice === 'function') exportSlice('all'); } });
     // 3. Trip costs due in the next 14 days.
     (state.trips || []).forEach(t => (t.expenses || []).forEach(e => {
       const d = Date.parse(e.date || ''); if(!d) return;
       const days = Math.ceil((d - Date.now()) / 864e5); if(days < 0 || days > 14) return;
-      add('trip', { sub:String(t.id) + ':' + String(e.id || e.name), period:String(e.date), text:`${t.name}: ${e.name}, ${NLP.money(e.amount)}`, detail:`Due ${new Date(d).toLocaleDateString('en-GB', { day:'numeric', month:'short' })}, from Plans › Trips`, why:'A trip cost is coming up soon.', badge:{ text:days === 0 ? 'Today' : `In ${days} ${plural(days, 'day', 'days')}`, kind:'steel' }, act:'Open the trip', run:() => { goTab('nl-plans', 'trips'); setTimeout(() => { if(window.NLPplans && NLPplans.choose) NLPplans.choose(t.id); }, 80); } });
+      add('trip', { sub:String(t.id) + ':' + String(e.id || e.name), period:String(e.date), text:`${t.name}: ${e.name}, ${NLP.money(e.amount)}`, detail:`Due ${new Date(d).toLocaleDateString('en-GB', { day:'numeric', month:'short' })}, from your trips`, why:'A trip cost is coming up soon.', badge:{ text:days === 0 ? 'Today' : `In ${days} ${plural(days, 'day', 'days')}`, kind:'steel' }, act:'Open the trip', run:() => { goTab('nl-plans', 'trips'); setTimeout(() => { if(window.NLPplans && NLPplans.choose) NLPplans.choose(t.id); }, 80); } });
     }));
     // 4. Pensions: each April, when the yearly statements arrive.
     if(now.getMonth() === 3)
-      add('pension', { period:yr, text:'Check your pensions', detail:'The yearly statements have arrived. Update the amounts on Future › Accounts', why:'Pension amounts change every year.', badge:{ text:'Due', kind:'amber' }, act:'Open Future › Accounts', run:() => goTab('nl-future', 'accounts') });
+      add('pension', { period:yr, text:'Check your pensions', detail:'The yearly statements have arrived. Update the amounts under Accounts', why:'Pension amounts change every year.', badge:{ text:'Due', kind:'amber' }, act:'Open your accounts', run:() => goTab('nl-future', 'accounts') });
     // 5. Tax return: from 15 March to the early-May deadline.
     const md = (now.getMonth() + 1) * 100 + now.getDate();
     if(md >= 315 && md <= 504)
@@ -269,8 +267,6 @@
     });
     return out;
   }
-  // What a reminder looks like in its row: its action, Done, Later, Not for us.
-  const remLinks = it => `<span class="nl-inrow">${NLP.link(it.act, `NLP.today.remAct('${it.id}')`)}${NLP.link('Done', `NLP.today.remDone('${it.id}')`)}${NLP.link('Later', `NLP.today.remLater('${it.id}')`)}${NLP.link('Not for us', `NLP.today.remOff('${it.type}')`)}</span>`;
   // The year at a glance for the side panel.
   function remYear(){
     const r = RS(), m = new Date().getMonth();
@@ -287,32 +283,6 @@
       .filter(x => x[1] > now).sort((a, b) => a[1] - b[1]).slice(0, 2);
     return list.map(x => ({ text:H(x[2]), badge:{ text:x[1].toLocaleDateString('en-GB', x[0] === 'tax' ? { day:'numeric', month:'short' } : { month:'long' }), kind:'grey' } }));
   }
-  // ── Figure cards: status, not big money ────────────────────────────────
-  function figureCards(m){
-    const L = lifeExp(), r = m.life;
-    const vWords = { wellFunded:'Well funded', fullyFunded:'Fully funded', borderline:'Nearly funded', atRisk:'At risk', underfunded:'Underfunded' }[r.verdictKey] || r.verdict;
-    const cov = Math.min(100, r.coverage);
-    const covKind = cov >= 100 ? 'green' : cov >= 90 ? 'amber' : 'ruby';
-    const lasts = r.runout && r.runout < L ? `Until ${r.runout}` : `Past ${L}`;
-    const lastsB = !r.runout || r.runout >= L ? NLP.badge('Never runs out', 'green') : NLP.badge(`${L - r.runout} ${plural(L - r.runout, 'year', 'years')} short`, L - r.runout <= 3 ? 'amber' : 'ruby');
-    const sp = Math.round(m.savePct);
-    const spB = m.ti12 <= 0 ? NLP.badge('No income yet', 'grey') : sp >= 20 ? NLP.badge('Strong', 'green') : sp >= 10 ? NLP.badge('Fair', 'amber') : NLP.badge('Low', 'ruby');
-    const wallB = m.red ? NLP.badge(`${m.red} red`, 'ruby') : m.amber ? NLP.badge(`${m.amber} amber`, 'amber') : NLP.badge('All green', 'green');
-    const card = (label, value, badge, title) => `<div title="${H(title || '')}"><span>${H(label)}</span><b>${H(value)}</b>${badge}</div>`;
-    if(r.verdictKey === 'empty') return `<div class="nl-fcards tdy-fc">${
-      card(`Retire at ${state.retirementAge}`, 'Not set yet', NLP.badge('Add retirement costs', 'amber'), 'Add what you will spend in retirement, in Future') +
-      card('Your money lasts', '—', NLP.badge('Not worked out', 'grey'), 'Worked out once retirement costs are added') +
-      card('Saving each month', m.ti12 > 0 ? `${sp}% of income` : '—', spB, 'Savings as a share of income, next 12 months') +
-      card('Life wall', '—', NLP.badge('Not worked out', 'grey'), 'Worked out once retirement costs are added')
-    }</div>`;
-    return `<div class="nl-fcards tdy-fc">${
-      card(`Retire at ${state.retirementAge}`, vWords, NLP.badge(`${pct(cov)} covered`, covKind), 'Share of retirement years your income covers, to age ' + L) +
-      card('Your money lasts', lasts, lastsB, r.runout ? `Savings are used up at about ${r.runout}` : `Savings last beyond ${L}`) +
-      card('Saving each month', m.ti12 > 0 ? `${sp}% of income` : '—', spB, 'Savings as a share of income, next 12 months') +
-      card('Life wall', `${m.green} of ${m.bricks.length} green`, wallB, 'Each brick is 2 years of your life')
-    }</div>`;
-  }
-
   // ── Chart: money over your life ────────────────────────────────────────
   function lifeChart(m, alt){
     const r = m.life;
@@ -384,206 +354,72 @@
     return `${grow}, and still holds ${NLP.moneyShort(r.atEnd)} at ${r.L}.`;
   }
 
-  // ── Chart: next 12 months ──────────────────────────────────────────────
-  function nextChart(m){
-    return (w, h) => {
-      const ms = m.months;
-      const tops = ms.map(x => Math.max(num(x.pureIncome), num(x.pureExpenses) + num(x.savings)));
-      const lows = ms.map(x => Math.min(0, num(x.funFund)));
-      const T = NLP.ticks(Math.min(0, ...lows), Math.max(1, ...tops), 3, v => v === 0 ? '0' : NLP.moneyShort(v));
-      const every = w < 420 ? 2 : 1;
-      return NLP.chart({ w, h, x:[0, 12], y:[T.min, T.max], pad:{ l:52, r:8, t:10, b:24 }, yt:T.ticks, label:'Next 12 months',
-        hover:{ n:ms.length, x:i => i + .5, title:i => NLP.monthLabel(ms[i].key),
-          rows:i => [{ name:'Comes in', value:NLP.money(num(ms[i].pureIncome)), color:'transparent' }, { name:'Costs', value:NLP.money(num(ms[i].pureExpenses)), color:'#C9CED8' }, { name:'Saved', value:NLP.money(num(ms[i].savings)), color:'var(--nl-accent)' }, { name:num(ms[i].funFund) < 0 ? 'Short by' : 'Fun Fund', value:NLP.money(num(ms[i].funFund) < 0 ? -num(ms[i].funFund) : num(ms[i].pureFunFund)), color:num(ms[i].funFund) < 0 ? '#E3A89F' : '#9FD2BF' }] },
-        draw:({ sx, sy }) => {
-          const bw = (sx(1) - sx(0)) * .62;
-          let s = '';
-          ms.forEach((x, i) => {
-            const cx = sx(i + .5), x0 = cx - bw / 2, c = num(x.pureExpenses), sv = num(x.savings), f = num(x.pureFunFund);
-            const rect = (y1, y2, cls) => { const a = sy(Math.max(y1, y2)), b = sy(Math.min(y1, y2)); return b - a > 0.2 ? `<rect x="${x0.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${(b - a).toFixed(1)}" class="${cls}"/>` : ''; };
-            s += rect(0, c, 'tdy-cost') + rect(c, c + sv, 'tdy-save');
-            if(f > 0) s += rect(c + sv, c + sv + f, 'tdy-fun');
-            const short = num(x.funFund) < 0;
-            if(short){ const a = sy(0), b = Math.max(a + 3, sy(num(x.funFund))); s += `<rect x="${x0.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${(b - a).toFixed(1)}" class="tdy-short"><title>${H(NLP.monthLabel(x.key))}: short by ${H(NLP.money(-x.funFund))}</title></rect>`; }
-            if(i % every === 0 || short) s += `<text x="${cx.toFixed(1)}" y="${h - 6}" text-anchor="middle"${short ? ' class="rb"' : ''}>${H(NLP.monthShort(x.key))}</text>`;
-          });
-          if(T.min < 0) s += `<line x1="${sx(0)}" x2="${sx(12)}" y1="${sy(0).toFixed(1)}" y2="${sy(0).toFixed(1)}" class="tdy-zero"/>`;
-          return s;
-        } });
-    };
-  }
-  function nextTitle(m){
-    const n = m.short.length;
-    if(!n) return 'Next 12 months: every month covers costs, saving and fun.';
-    if(n === 1) return `Next 12 months: only ${NLP.monthLabel(m.short[0].key).replace(/ \d{4}$/, '')} is short.`;
-    return `Next 12 months: ${n} months run short.`;
-  }
-
-  // ── Chart: Fun Fund running balance with trips ─────────────────────────
-  function funChart(m){
-    return (w, h) => {
-      const ms = m.months, run = m.run, sav = savRun(m);
-      const T = NLP.ticks(Math.min(0, ...run), Math.max(1, ...run, ...sav), 3, v => v === 0 ? '0' : NLP.moneyShort(v));
-      const every = w < 420 ? 2 : 1;
-      const xt = ms.map((x, i) => [i, NLP.monthShort(x.key)]).filter((_, i) => i % every === 0);
-      return NLP.chart({ w, h, x:[0, 11], y:[T.min, T.max], pad:{ l:52, r:18, t:12, b:24 }, yt:T.ticks, xt, label:'Fun Fund balance',
-        hover:{ n:ms.length, x:i => i, title:i => NLP.monthLabel(ms[i].key),
-          rows:i => { const t = m.trips.filter(q => q.key === ms[i].key); return [{ name:'Fun Fund balance', value:NLP.money(run[i]), color:'var(--nl-accent)' }, { name:'Savings so far', value:NLP.money(sav[i]), color:'#48639A' }].concat(t.length ? [{ name:'Trip: ' + t.map(q => q.trip).join(', '), value:NLP.money(t.reduce((a, q) => a + q.amount, 0)), color:'#C9A56A' }] : []); },
-          y:i => [{ v:run[i], color:'var(--nl-accent)' }, { v:sav[i], color:'#48639A' }] },
-        draw:({ sx, sy, line, area }) => {
-          const pts = run.map((v, i) => [i, v]);
-          let s = `<line x1="${sx(0)}" x2="${sx(11)}" y1="${sy(0).toFixed(1)}" y2="${sy(0).toFixed(1)}" class="tdy-zero"/>`;
-          if(Math.min(...run) < 0) s += `<path d="${area(run.map((v, i) => [i, Math.min(0, v)]), 0)}" class="tdy-neg"/>`;
-          s += `<path d="${line(pts)}" class="tdy-line"/>`;
-          // Savings adding up over the same months.
-          s += `<path d="${line(sav.map((v, i) => [i, v]))}" class="tdy-sav"/>`;
-          s += `<circle cx="${sx(11).toFixed(1)}" cy="${sy(sav[11]).toFixed(1)}" r="3.5" class="tdy-sav-dot"/>`;
-          s += `<text class="lab" x="${(sx(11) - 8).toFixed(1)}" y="${Math.max(12, sy(sav[11]) - 9).toFixed(1)}" text-anchor="end">Saved ${H(NLP.moneyShort(sav[11]))} by ${H(NLP.monthShort(ms[11].key))}</text>`;
-          // Trip costs: a steel mark on the month they are paid.
-          const byMonth = {};
-          m.trips.forEach(t => { (byMonth[t.key] = byMonth[t.key] || []).push(t); });
-          ms.forEach((x, i) => {
-            const list = byMonth[x.key]; if(!list) return;
-            const tot = list.reduce((a, t) => a + t.amount, 0);
-            s += `<circle cx="${sx(i).toFixed(1)}" cy="${sy(run[i]).toFixed(1)}" r="3.5" class="tdy-trip"><title>${H(list.map(t => t.trip + (t.name ? ' · ' + t.name : '')).join(', '))}: ${H(NLP.money(tot))}</title></circle>`;
-          });
-          const lo = run.indexOf(Math.min(...run));
-          const loTrip = byMonth[ms[lo].key];
-          const loTxt = `${loTrip ? H(loTrip[0].trip) + ', ' : 'Lowest, '}${H(NLP.moneyShort(run[lo]))}`;
-          const left = sx(lo) > w * .6;
-          s += `<circle cx="${sx(lo).toFixed(1)}" cy="${sy(run[lo]).toFixed(1)}" r="4" class="${run[lo] < 0 ? 'tdy-dot-rb' : 'tdy-dot'}"/>`;
-          s += `<text class="lab${run[lo] < 0 ? ' rb' : ''}" x="${(sx(lo) + (left ? -8 : 8)).toFixed(1)}" y="${Math.min(h - 30, sy(run[lo]) + 16).toFixed(1)}" text-anchor="${left ? 'end' : 'start'}">${loTxt}</text>`;
-          const funY = Math.abs(sy(run[11]) - sy(sav[11])) < 18 ? sy(run[11]) + 18 : Math.max(12, sy(run[11]) - 9);
-          if(lo !== 11 && Math.abs(sx(11) - sx(lo)) > 90) s += `<text class="lab" x="${sx(11).toFixed(1)}" y="${funY.toFixed(1)}" text-anchor="end">${H(NLP.moneyShort(run[11]))} in ${H(NLP.monthShort(ms[11].key))}</text>`;
-          return s;
-        } });
-    };
-  }
-  // What you save, month by month, added up over the next 12 months.
-  function savRun(m){ let c = 0; return m.months.map(x => (c += num(x.savings))); }
-  function funTitle(m){
-    const run = m.run, neg = run.map((v, i) => v < 0 ? i : -1).filter(i => i >= 0);
-    if(!neg.length){
-      const lo = run.indexOf(Math.min(...run));
-      return m.trips.length ? `Fun Fund pays for your trips and stays above zero, lowest in ${NLP.monthShort(m.months[lo].key)}.` : 'Fun Fund stays above zero all year.';
-    }
-    const first = NLP.monthShort(m.months[neg[0]].key);
-    if(run[11] < 0) return `Fun Fund goes below zero in ${first} and stays there.`;
-    const back = run.findIndex((v, i) => i > neg[neg.length - 1] && v >= 0);
-    return `Fun Fund dips below zero in ${first}, then recovers${back > 0 ? ' by ' + NLP.monthShort(m.months[back].key) : ''}.`;
-  }
-
   // ── The page ───────────────────────────────────────────────────────────
+  // One list. What is new this week (nl/x-week.js) joins it, unless the list already says it.
+  const TONE = { ruby:0, amber:1, steel:2, green:2, grey:2 };
+  function listOf(m){
+    const week = window.NLX && NLX.weekItems ? NLX.weekItems() : [];
+    const all = m.items.concat(week);
+    return all.map((it, i) => ({ it, i })).sort((a, b) => ((a.it.id === 'pending' ? -1 : TONE[a.it.badge.kind] ?? 2) - (b.it.id === 'pending' ? -1 : TONE[b.it.badge.kind] ?? 2)) || a.i - b.i).map(x => x.it);
+  }
+  const actOf = it => it.go || (it.rem ? `NLP.today.remAct('${it.id}')` : '');
   function render(host){
-    const m = model(), ui = st(), tab = ui.tab === 'needs' ? 'needs' : ui.tab === 'review' && NLP.review ? 'review' : 'how';
-    const wi = activeWI(), alt = wi ? { w:wi, life:runWhatIf(wi.kind, wi.val) } : null;
-    const isNom = nom();
-    const sw = `<div class="nl-seg" role="group" aria-label="Show money as"><button type="button" aria-pressed="${!isNom}" onclick="NLP.today.mode('real')" title="Takes out ${H(state.inflationRate)}% inflation a year">Today’s money</button><button type="button" aria-pressed="${isNom}" onclick="NLP.today.mode('nominal')" title="The amounts as they will read in the future">Future money</button></div>`;
-    let body = '';
-    if(tab === 'how'){
-      const r = m.life;
-      const chips = Object.keys(WI).map(k => {
-        const on = wi && wi.kind === k, v = on ? wi.val : WI[k].dflt;
-        if(k === 'retire_earlier' && !retireEarlierPossible()) return `<button type="button" class="nl-chip" disabled title="You are already at or near your retirement age">${H(WI[k].chip(v))}</button>`;
-        return `<button type="button" class="nl-chip${on ? ' on' : ''}" aria-pressed="${!!on}" onclick="NLP.today.wi('${k}')">${on ? '' : '+ '}${H(WI[k].chip(v))}${on ? ' ×' : ''}</button>`;
-      }).join('') + `<button type="button" class="nl-chip" onclick="NLP.today.askOwn()">+ Ask your own</button>`;
-      const legend = NLP.legend([{ label:'Your plan', color:'var(--nl-accent)' }].concat(alt ? [{ label:`What if ${WI[alt.w.kind].short(alt.w.val)} (prepared by Horizon, not saved)`, dash:true }] : []).concat([{ label:'Retired', color:'var(--tdy-amber-bg)' }]));
-      body = figureCards(m) +
-        NLP.card(lifeTitle(r), `Everything you own, age ${r.cur} to ${r.L}, in ${lensWords()}. Estimate.`,
-          NLP.chartBox(lifeChart(m, alt), 250, 'Money over your life') + legend +
-          `<div class="tdy-wif"><span>What if:</span>${chips}</div>`) +
-        `<div class="nl-two tdy-two">` +
-          NLP.card(nextTitle(m), 'Each month’s income split into costs, saving and Fun Fund.',
-            NLP.chartBox(nextChart(m), 160, 'Next 12 months') + NLP.legend([{ label:'Costs', color:'var(--tdy-cost)' }, { label:'Saved', color:'var(--nl-accent)' }, { label:'Fun Fund', color:'var(--tdy-fun)' }].concat(m.short.length ? [{ label:'Short', color:'var(--tdy-ruby)' }] : []))) +
-          NLP.card(funTitle(m) + ` Savings reach ${NLP.moneyShort(savRun(m)[11])}.`, m.trips.length ? 'Fun Fund balance and your savings adding up, next 12 months. Dots: trip costs.' : 'Fun Fund balance and your savings adding up, next 12 months.',
-            NLP.chartBox(funChart(m), 160, 'Fun Fund balance and savings') + NLP.legend([{ label:'Fun Fund', color:'var(--nl-accent)' }, { label:'Savings', color:'#48639A' }].concat(m.trips.length ? [{ label:'Trip cost', color:'var(--tdy-steel)' }] : []).concat(Math.min(...m.run) < 0 ? [{ label:'Below zero', color:'var(--tdy-ruby-bg)' }] : []))) +
-        `</div>`;
-    } else if(tab === 'review'){
-      body = NLP.review.body(m);
-    } else {
-      const plan = m.items.filter(it => !it.rem), rems = m.items.filter(it => it.rem);
-      const trow = (it, i) => `<tr data-nl-row="${it.id}"><td class="mk">${i + 1}</td><td><span class="nm">${H(it.text)}</span><span class="sub">${H(it.detail)}</span>${it.rem ? remLinks(it) : ''}</td><td class="tdy-kind">${H(it.rem ? it.every : 'Plan')}</td><td class="tdy-st">${NLP.badge(it.badge.text, it.badge.kind)}</td></tr>`;
-      const grp = t => `<tr class="tdy-grp"><td colspan="4">${H(t)}</td></tr>`;
-      body = m.items.length
-        ? `<div class="nl-tbl-wrap"><table class="nl-tbl tdy-needs"><thead><tr><th></th><th>What needs you</th><th>Kind</th><th>Status</th></tr></thead><tbody>${(plan.length && rems.length ? grp('From your plan') : '') + plan.map(trow).join('') + (rems.length ? (plan.length ? grp('Reminders') : '') + rems.map((it, i) => trow(it, plan.length + i)).join('') : '')}</tbody></table></div>`
-        : NLP.empty('Nothing needs you right now.');
+    const m = model(), ui = st(), review = ui.tab === 'review' && NLP.review;
+    if(review){
+      host.innerHTML = `<div class="nl-wrap tdy">${NLP.head({ title:'Today', panel:P, tabs:[{ key:'review', on:true }], actions:NLP.review.actions() })}${NLP.review.body(m)}</div>`;
+      NLP.review.wire(host); return;
     }
-    host.innerHTML = `<div class="nl-wrap tdy">${NLP.head({ title:'Today', panel:P, tabs:[
-      { key:'how', label:'How are we doing', on:tab === 'how' },
-      { key:'needs', label:'Needs you', count:m.items.length, on:tab === 'needs' },
-    ].concat(NLP.review ? [{ key:'review', label:'Full review', on:tab === 'review' }] : []), actions:tab === 'review' ? NLP.review.actions() : sw })}${body}</div>`;
-    if(tab === 'review') NLP.review.wire(host);
-    if(tab === 'needs') NLP.rows(host.querySelector('.tdy-needs tbody'), P, id => String(id).startsWith('rem:') ? NLP.today.remAct(id) : NLP.today.go(id));
+    ui.tab = 'now';
+    const items = listOf(m);
+    NLP.firstRow(P, items.map(it => it.id));
+    const table = items.length ? `<div class="nl-tbl-wrap"><table class="nl-tbl tdy-needs"><thead><tr><th>What needs you, most important first</th><th class="r">Status</th></tr></thead><tbody>${items.map(it =>
+      `<tr data-nl-row="${H(it.id)}"><td>${NLP.cell(NLP.sap(it.badge.kind === 'grey' ? 'steel' : it.badge.kind), it.text, it.detail)}</td><td class="r">${NLP.badge(it.badge.text, it.badge.kind)}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="nl-cell mid tdy-ok">${NLP.sap('green')}<div><span class="nm">Nothing needs you right now.</span></div></div>`;
+    const n = NLFX.shorts();
+    host.innerHTML = `<div class="nl-wrap tdy">${NLP.head({ title:'Today', panel:P, tabs:[{ key:'now', on:true }], actions:NLP.review ? NLP.pill('Write a full review', 'NLP.today.report()') : '' })}${table}
+      <section class="nl-block"><h2 class="nl-h2">${n ? `The Fun Fund is below zero for ${n} ${plural(n, 'month', 'months')}` : 'The Fun Fund stays above zero all year'}</h2><span class="nl-sub2">At the end of each month, ${NLFX.unit()}${H(NLFX.showing())}</span>${NLFX.chart()}</section></div>`;
+    NLP.rows(host.querySelector('.tdy-needs tbody'), P, id => { const it = listOf(model()).find(x => x.id === String(id)); if(it) NLP.today.act(it.id); });
   }
+  // The number cards: how the retirement, the saving and the life wall are doing.
+  const oddsTone = p => p == null ? 'grey' : p >= 85 ? 'green' : p >= 70 ? 'amber' : 'ruby';
+  NLP.oddsTone = oddsTone;
+  NLP.kpis = {
+    odds(go){ const r = lifeSeries(), f = NLX.figNow(); if(r.verdictKey === 'empty') return NLP.kpi({ icon:'bullseye', tone:'green', label:`Retire at ${state.retirementAge}`, value:'Not yet', note:'add what you’ll spend then', noteTone:'amber', graphic:NLP.track([0, NLP.C.g]), go:"NLP.to('nl-future','runway','spend')" });
+      const p = f.pct == null ? Math.round(Math.min(100, r.coverage)) : f.pct; return NLP.kpi({ icon:'bullseye', tone:'green', label:`Retire at ${state.retirementAge}`, value:`${p} in 100`, note:'sure your money lasts', noteTone:oddsTone(p), graphic:NLP.track([p, NLP.C.g], [100 - p, p >= 70 ? NLP.C.a : NLP.C.r]), go }); },
+    lasts(go){ const r = lifeSeries(), out = r.runout && r.runout < r.L; if(r.verdictKey === 'empty') return null;
+      return NLP.kpi({ icon:'hourglass-done', tone:'violet', label:'Money lasts', value:out ? `Until ${r.runout}` : `Past ${r.L}`, note:out ? `${r.L - r.runout} ${plural(r.L - r.runout, 'year', 'years')} too few` : `${NLP.moneyShort(r.atEnd)} still there`, noteTone:out ? 'ruby' : 'green', graphic:NLP.spark(r.pts.map(q => q[1]), out ? NLP.C.r : NLP.C.v), go }); },
+    wall(go){ const b = (typeof getLifeWallData === 'function' ? getLifeWallData(2) : []) || []; if(!b.length || lifeSeries().verdictKey === 'empty') return null; const ok = b.filter(x => x.verdict === 'green').length, odd = b.filter(x => x.verdict !== 'green'), red = odd.some(x => x.verdict === 'red');
+      return NLP.kpi({ icon:'shield', tone:'amber', label:'Life wall', value:`${ok} of ${b.length}`, note:odd.length ? `hold, ${odd.length} to watch${odd.length === 1 ? ` at ${odd[0].startAge}` : ''}` : 'parts of your life hold', noteTone:!odd.length ? 'green' : red ? 'ruby' : 'amber', graphic:NLP.cells(b.map(x => x.verdict === 'green' ? NLP.C.m : x.verdict === 'red' ? NLP.C.r : NLP.C.a)), go }); },
+  };
+  NLP.kpiRow('nl-today/now', () => { const m = model(), sp = Math.round(m.savePct);
+    return [NLP.kpis.odds("NLP.view('nl-future','runway')"), NLP.kpis.lasts("NLP.view('nl-future','runway')"),
+      NLP.kpi({ icon:'dollar-banknote', tone:'steel', label:'Saving', value:m.ti12 > 0 ? sp + '%' : 'No income yet', note:m.ti12 > 0 ? 'of income each month' : 'add what comes in', noteTone:m.ti12 <= 0 ? 'amber' : sp >= 20 ? 'green' : sp >= 10 ? 'amber' : 'ruby', graphic:NLP.track([sp, NLP.C.s]), go:"NLP.to('nl-money','plan','sav')" }),
+      NLP.kpis.wall("NLP.view('nl-future','wall')")]; });
 
-  // ── The side panel's Overview ──────────────────────────────────────────
-  function wallGraphic(m){
-    if(!m.bricks.length) return '';
-    const L = lifeExp(), cur = num(state.currentAge);
-    const odd = m.bricks.filter(b => b.verdict !== 'green');
-    const ages = odd.slice(0, 3).map(b => b.isCurrent ? 'this year' : (num(b.startAge) === num(b.endAge) ? `age ${b.startAge}` : `age ${b.startAge}–${b.endAge}`));
-    const note = !odd.length ? 'Every brick holds.' : `${odd.some(b => b.verdict === 'red') ? 'Not green' : 'Amber'}: ${listWords(ages)}${odd.length > 3 ? ' and more' : ''}.`;
-    return `<div class="tdy-wall"><div class="tdy-cap">Your life wall, age ${cur} to ${L} · ${m.green} of ${m.bricks.length} green</div><div class="tdy-bricks">${m.bricks.map(b => `<i class="${H(b.verdict)}${b.isCurrent ? ' now' : ''}" title="Age ${H(b.startAge)}–${H(b.endAge)}: ${H(b.verdict)}"></i>`).join('')}</div><p class="tdy-cap" style="margin:6px 0 0">${H(note)}</p></div>`;
-  }
+  // ── The side panel: the chosen row, why it matters, one button ──────────
   function overview(){
     if(st().tab === 'review' && NLP.review) return NLP.review.overview(model());
-    const m = model(), ui = st(), r = m.life, L = lifeExp();
-    const wi = activeWI();
-    const items = m.items.filter(it => it.id !== 'pending');   // the panel lists suggestions itself
-    const links = [{ label:'Full review', short:'Review', onclick:'NLP.today.report()' }];
-    // A chosen row on the Needs you tab.
-    const chosen = ui.tab === 'needs' && ui.chosen != null ? m.items.find(it => it.id === String(ui.chosen)) : null;
-    if(chosen && chosen.rem){
-      return {
-        headline:H(chosen.text) + '.',
-        graphic:`<p class="tdy-why">${H(chosen.why)}</p>`,
-        groups:[{ title:'This reminder', rows:[{ text:H(chosen.detail), badge:chosen.badge, link:{ label:chosen.act, onclick:`NLP.today.remAct('${chosen.id}')` } }, { text:'Done for now, or hide it for a week', badge:{ text:chosen.every, kind:'grey' }, link:{ label:'Done', onclick:`NLP.today.remDone('${chosen.id}')` } }] }],
-        button:{ label:chosen.act, onclick:`NLP.today.remAct('${chosen.id}')` }, links,
-      };
+    const m = model(), items = listOf(m), it = items.find(x => x.id === String(st().chosen)) || items[0];
+    if(!it){
+      const up = comingUp();
+      return { headline:'You’re on track. Nothing waits for you.', graphic:remYear(), groups:up.length ? [{ title:'Coming up', rows:up }] : [], button:{ label:'Open your retirement', onclick:"NLP.view('nl-future','runway')" } };
     }
-    if(chosen){
-      return {
-        headline:H(chosen.text) + '.',
-        graphic:`<p class="tdy-why">${H(chosen.why)}</p>`,
-        groups:[{ title:'Where it is fixed', rows:[{ text:H(chosen.text), badge:chosen.badge, why:'Press the row again, or the link, to go there.', link:{ label:chosen.act, onclick:`NLP.today.go('${chosen.id}')` } }] }],
-        button:{ label:chosen.act, onclick:`NLP.today.go('${chosen.id}')` }, links,
-      };
-    }
-    const n = items.length, nRem = items.filter(it => it.rem).length;
-    const waits = n ? `${n} ${plural(n, 'thing waits', 'things wait')} for you${nRem && nRem < n ? `: ${n - nRem} from your plan, ${nRem} ${plural(nRem, 'reminder', 'reminders')}` : ''}.` : 'Nothing waits for you.';
-    let lead;
-    if(r.verdictKey === 'empty') lead = 'Add what you’ll spend in retirement, so Horizon can tell whether your plan holds.';
-    else if(r.verdictKey === 'wellFunded' || r.verdictKey === 'fullyFunded') lead = m.short.length ? `Retirement is on track, but ${m.short.length === 1 ? NLP.monthLabel(m.short[0].key) + ' runs' : m.short.length + ' months run'} short.` : 'You’re on track.';
-    else if(r.verdictKey === 'borderline') lead = `You’re nearly on track: your money lasts to about ${r.runout}.`;
-    else lead = `Your money runs out at ${r.runout}, before ${L}.`;
-    const groups = [];
-    // Plan items carry a ready link (go); reminders carry an action (run).
-    const goOf = it => it.go || `NLP.today.remAct('${it.id}')`;
-    if(n) groups.push({ title:'Needs you', rows:items.map(it => ({ text:H(it.text), badge:it.badge, link:{ label:it.act, onclick:goOf(it) } })) });
-    let button = n ? { label:items[0].act, onclick:goOf(items[0]) } : null;
-    if(wi){
-      const a = runWhatIf(wi.kind, wi.val);
-      const lasts = a.runout && a.runout < L ? `runs out at ${a.runout}` : `lasts past ${L}`;
-      const row = { text:H(WI[wi.kind].chip(wi.val)), badge:{ text:'Not saved', kind:'steel' }, why:`Drawn dashed on the chart: money ${lasts}.`, link:{ label:'Turn it off', onclick:`NLP.today.wi('${wi.kind}')` } };
-      if(wi.kind === 'save_more'){
-        button = { label:'Prepare it as a real change', onclick:'NLP.today.prepare()' };
-      }
-      groups.unshift({ title:'What if, prepared not saved', rows:[row] });
-    }
-    const up = comingUp();
-    if(up.length) groups.push({ title:'Coming up', rows:up });
-    if(!button) button = { label:'Open your retirement plan', onclick:"NLP.go('nl-future')" };
-    return { headline:`${lead} ${waits}`, graphic:wallGraphic(m) + remYear(), groups, button, links };
+    if(it.fix) return NLFX.panel();
+    if(it.over) return it.over();
+    const o = { headline:H(it.head || it.text + '.'), graphic:`<p class="nl-say">${H(it.why)}</p>${it.head ? '' : `<p class="nl-say" style="margin-top:8px">${H(it.detail)}.</p>`}`, groups:[], button:{ label:it.act, onclick:actOf(it) } };
+    const more = (it.also || []).map(a => NLP.link(a.label, a.onclick));
+    if(it.rem) more.push(NLP.link('Done', `NLP.today.remDone('${it.id}')`), NLP.link('Later', `NLP.today.remLater('${it.id}')`), NLP.link('Not for us', `NLP.today.remOff('${it.type}')`));
+    if(more.length) o.graphic += `<div class="nl-inrow" style="margin-top:12px">${more.join('')}</div>`;
+    if(it.rem) o.graphic += `<div style="margin-top:22px">${remYear()}</div>`;
+    return o;
   }
 
   // ── Actions (called from the page and the panel) ──────────────────────
   NLP.today = {
     mode(m){ if(typeof window.applyDisplayMode === 'function') window.applyDisplayMode(m); else { state.displayMode = m; save(); } },
-    wi(kind){
-      const w = st().wi;
-      if(w && w.kind === kind) st().wi = null; else setWI(kind);
-      NLP.renderPage(P);
-    },
+    wi(kind){ const w = st().wi; if(!kind || w && w.kind === kind) st().wi = null; else setWI(kind); NLP.rerender(); },
+    act(id){ const it = listOf(model()).find(x => x.id === String(id)); if(!it) return; if(it.rem) NLP.today.remAct(id); else if(it.fix) NLP.view('nl-money', 'forecast'); else if(it.run) it.run(); else NLP.today.go(id); },
+    penForm(){ NLP.view('nl-future', 'accounts'); if(window.NLF) NLF.penOpen(); },
     go(id){ const f = GO[String(id)]; if(f) f(); },
     remAct(id){ const it = reminders().find(x => x.id === id); if(it && it.run) it.run(); },
     remDone(id){ const it = reminders().find(x => x.id === id); if(!it) return; RS().done[id] = it.period; st().chosen = null; save(); NLP.toast(`${it.text}: done`, '', { label:'Undo', fn:() => { delete RS().done[id]; save(); } }); },
@@ -595,22 +431,21 @@
       const w = activeWI(); if(!w || w.kind !== 'save_more') return;
       const to = Math.round(num(state.baseSavings) + w.val);
       const r = NLP.propose(`Save ${NLP.money(w.val)} more a month in your plan`, [{ kind:'set_savings', where:'plan', amount:to,
-        why:`From the Today what-if “Save ${NLP.money(w.val)} more a month”. Years or months with their own savings amount keep it.` }]);
+        why:`From the what-if “Save ${NLP.money(w.val)} more a month”. Years or months with their own savings amount keep it.` }]);
       if(r && r.error) NLP.toast('That couldn’t be prepared: ' + r.error, 'warn');
       else { NLP.toast('Prepared. Nothing is saved until you press Apply.'); NLP.refreshPanel(); }
     },
-    askOwn(){
-      if(typeof window.nlOpenAssistant === 'function') window.nlOpenAssistant();
-      const i = document.getElementById('nl-ask-input');
-      if(i && !i.value.trim()){ i.value = 'What if '; i.dispatchEvent(new Event('input')); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
-    },
     report(){
-      st().tab = 'review'; st().chosen = null;
-      if(state.activePanel !== P) NLP.go(P); else NLP.renderPage(P);
+      NLP.view(P, 'review');
     },
     model:() => model(),
   };
 
+  // For Future · Retirement: the chart of everything you own, and the assistant's what-if on it.
+  NLP.life = {
+    now:() => { const wi = activeWI(), life = lifeSeries(); return { life, alt:wi ? { w:wi, life:runWhatIf(wi.kind, wi.val) } : null }; },
+    chart:lifeChart, title:lifeTitle, lens:lensWords, chip:w => WI[w.kind].chip(w.val), canSave:w => w.kind === 'save_more',
+  };
   NLP.register({ panel:P, section:'today', label:'Today', render, overview });
 
   // ── The assistant: draw a what-if on the Today chart ───────────────────
@@ -622,7 +457,7 @@
   });
   NLP.addTool({
     def:{ name:'show_what_if',
-      description:'Draw a what-if as a dashed line on the Today page’s “money over your life” chart (opens Today) and get its key numbers next to the plan’s. Never saved. kind: save_more (amount_or_years = extra SEK saved a month, default 5000), retire_earlier (years earlier, default 3), growth_lower (percentage points less market growth every year, default 2), off (removes the line).',
+      description:'Draw a what-if as a dashed line on the chart of everything you own over your life (opens Future, Retirement) and get its key numbers next to the plan’s. Never saved. kind: save_more (amount_or_years = extra SEK saved a month, default 5000), retire_earlier (years earlier, default 3), growth_lower (percentage points less market growth every year, default 2), off (removes the line).',
       input_schema:{ type:'object', properties:{
         kind:{ type:'string', enum:['save_more','retire_earlier','growth_lower','off'] },
         amount_or_years:{ type:'number', description:'SEK a month for save_more, years for retire_earlier, percentage points for growth_lower.' },
@@ -633,60 +468,34 @@
       if(kind !== 'off' && !WI[kind]) return { error:'kind must be save_more, retire_earlier, growth_lower or off' };
       if(kind === 'retire_earlier' && !retireEarlierPossible()) return { error:'They are already at or within a year of their retirement age, so retiring earlier cannot be shown.' };
       const w = setWI(kind, input.amount_or_years);
-      if(NLP.isOn()){ if(state.activePanel !== P) NLP.go(P); else NLP.renderPage(P); }
+      if(NLP.isOn()) NLP.view('nl-future', 'runway');
       const plan = lifeSeries();
       if(!w) return { shown:false, note:'The what-if line is off. The chart shows the plan only.', plan:keyNums(plan) };
       const alt = runWhatIf(w.kind, w.val);
       return { shown:true, what_if:WI[w.kind].chip(w.val), money_shown_in:lensWords(), plan:keyNums(plan), what_if_result:keyNums(alt),
-        note:'Not saved. Drawn dashed on the Today chart. Only saving more can be prepared as a real change (propose_changes, set_savings, where plan).' };
+        note:'Not saved. Drawn dashed on the chart under Future, Retirement. Only saving more can be prepared as a real change (propose_changes, set_savings, where plan).' };
     },
   });
-  NLP.addSystem('\n- show_what_if draws a what-if (save more, retire earlier, weaker markets) as a dashed line on the Today chart and returns its key numbers. What-ifs are never saved; say so.');
+  NLP.addSystem('\n- show_what_if draws a what-if (save more, retire earlier, weaker markets) as a dashed line on the Retirement chart and returns its key numbers. What-ifs are never saved; say so.');
 
   // ── Styles (new look only, scoped to this page and its panel graphic) ──
   NLP.css('nl-today-css', `
 html.nl { --tdy-steel:#48639A; --tdy-amber:#8A5A0A; --tdy-amber-bg:#FBEEDB; --tdy-ruby:#8F2A22; --tdy-ruby-bg:#FBE5E3; --tdy-cost:#C9CED8; --tdy-fun:#9FD2BF; --tdy-green:#9FD2BF; --tdy-wall-amber:#E9C38A; --tdy-wall-red:#E0A39C; }
-#panel-nl-today .tdy-fc { grid-template-columns:repeat(4,minmax(0,1fr)); }
-#panel-nl-today .tdy-fc .nl-b { display:inline-block; }
-#panel-nl-today .tdy-fc b { font-variant-numeric:tabular-nums; }
-#panel-nl-today .tdy-wif { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0 4px; font-size:12.5px; color:var(--nl-detail); }
-#panel-nl-today .tdy-wif .nl-chip:disabled { opacity:.5; cursor:default; }
-#panel-nl-today .nl-legend i[style*="tdy-amber-bg"] { outline:1px solid #E9D3B0; }
-#panel-nl-today svg.nl-svg .tdy-line { fill:none; stroke:var(--nl-accent); stroke-width:2.5; stroke-linejoin:round; }
-#panel-nl-today svg.nl-svg .tdy-sav { fill:none; stroke:#48639A; stroke-width:2.25; stroke-linejoin:round; }
-#panel-nl-today svg.nl-svg .tdy-sav-dot { fill:#48639A; }
-#panel-nl-today svg.nl-svg .tdy-area { fill:var(--nl-accent); opacity:.13; }
-#panel-nl-today svg.nl-svg .tdy-dash { fill:none; stroke:var(--tdy-steel); stroke-width:2; stroke-dasharray:5 4; }
-#panel-nl-today svg.nl-svg .tdy-ret { fill:var(--tdy-amber-bg); opacity:.6; }
-#panel-nl-today svg.nl-svg .tdy-dot { fill:var(--nl-accent); }
-#panel-nl-today svg.nl-svg .tdy-dot-ink { fill:var(--nl-ink); }
-#panel-nl-today svg.nl-svg .tdy-dot-rb { fill:var(--tdy-ruby); }
-#panel-nl-today svg.nl-svg .tdy-dot-st { fill:var(--tdy-steel); }
-#panel-nl-today svg.nl-svg .tdy-trip { fill:#fff; stroke:var(--tdy-steel); stroke-width:2; }
-#panel-nl-today svg.nl-svg .tdy-zero { stroke:var(--nl-quiet); stroke-width:1; }
-#panel-nl-today svg.nl-svg .tdy-neg { fill:var(--tdy-ruby); opacity:.16; }
-#panel-nl-today svg.nl-svg .tdy-cost { fill:var(--tdy-cost); }
-#panel-nl-today svg.nl-svg .tdy-save { fill:var(--nl-accent); opacity:.85; }
-#panel-nl-today svg.nl-svg .tdy-fun { fill:var(--tdy-fun); }
-#panel-nl-today svg.nl-svg .tdy-short { fill:var(--tdy-ruby); opacity:.8; }
-#panel-nl-today svg.nl-svg text.am { fill:var(--tdy-amber); }
-#panel-nl-today svg.nl-svg text.rb { fill:var(--tdy-ruby); font-weight:500; }
-#panel-nl-today svg.nl-svg text.lab.st { fill:var(--tdy-steel); }
-#panel-nl-today svg.nl-svg text.lab.rb { fill:var(--tdy-ruby); }
-#panel-nl-today .tdy-needs .tdy-st { width:1%; white-space:nowrap; }
-#panel-nl-today .tdy-two .nl-cc { margin-bottom:0; }
-@media (max-width:1000px){ #panel-nl-today .tdy-fc { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-html.nl.nl-phone #panel-nl-today .tdy-fc, html.nl.nl-phone #panel-nl-today .tdy-two { display:none; }
+.nl-page svg.nl-svg .tdy-line { fill:none; stroke:var(--nl-accent); stroke-width:2.5; stroke-linejoin:round; }
+.nl-page svg.nl-svg .tdy-area { fill:var(--nl-accent); opacity:.13; }
+.nl-page svg.nl-svg .tdy-dash { fill:none; stroke:var(--tdy-steel); stroke-width:2; stroke-dasharray:5 4; }
+.nl-page svg.nl-svg .tdy-ret { fill:var(--tdy-amber-bg); opacity:.6; }
+.nl-page svg.nl-svg .tdy-dot { fill:var(--nl-accent); }
+.nl-page svg.nl-svg .tdy-dot-ink { fill:var(--nl-ink); }
+.nl-page svg.nl-svg .tdy-dot-rb { fill:var(--tdy-ruby); }
+.nl-page svg.nl-svg .tdy-dot-st { fill:var(--tdy-steel); }
+.nl-page svg.nl-svg text.am { fill:var(--tdy-amber); }
+.nl-page svg.nl-svg text.rb { fill:var(--tdy-ruby); font-weight:500; }
+.nl-page svg.nl-svg text.lab.st { fill:var(--tdy-steel); }
+.nl-page svg.nl-svg text.lab.rb { fill:var(--tdy-ruby); }
 html.nl.nl-phone #panel-nl-today .nl-wrap { padding:12px 12px 24px; }
-html.nl .tdy-wall .tdy-cap { font-size:12.5px; color:var(--nl-detail); margin-bottom:6px; }
-html.nl .tdy-bricks { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:3px; }
-html.nl .tdy-bricks i { height:12px; border-radius:2px; background:var(--tdy-green); }
-html.nl .tdy-bricks i.amber { background:var(--tdy-wall-amber); }
-html.nl .tdy-bricks i.red { background:var(--tdy-wall-red); }
-html.nl .tdy-bricks i.now { outline:2px solid var(--nl-ink); outline-offset:1px; }
+#panel-nl-today .tdy-ok { padding:6px 0 10px; } #panel-nl-today .tdy-ok .nm { font-weight:600; }
 html.nl .tdy-why { margin:0; color:var(--nl-quiet); font-size:13.5px; }
-#panel-nl-today .tdy-needs tr.tdy-grp td { background:#FAFAFB; color:var(--nl-detail); font-size:11.5px; letter-spacing:.07em; text-transform:uppercase; font-weight:600; padding:7px 8px; cursor:default; }
-#panel-nl-today .tdy-needs td.tdy-kind { color:var(--nl-detail); white-space:nowrap; }
 #panel-nl-today .tdy-needs .nl-inrow { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:4px; }
 html.nl .tdy-cal { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:4px; font-size:11px; color:var(--nl-detail); text-align:center; margin-top:4px; }
 html.nl .tdy-cal i { display:block; height:20px; border-radius:4px; background:#EDEDF0; margin-bottom:2px; }

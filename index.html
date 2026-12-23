@@ -4215,18 +4215,6 @@ html.nl .nl-bar { display:block; flex-shrink:0; position:relative; z-index:50; b
 .nl-tabs button:hover { color:var(--nl-ink); }
 .nl-tabs button[aria-selected="true"] { color:var(--nl-ink); border-color:var(--nl-ink); font-weight:500; }
 html.nl .nl-bar :focus-visible, .nl-sheet :focus-visible { outline:2px solid var(--nl-accent); outline-offset:2px; }
-/* Currency + money-mode selectors, moved into the new bar while it shows. */
-html.nl .nl-bar .cur-toggle, html.nl .nl-bar .mode-toggle { background:var(--nl-pill); border:0; border-radius:999px; padding:3px; gap:2px; }
-html.nl .nl-bar .cur-btn, html.nl .nl-bar .mode-btn { font:500 12.5px var(--nl-sans); color:var(--nl-quiet); padding:4px 10px; border-radius:999px; letter-spacing:0; }
-html.nl .nl-bar .cur-btn.active, html.nl .nl-bar .mode-btn.active { background:var(--nl-surface); color:var(--nl-ink); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.08); }
-/* The New look menu: one pop-over of lines. */
-.nl-menu { position:absolute; right:20px; top:46px; width:300px; background:var(--nl-surface); border:1px solid var(--nl-line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.12); padding:4px 0; z-index:60; }
-.nl-menu[hidden] { display:none; }
-.nl-menu button { display:block; width:100%; text-align:left; border:0; border-top:1px solid var(--nl-line); background:transparent; padding:10px 16px; font:500 14px var(--nl-sans); color:var(--nl-ink); cursor:pointer; }
-.nl-menu button:first-child { border-top:0; }
-.nl-menu button:hover:not(:disabled) { background:var(--nl-chosen); }
-.nl-menu button:disabled { color:var(--nl-detail); cursor:default; }
-.nl-menu .nl-sub { display:block; font-weight:400; font-size:12.5px; color:var(--nl-detail); margin-top:1px; }
 /* A pop-up is one 480px sheet: lines, one black button, Cancel last. */
 .nl-sheet-back { position:fixed; inset:0; z-index:1000; background:rgba(29,29,31,.32); align-items:center; justify-content:center; padding:16px; }
 .nl-sheet-back.on { display:flex; }
@@ -4243,9 +4231,8 @@ html.nl .nl-bar .cur-btn.active, html.nl .nl-bar .mode-btn.active { background:v
 html.nl .nl-toast.on { display:flex; }
 .nl-toast.warn { background:#8A5A0A; }
 .nl-toast button { border:0; background:transparent; color:var(--nl-toast-link); font:600 14px var(--nl-sans); text-decoration:underline; cursor:pointer; padding:0; }
-@media (prefers-reduced-motion:no-preference){ .nl-toast.on { animation:nlFade .18s ease-out; } .nl-menu:not([hidden]) { animation:nlFade .12s ease-out; } }
+@media (prefers-reduced-motion:no-preference){ .nl-toast.on { animation:nlFade .18s ease-out; } .nl-pop:not([hidden]) { animation:nlFade .12s ease-out; } }
 @keyframes nlFade { from { opacity:0; } to { opacity:1; } }
-@media (max-width:1100px){ .nl-assist-lbl { display:none; } }
 
 /* ══ NEW LOOK (L+S) · Phase 1: one side panel, two faces ═══════════════ */
 .nl-side { display:none; }
@@ -4388,25 +4375,17 @@ html.nl .nl-side { display:flex; order:9; flex-direction:column; width:340px; fl
       <span class="nl-logo">Horizon</span>
       <nav class="nl-nav" id="nl-nav" aria-label="Pages">
         <button type="button" data-nl-sec="today">Today</button>
-        <button type="button" data-nl-sec="money">Money plan</button>
-        <button type="button" data-nl-sec="plans">Plans</button>
+        <button type="button" data-nl-sec="money">Money</button>
         <button type="button" data-nl-sec="future">Future</button>
-        <button type="button" data-nl-sec="notebook">Notebook</button>
+        <button type="button" data-nl-sec="papers">Papers</button>
       </nav>
       <div class="nl-right" id="nl-right">
-        <button class="nl-pill" type="button" onclick="nlOpenAssistant()" aria-label="Open the assistant">✦<span class="nl-assist-lbl">&nbsp;Assistant</span></button>
-        <button class="nl-icon" type="button" id="nl-gear" onclick="(window.NLP&&NLP.has('nl-settings'))?nav('nl-settings'):nav('settings')" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-        <button class="nl-pill" type="button" id="nl-menu-btn" onclick="nlMenu()" aria-haspopup="true" aria-expanded="false" aria-controls="nl-menu">New look ▾</button>
+        <button class="nl-txt" type="button" id="nl-money-btn" onclick="nlMoneyMenu()" aria-haspopup="true" aria-expanded="false" aria-controls="nl-money-pop">SEK ▾</button>
+        <button class="nl-txt" type="button" id="nl-gear" data-nl-sec="settings" onclick="NLP.openDoor('settings')">Settings</button>
       </div>
     </div>
     <div class="nl-tabs" id="nl-tabs" role="tablist" aria-label="Pages in this section"></div>
-    <div class="nl-menu" id="nl-menu" hidden>
-      <button type="button" id="nl-menu-yourplan" onclick="nlMenu();window.NLP&&NLP.go('nl-yourplan')">Set up your plan<span class="nl-sub">Every setting in one list, in order.</span></button>
-      <button type="button" id="nl-menu-cando" onclick="nlMenu();window.NLP&&NLP.go('nl-cando')">What Horizon can do<span class="nl-sub">And what to type to get there.</span></button>
-      <button type="button" onclick="nlSetLook(false)">Back to the old look<span class="nl-sub">Come back any time with “Try the new Horizon”.</span></button>
-      <button type="button" id="nl-restore-btn" onclick="nlAskRestore()" disabled>Restore the backup<span class="nl-sub" id="nl-restore-sub">Looking for the backup…</span></button>
-      <button type="button" id="nl-download-btn" onclick="nlDownloadBackup()" disabled>Download the backup<span class="nl-sub">Save it as a file on this device.</span></button>
-    </div>
+    <div class="nl-pop" id="nl-money-pop" hidden></div>
   </div>
 
   <!-- Ticker -->
@@ -4449,7 +4428,7 @@ html.nl .nl-side { display:flex; order:9; flex-direction:column; width:340px; fl
       <div class="nl-foot">
         <div class="nl-links" id="nl-links"></div>
         <form class="nl-ask" id="nl-ask" autocomplete="off">
-          <textarea id="nl-ask-input" rows="1" placeholder="Ask Horizon…" aria-label="Ask Horizon"></textarea>
+          <textarea id="nl-ask-input" rows="1" placeholder="Ask, go or change…" aria-label="Ask Horizon"></textarea>
           <button class="nl-send" id="nl-send" type="submit" aria-label="Send">↑</button>
         </form>
       </div>
@@ -24140,6 +24119,9 @@ if(_origNav){
 </script>
 <!-- New look (L+S) pages. Each file only acts when the new look is on. -->
 <script src="nl/core.js"></script>
+<script src="nl/marks.js"></script>
+<script src="nl/doors.js"></script>
+<script src="nl/x-fix.js"></script>
 <script src="nl/today.js"></script>
 <script src="nl/review.js"></script>
 <script src="nl/money.js"></script>
@@ -24179,19 +24161,12 @@ if(_origNav){
 (function(){
   const LOOK_KEY = STORAGE_KEY + ':look';
   const PHONE_MQ = window.matchMedia('(max-width:720px), (max-height:500px) and (pointer:coarse)');
-  // Old pages live under the five new pages until their new versions exist.
+  // The door a classic page belongs to (shown only for the moment before its new page opens).
   const SECTIONS = [
-    { key:'today',    pages:[['dashboard','Dashboard']] },
-    { key:'money',    pages:[['review','Forecast & Review'],['transactions','Spend Insights']] },
-    { key:'plans',    pages:[['funfund','Fun Fund'],['retireanywhere','Retire Anywhere'],['propiq','Property IQ']] },
-    { key:'future',   pages:[['retirement','Retirement Plan'],['lifewall','Life Wall']] },
-    { key:'notebook', pages:[['journal','Journal'],['vault','Vault']] },
+    { key:'today',    pages:['dashboard'] }, { key:'money', pages:['review','transactions','funfund'] },
+    { key:'future',   pages:['retirement','lifewall','retireanywhere','propiq'] }, { key:'papers', pages:['journal','vault'] }, { key:'settings', pages:['settings'] },
   ];
-  const sectionOf = panel => {
-    const np = window.NLP && NLP.page && NLP.page(panel);
-    if(np) return SECTIONS.find(s => s.key === np.section) || null;
-    return SECTIONS.find(s => s.pages.some(p => p[0] === panel)) || null;
-  };
+  const sectionOf = panel => SECTIONS.find(x => x.pages.includes(panel)) || null;
   const isOn = () => document.documentElement.classList.contains('nl');
   let fontsLoaded = false, toastTimer = null, backupAt = null;
 
@@ -24218,10 +24193,6 @@ if(_origNav){
   async function refreshBackupInfo(){
     let b = null; try { b = await idbGet('backup'); } catch(_){}
     backupAt = b && b.at || null;
-    const r = document.getElementById('nl-restore-btn'), d = document.getElementById('nl-download-btn'), sub = document.getElementById('nl-restore-sub');
-    if(r) r.disabled = !backupAt;
-    if(d) d.disabled = !backupAt;
-    if(sub) sub.textContent = backupAt ? 'Your data from ' + whenText(backupAt) + '.' : 'No backup on this device yet.';
     return b;
   }
   async function ensureBackup(){
@@ -24337,8 +24308,9 @@ if(_origNav){
     t.textContent = msg; t.className = 'nl-toast on' + (kind ? ' ' + kind : '');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = 'nl-toast'; }, 5000);
   }
-  window.nlAskRestore = function(){
-    closeMenu();
+  window.nlAskRestore = async function(){
+    await refreshBackupInfo();
+    if(!backupAt){ toast('No backup found on this device.', 'warn'); return; }
     const w = document.getElementById('nl-sheet-when');
     pendingCopy = null;
     const t = document.getElementById('nl-sheet-title'), x = document.getElementById('nl-sheet-extra'), btn = document.getElementById('nl-sheet-go');
@@ -24361,7 +24333,6 @@ if(_origNav){
     } catch(err){ toast('The backup could not be restored: ' + err.message, 'warn'); }
   };
   window.nlDownloadBackup = async function(){
-    closeMenu();
     const b = await refreshBackupInfo();
     if(b && b.data){ downloadJSON('horizon-backup-' + String(b.at).slice(0,10) + '.json', b.data); window.nlMarkFileSaved(); }
   };
@@ -24369,61 +24340,28 @@ if(_origNav){
   window.nlBackupInfo = async function(){ const b = await refreshBackupInfo(); return b && b.at ? { at:b.at } : null; };
   window.nlDownloadCurrent = function(){ downloadJSON('horizon-today-' + new Date().toISOString().slice(0,10) + '.json', fullPayload()); window.nlMarkFileSaved(); };
 
-  // ── The New look menu: closes on a second press, Esc, or a press outside ──
-  function closeMenu(){ const m = document.getElementById('nl-menu'); if(m) m.hidden = true; document.getElementById('nl-menu-btn')?.setAttribute('aria-expanded','false'); }
-  window.nlMenu = function(){
-    const m = document.getElementById('nl-menu'); if(!m) return;
-    if(!m.hidden){ closeMenu(); return; }
-    refreshBackupInfo();
-    m.hidden = false; document.getElementById('nl-menu-btn').setAttribute('aria-expanded','true');
-  };
   document.addEventListener('click', e => {
-    const m = document.getElementById('nl-menu');
-    if(m && !m.hidden && !e.target.closest('#nl-menu') && !e.target.closest('#nl-menu-btn')) closeMenu();
     if(e.target.id === 'nl-sheet-back') nlCloseSheet();
   });
   document.addEventListener('keydown', e => {
     if(e.key !== 'Escape') return;
     if(document.getElementById('nl-sheet-back')?.classList.contains('on')){ nlCloseSheet(); e.nlDone = true; return; }
-    const m = document.getElementById('nl-menu');
-    if(m && !m.hidden){ closeMenu(); e.nlDone = true; }
   });
 
   // ── The bar follows whatever page is open ──
   function syncBar(){
     if(!isOn()) return;
     const panel = (typeof state !== 'undefined' && state.activePanel) || (location.hash.slice(1).split('/')[0]) || 'dashboard';
-    const sec = sectionOf(panel);
-    document.querySelectorAll('#nl-nav button').forEach(b => {
+    const np = !!(window.NLP && NLP.page && NLP.page(panel)), sec = np && NLP.doorOf ? { key:NLP.doorOf(panel) } : sectionOf(panel);
+    document.querySelectorAll('#nl-bar [data-nl-sec]').forEach(b => {
       if(sec && b.dataset.nlSec === sec.key) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     });
-    const gear = document.getElementById('nl-gear');
-    if(gear){ if(panel === 'settings' || panel === 'nl-settings') gear.setAttribute('aria-current','page'); else gear.removeAttribute('aria-current'); }
-    const tabs = document.getElementById('nl-tabs');
-    if(tabs){
-      const isNew = !!(window.NLP && NLP.page && NLP.page(panel));
-      // New pages carry their own tabs. Classic pages show their section's
-      // classic pages, plus the way back to the section's new page.
-      if(isNew){ tabs.innerHTML = ''; tabs.hidden = true; }
-      else {
-        tabs.hidden = false;
-        const newTarget = sec && window.NLP && NLP.sectionTarget && NLP.sectionTarget(sec.key);
-        const newSettings = panel === 'settings' && window.NLP && NLP.has && NLP.has('nl-settings');
-        let pages = sec ? sec.pages.filter(p => (typeof VALID_PANELS === 'undefined') || VALID_PANELS.includes(p[0])) : [['settings','Settings']];
-        if(newTarget) pages = [[newTarget, '‹ ' + (document.querySelector(`#nl-nav button[data-nl-sec="${sec.key}"]`)?.textContent || 'New page')]].concat(pages.map(p => [p[0], 'Classic: ' + p[1]]));
-        if(newSettings) pages = [['nl-settings','‹ Settings'],['settings','Classic: Settings']];
-        tabs.innerHTML = pages.map(p => `<button type="button" role="tab" data-nl-panel="${p[0]}" aria-selected="${p[0] === panel}">${p[1]}</button>`).join('');
-      }
-    }
+    // The new pages draw their own tabs (nl/doors.js); a classic page only shows while its new page loads.
+    const tabs = document.getElementById('nl-tabs'); if(tabs){ tabs.innerHTML = ''; tabs.hidden = true; }
   }
   document.getElementById('nl-nav')?.addEventListener('click', e => {
     const b = e.target.closest('button[data-nl-sec]'); if(!b) return;
-    const sec = SECTIONS.find(s => s.key === b.dataset.nlSec);
-    const target = window.NLP && NLP.sectionTarget && NLP.sectionTarget(b.dataset.nlSec);
-    if(target) nav(target); else if(sec) nav(sec.pages[0][0]);
-  });
-  document.getElementById('nl-tabs')?.addEventListener('click', e => {
-    const b = e.target.closest('button[data-nl-panel]'); if(b) nav(b.dataset.nlPanel);
+    if(window.NLP && NLP.openDoor) NLP.openDoor(b.dataset.nlSec);
   });
   // ‹ goes back only through moves made INSIDE Horizon. history.length also
   // counts pages visited before Horizon in this tab, so it could leave the app.
@@ -24436,18 +24374,6 @@ if(_origNav){
     else nav('dashboard');
   };
 
-  // ── Move the currency + money-mode selectors between the two bars ──
-  function moveSelectors(toNew){
-    const cur = document.getElementById('cur-toggle'), mode = document.getElementById('mode-toggle');
-    if(!cur || !mode) return;
-    if(toNew){
-      const right = document.getElementById('nl-right');
-      right.insertBefore(mode, right.firstChild); right.insertBefore(cur, right.firstChild);
-    } else {
-      const theme = document.getElementById('theme-btn');
-      if(theme){ theme.parentNode.insertBefore(cur, theme); theme.parentNode.insertBefore(mode, theme); }
-    }
-  }
   function loadFonts(){
     if(fontsLoaded) return; fontsLoaded = true;
     const l = document.createElement('link'); l.rel = 'stylesheet';
@@ -24457,8 +24383,7 @@ if(_origNav){
   function apply(on){
     document.documentElement.classList.toggle('nl', on);
     document.documentElement.classList.toggle('nl-phone', on && PHONE_MQ.matches);
-    moveSelectors(on);
-    if(on){ loadFonts(); syncBar(); } else closeMenu();
+    if(on){ loadFonts(); syncBar(); }
     if(typeof applyTheme === 'function') applyTheme();
     // The content area changed width: let charts re-measure.
     setTimeout(() => window.dispatchEvent(new Event('resize')), 30);
@@ -24747,7 +24672,7 @@ if(_origNav){
     u.entry.undone = Date.now(); delete u.entry.undo; delete u.entry.sig;
     afterDataChange();
     toast('Change undone');
-    render(); if($('nl-info-back').classList.contains('on')) nlShowHistory();
+    render();
   };
   window.nlUndoState = () => undoState();
   const byText = e => e.by === 'You' ? 'You changed it' : 'Horizon prepared, you applied';
@@ -24788,6 +24713,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
 - Write in plain, simple English for someone who is not a finance expert. Keep it short. When a number comes from their data, quote the words it came from in quotes. When you prepared changes, end by saying nothing is saved until they press Apply.
 - Do NOT include horizon-chart blocks or any other code blocks: this panel cannot show them. Never mention prices or the cost of using the assistant.`;
   let busy = false, statusText = '', face = 'overview', pendingChoices = null;
+  let leaf = null;   // 'history' or 'how' while it covers the Overview
   function historyForApi(){
     const n = NL(), turns = [];
     n.chat.slice(-28).forEach(m => {
@@ -25008,6 +24934,7 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
   }
   function renderOverview(){
     const box = $('nl-ov'); if(!box) return;
+    if(leaf){ box.dataset.key = 'leaf:' + leaf; box.innerHTML = leafHtml(); return; }
     const ap = window.NLP && NLP.activePage && NLP.activePage();
     const ovKey = ap ? ap.panel + '|' + (NLP.ui(ap.panel).tab || '') + '|' + (NLP.ui(ap.panel).chosen ?? '') : (state.activePanel || '');
     const keep = ovKey === box.dataset.key ? box.scrollTop : 0; box.dataset.key = ovKey;
@@ -25049,10 +24976,11 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     const row = $('nl-links'); if(!row) return;
     const n = NL(), items = [];
     if(face === 'chat') items.push({ t:'‹ Overview', s:'‹ Overview', main:true, fn:"nlFlip('overview')" });
+    else if(leaf) items.push({ t:'‹ Overview', s:'‹ Overview', main:true, fn:'nlCloseLeaf()' });
     else if(n.chat.length || busy) items.push({ t:busy ? 'Assistant ' + dots + ' ›' : 'Assistant ›', s:busy ? 'Assistant ' + dots + ' ›' : 'Assistant ›', main:true, fn:"nlFlip('chat')" });
-    if(face === 'overview'){ const pg = (typeof window.nlPageOverview === 'function') ? window.nlPageOverview() : null; (pg && pg.links || []).forEach(l => items.push({ t:l.label, s:l.short || l.label, fn:l.onclick })); }
-    items.push({ t:'History', s:'History', fn:'nlShowHistory()' });
-    items.push({ t:'How this works', s:'Help', fn:'nlShowHow()' });
+    if(face === 'overview' && !leaf){ const pg = (typeof window.nlPageOverview === 'function') ? window.nlPageOverview() : null; (pg && pg.links || []).forEach(l => items.push({ t:l.label, s:l.short || l.label, fn:l.onclick })); }
+    if(leaf !== 'history' || face === 'chat') items.push({ t:'History', s:'History', fn:'nlShowHistory()' });
+    if(leaf !== 'how' || face === 'chat') items.push({ t:'How this works', s:'Help', fn:'nlShowHow()' });
     if(face === 'chat' && n.chat.length) items.push({ t:'Clear the conversation', s:'Clear', fn:'nlClear()' });
     // Names typed by the person can sit in a label or a link; they must never become HTML.
     const att = v => String(v == null ? '' : v).replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -25074,14 +25002,15 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     if(typingId){ const i = document.getElementById(typingId); if(i && i !== act){ if(i.value !== typedVal) i.value = typedVal; i.focus(); try { if(selS != null) i.setSelectionRange(selS, selS); } catch(_){} } }
     const hd = $('nl-face-hd');
     hd.classList.toggle('chat', face === 'chat');
-    $('nl-face-title').textContent = face === 'chat' ? 'Horizon' : 'Overview';
+    $('nl-face-title').textContent = face === 'chat' ? 'Horizon' : leaf === 'history' ? 'History' : leaf === 'how' ? 'How this works' : 'Overview';
     $('nl-face-sub').textContent = face === 'chat' ? 'One conversation, every page' : '';
     renderLinks();
     const inp = $('nl-ask-input'); if($('nl-send')) $('nl-send').disabled = busy || !(inp && inp.value.trim());
   }
   // Flip the same panel between its faces. Only the person's own action
   // flips back to the Overview; a new message flips to the chat.
-  window.nlFlip = function(to){
+  window.nlFlip = function(to, keepLeaf){
+    if(!keepLeaf) leaf = null;
     face = to === 'chat' ? 'chat' : 'overview';
     $('nl-ov').hidden = face !== 'overview';
     $('nl-chat').hidden = face !== 'chat';
@@ -25100,24 +25029,31 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     toast(waiting.length ? `Conversation cleared, and ${waiting.length === 1 ? 'the change that was waiting' : 'the changes that were waiting'} dropped` : 'Conversation cleared', '', { label:'Undo', fn:() => { NL().chat = old.concat(NL().chat); waiting.forEach(p => { if(p.clearedWith){ p.status = 'pending'; delete p.clearedWith; } }); save(); render(); } });
   };
 
-  // ── Sheets: History and How this works ──
+  // ── History and How this works: they open in the side panel, over the Overview ──
   function openInfo(html){ $('nl-info').innerHTML = html; $('nl-info-back').classList.add('on'); setTimeout(() => $('nl-info').querySelector('button')?.focus(), 0); }
   window.nlCloseInfo = function(){ $('nl-info-back').classList.remove('on'); };
-  window.nlShowHistory = function(){
-    const n = NL(), u = undoState();
-    const items = n.history.map((e, i) => `<li>${e.items.map(h).join('<br>')}<span class="nl-meta">${h(byText(e))} · ${h(timeLabel(e.at))}${e.undone ? ' · undone' : ''}</span></li>`).join('');
-    openInfo(`<h2 id="nl-info-title">History</h2>${items ? `<ul class="nl-lines">${items}</ul>` : '<p>No changes yet. Changes the assistant prepares and you apply are listed here.</p>'}
-      ${n.history.length && !u.ok && n.history[0] && !n.history[0].undone ? `<p class="nl-meta" style="border-top:1px solid var(--nl-line)">${h(u.why)}</p>` : ''}
-      <div class="nl-sheet-acts">${u.ok ? '<button class="nl-black" type="button" onclick="nlUndo()">Undo the latest change</button>' : ''}<button class="nl-grey" type="button" onclick="nlCloseInfo()">Close</button></div>`);
-  };
-  window.nlShowHow = function(){
-    openInfo(`<h2 id="nl-info-title">How Horizon's assistant works</h2>
-      <p><b>It may</b> read your whole plan, bank file and journal, prepare changes and mark them Suggested, and ask you which one you mean.</p>
-      <p><b>Only after your press</b> it changes an amount, adds or removes a line, changes a year ahead or one month, sets your savings target, or moves a trip cost.</p>
-      <p><b>Never</b> does it move or pay money, change anything without your press, or delete your history. The latest change can always be undone.</p>
-      <p><b>Finding your way:</b> ask “take me to my trips” or “how do I add a pension?”. Horizon takes you there or opens the Handbook. It moves you; it never presses for you.</p>
-      <div class="nl-sheet-acts">${window.NLD ? '<button class="nl-black" type="button" onclick="NLD.openBook()">Open the Handbook</button>' : ''}<button class="nl-grey" type="button" onclick="nlCloseInfo()">Close</button></div>`);
-  };
+  function openLeaf(k){ leaf = k; nlFlip('overview', true); $('nl-ov').scrollTop = 0; if(window.NLP && NLP.openSheet) NLP.openSheet(); }
+  window.nlShowHistory = () => openLeaf('history');
+  window.nlShowHow = () => openLeaf('how');
+  window.nlCloseLeaf = function(){ leaf = null; render(); };
+  window.nlLeaf = () => leaf;
+  function leafHtml(){
+    if(leaf === 'history'){
+      const n = NL(), u = undoState();
+      const items = n.history.map(e => `<li>${e.items.map(h).join('<br>')}<span class="nl-meta">${h(byText(e))} · ${h(timeLabel(e.at))}${e.undone ? ' · undone' : ''}</span></li>`).join('');
+      return `<p class="nl-hl">${n.history.length ? `${n.history.length} saved change${n.history.length > 1 ? 's' : ''}, newest first.` : 'No changes yet.'}</p>${items ? `<ul class="nl-lines">${items}</ul>` : '<p class="nl-say">Everything you change, and everything you say yes to, is listed here. The latest one can be undone.</p>'}
+        ${n.history.length && !u.ok && !n.history[0].undone ? `<p class="nl-say">${h(u.why)}</p>` : ''}
+        ${u.ok ? '<button class="nl-black" type="button" onclick="nlUndo()">Undo the latest change</button>' : '<button class="nl-black" type="button" onclick="nlCloseLeaf()">Back to the overview</button>'}`;
+    }
+    const about = window.NLP && NLP.howOf ? NLP.howOf() : null;
+    return `<p class="nl-hl">${h(about ? about.title : 'How Horizon works')}</p>${about ? about.lines.map(x => `<p class="nl-say">${h(x)}</p>`).join('') : ''}
+      <div class="nl-grp"><h4>The assistant</h4><p class="nl-say"><b>It may</b> read your whole plan, bank file and papers, prepare changes, and ask which one you mean.</p>
+      <p class="nl-say" style="margin-top:8px"><b>Only after your press</b> does an amount, a line, your saving or a trip cost change.</p>
+      <p class="nl-say" style="margin-top:8px"><b>Never</b> does it move or pay money, or delete your history. The latest change can always be undone.</p>
+      <p class="nl-say" style="margin-top:8px"><b>To get somewhere,</b> type it in the box below: “trips”, “how do I add a pension?”. It takes you there; it never presses for you.</p>
+      ${window.NLP && NLP.has && NLP.has('nl-cando') ? '<p class="nl-say" style="margin-top:8px"><button class="nl-link" type="button" onclick="NLP.go(\'nl-cando\')">See everything Horizon can do</button></p>' : ''}</div>
+      ${window.NLD ? '<button class="nl-black" type="button" onclick="NLD.openBook()">Open the Handbook</button>' : ''}`;
+  }
   window.nlOpenInfo = openInfo;
   document.addEventListener('click', e => { if(e.target.id === 'nl-info-back') nlCloseInfo(); });
 
@@ -25144,15 +25080,15 @@ You are Horizon, the assistant. You PREPARE, the person DECIDES.
     if(e.key !== 'Escape' || !isOn() || e.nlDone) return;
     if($('nl-info-back').classList.contains('on')){ nlCloseInfo(); return; }
     if($('nl-sheet-back')?.classList.contains('on')) return;
-    const menu = $('nl-menu'); if(menu && !menu.hidden) return;
-    if(face === 'chat') nlFlip('overview');
+    if(face === 'chat'){ nlFlip('overview'); return; }
+    if(leaf){ e.nlDone = true; nlCloseLeaf(); }
   });
   // The back arrow leaves the conversation first, then goes back a page.
   const oldBack = window.nlBack;
-  window.nlBack = function(){ if(face === 'chat') nlFlip('overview'); else if(oldBack) oldBack(); };
+  window.nlBack = function(){ if(face === 'chat' || leaf) nlFlip('overview'); else if(oldBack) oldBack(); };
   // Another page always opens on its Overview; the conversation is kept.
   if(typeof bus !== 'undefined'){
-    bus.on('panel:changed', () => { if(face !== 'overview') nlFlip('overview'); else render(); });
+    bus.on('panel:changed', () => { if(face !== 'overview' || leaf) nlFlip('overview'); else render(); });
     // Same pacing as the page: wait for a pause in typing before redrawing the panel.
     let panelT = null;
     bus.on('state:changed', () => { clearTimeout(panelT); panelT = setTimeout(() => { if(isOn() && !busy) render(); }, (typeof NLP !== 'undefined' && NLP.typingDelay) ? NLP.typingDelay() : 60); });

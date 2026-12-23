@@ -1,4 +1,4 @@
-/* ══ NEW LOOK (L+S) · Money plan › Waiting ═════════════════════════════════
+/* ══ NEW LOOK (L+S) · Money › Waiting for you two ══════════════════════════
    Plan together: one person proposes a change to a line, with a few words;
    the other says yes or no. A proposal changes nothing until the OTHER
    person agrees; that save is in History (with both names), with Undo.
@@ -36,6 +36,7 @@
     if(!l) throw new Error(`${a.line} is no longer in the plan`);
     l.amount = a.amount;
   };
+  const waitsOn = (line, list) => waiting().some(a => a.list === list && fold(a.line) === fold(line));
   X.asksForMe = () => ready() ? waiting().filter(a => a.by !== me()).map(a => ({ id:a.id, by:a.by, line:a.line, words:a.words, was:current(a) == null ? a.was : current(a), amount:a.amount, at:a.at })) : [];
 
   function setup(){
@@ -108,6 +109,7 @@
   }
 
   window.NLT = {
+    waitsOn,
     savePeople(){
       const a = (document.getElementById('nlt-a') || {}).value, b = (document.getElementById('nlt-b') || {}).value;
       const A = String(a || '').replace(/\s+/g, ' ').trim(), B = String(b || '').replace(/\s+/g, ' ').trim();
@@ -116,7 +118,7 @@
       save(); NLP.toast(`Saved. This device is ${A}’s for now.`);
     },
     who(p){ if(!people().includes(p)) return; try { localStorage.setItem(WHO_KEY, p); } catch(_){} const u = U(); u.askOpen = null; NLP.renderPage(P); },
-    add(force){ const u = U(); if(NLP.tabOf(P) !== 'waiting') u.tab = 'waiting'; u.askNew = ready() ? (force ? true : !u.askNew) : false; u.askOpen = null; NLP.renderPage(P);
+    add(force){ const u = U(); if(state.activePanel !== P || u.tab !== 'waiting') NLP.view(P, 'waiting'); u.askNew = ready() ? (force ? true : !u.askNew) : false; u.askOpen = null; NLP.renderPage(P);
       setTimeout(() => { const i = document.getElementById(ready() ? 'nlt-amt' : 'nlt-a'); if(i) i.focus(); }, 0); },
     send(){
       const sel = document.getElementById('nlt-line'), amt = document.getElementById('nlt-amt'), wd = document.getElementById('nlt-words'); if(!sel || !amt) return;
@@ -129,8 +131,8 @@
       const u = U(); u.askNew = false; u.askLine = null; u.chosen = a.id; [sel, amt, wd].forEach(i => i && i.removeAttribute('id'));
       save(); NLP.toast(`Sent. It waits for ${other(m)}; nothing has changed.`);
     },
-    // From a line on the Plan tab: open the form with that line chosen.
-    addFor(v){ const u = U(); u.askLine = v; u.tab = 'waiting'; u.chosen = null; u.askNew = ready(); NLP.renderPage(P); setTimeout(() => { const i = document.getElementById(ready() ? 'nlt-amt' : 'nlt-a'); if(i) i.focus(); }, 0); },
+    // From a line in This month: open the form with that line chosen.
+    addFor(v){ NLP.view(P, 'waiting'); const u = U(); u.askLine = v; u.askNew = ready(); NLP.renderPage(P); setTimeout(() => { const i = document.getElementById(ready() ? 'nlt-amt' : 'nlt-a'); if(i) i.focus(); }, 0); },
     entry(){ return ready() ? `Propose a change to ${other(me())}` : 'Plan with someone else'; },
     pick(id){ const u = U(); u.chosen = String(id); NLP.renderPage(P); },
     open(id){ const u = U(); u.chosen = String(id); u.askOpen = String(u.askOpen) === String(id) ? null : String(id); NLP.renderPage(P); setTimeout(() => { const i = document.getElementById('nlt-reply'); if(i) i.focus(); }, 0); },
@@ -149,9 +151,6 @@
     },
     withdraw(id){ const a = byId(id); if(!a || a.status !== 'waiting') return; a.status = 'withdrawn'; a.answeredAt = Date.now(); save(); NLP.toast('Taken back'); },
   };
-
-  // Room for one more tab in this page's head row.
-  NLP.css('nlx-together-css', `@media (max-width:1500px){ html.nl:not(.nl-phone) #panel-nl-money .nl-head { gap:14px; } html.nl:not(.nl-phone) #panel-nl-money .nl-tabs-row { gap:12px; } html.nl:not(.nl-phone) #panel-nl-money .nl-tab { font-size:13.5px; } html.nl:not(.nl-phone) #panel-nl-money .nl-tab i { margin-left:4px; } html.nl:not(.nl-phone) #panel-nl-money .nl-acts { gap:6px; } }`);
 
   NLP.addTab(P, { key:'waiting', label:'Waiting', after:'plan', keep:true, count:() => waiting().length, render, overview, actions:() => NLP.pill('+ Propose a change', 'NLT.add()'),
     wire(body){ body.querySelectorAll('.nlt-tbl tbody, .nlt-done tbody').forEach(tb => NLP.rows(tb, P, id => NLT.open(id))); } });

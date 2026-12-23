@@ -14,7 +14,7 @@
   NLP.isOn = () => document.documentElement.classList.contains('nl');
   NLP.h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   NLP.money = v => fmt(Number(v) || 0);                 // full amount in the chosen currency
-  NLP.moneyShort = v => fmtC(Number(v) || 0);           // compact (kr21K, kr1.5M)
+  NLP.moneyShort = v => fmtC(Number(v) || 0).replace(/^([−-]?)kr\s?([−-]?)([\d.,]+[KMB]?)$/, '$1$2$3 kr');   // compact (21K kr, 1.5M kr), kronor after the number like the full amounts
   NLP.monthLabel = ym => { const m = /^(\d{4})-(\d{2})/.exec(ym || ''); return m ? new Date(+m[1], +m[2]-1, 1).toLocaleString('en-GB', { month:'short', year:'numeric' }) : String(ym || ''); };
   NLP.monthShort = ym => { const m = /^(\d{4})-(\d{2})/.exec(ym || ''); return m ? new Date(+m[1], +m[2]-1, 1).toLocaleString('en-GB', { month:'short' }) : ''; };
   NLP.css = (id, text) => { if(document.getElementById(id)) return; const s = document.createElement('style'); s.id = id; s.textContent = text; document.head.appendChild(s); };
@@ -30,45 +30,33 @@
   // spec = { panel:'nl-today', section:'today', label:'Today', render(host), overview()? }
   // overview() returns { headline, graphic, groups:[{title, rows:[{text, badge:{text,kind}, link:{label,onclick}}]}],
   //                      button:{label,onclick}, links:[{label, short, onclick}] }   (all optional)
-  NLP.SECTIONS = { today:'nl-today', money:'nl-money', plans:'nl-plans', future:'nl-future', notebook:'nl-notebook' };
   NLP.OLD_FOR = { 'nl-today':'dashboard', 'nl-money':'review', 'nl-plans':'funfund', 'nl-future':'retirement', 'nl-notebook':'journal', 'nl-setup':'settings', 'nl-settings':'settings' };
   // ── Extra tabs: a tab that lives in its own file (nl/x-*.js) ─────────────
   // NLP.addTab(panel, { key, label, after?, count()?, render()→html, wire(body)?, actions()?, overview()? })
   // The page draws itself as always; then the extra tabs are added to its head
   // row, and when one of them is the open tab its body takes the page's place.
   const exts = NLP._exts = {};
-  NLP.addTab = function(panel, ext){
+  NLP.addTab = function(panel, ext){   // label: its name; the page's tab row only shows the door's own tabs
     (exts[panel] || (exts[panel] = [])).push(ext);
     if(NLP.isOn() && typeof state !== 'undefined' && state.activePanel === panel && pages[panel]) NLP.renderPage(panel);
   };
   NLP.extOf = panel => { const t = NLP.ui(panel).tab; return (exts[panel] || []).find(e => e.key === t) || null; };
+  // The head row of the four doors (nl/doors.js): the door's symbol and name, its
+  // tabs, the actions; then the number cards; then the page (or an extra tab's body).
   function dress(panel, el){
-    const list = exts[panel]; if(!list || !list.length) return;
-    const head = el.querySelector('.nl-head'); if(!head) return;
-    const row = head.querySelector('.nl-tabs-row');
-    if(!row || !row.querySelector(`[onclick^="NLP.tab('${panel}'"]`)) return;   // a sub-view (an open file, a note): leave it alone
-    const cur = NLP.extOf(panel);
-    list.forEach(e => {
-      let n = null; try { n = e.count ? e.count() : null; } catch(_){ n = null; }
-      if(n === 0 && e !== cur && !e.keep) return;
-      const b = document.createElement('button');
-      b.type = 'button'; b.setAttribute('role', 'tab'); b.className = 'nl-tab' + (e === cur ? ' on' : ''); b.setAttribute('aria-selected', String(e === cur));
-      b.setAttribute('onclick', `NLP.tab('${panel}','${e.key}')`);
-      b.innerHTML = NLP.h(e.label) + (n != null ? `<i>${NLP.h(n)}</i>` : '');
-      const after = e.after && row.querySelector(`[onclick="NLP.tab('${panel}','${e.after}')"]`);
-      if(after) after.after(b); else row.appendChild(b);
-    });
-    if(!cur) return;
-    row.querySelectorAll('.nl-tab.on').forEach(b => { if(b.getAttribute('onclick') !== `NLP.tab('${panel}','${cur.key}')`){ b.classList.remove('on'); b.setAttribute('aria-selected', 'false'); } });
-    const wrap = head.parentNode;
-    [...wrap.childNodes].forEach(n => { if(n !== head && !(n.nodeType === 1 && n.matches('input[type=file]'))) n.remove(); });
-    const acts = head.querySelector('.nl-acts'); if(acts) acts.remove();
-    let a = ''; try { a = cur.actions ? cur.actions() : ''; } catch(_){ a = ''; }
-    if(a) head.insertAdjacentHTML('beforeend', `<div class="nl-acts">${a}</div>`);
-    const body = document.createElement('div'); body.className = 'nlx-body nlx-' + cur.key;
-    try { body.innerHTML = cur.render(); } catch(err){ console.warn('[nl] tab failed', cur.key, err); body.innerHTML = `<div class="nl-empty">This tab couldn’t be drawn: ${NLP.h(err.message)}</div>`; }
-    head.after(body);
-    try { if(cur.wire) cur.wire(body); } catch(err){ console.warn('[nl] tab wire', err); }
+    const head = el.querySelector('.nl-head[data-nl-door]'); if(!head) return;   // a sub-view (an open file, a note) keeps its own head
+    const cur = NLP.extOf(panel), wrap = head.parentNode;
+    if(cur){
+      [...wrap.childNodes].forEach(n => { if(n !== head && !(n.nodeType === 1 && n.matches('input[type=file]'))) n.remove(); });
+      const acts = head.querySelector('.nl-acts'); if(acts) acts.remove();
+      let a = ''; try { a = cur.actions ? cur.actions() : ''; } catch(_){ a = ''; }
+      if(a) head.insertAdjacentHTML('beforeend', `<div class="nl-acts">${a}</div>`);
+      const body = document.createElement('div'); body.className = 'nlx-body nlx-' + cur.key;
+      try { body.innerHTML = cur.render(); } catch(err){ console.warn('[nl] tab failed', cur.key, err); body.innerHTML = `<div class="nl-empty">This page couldn’t be drawn: ${NLP.h(err.message)}</div>`; }
+      head.after(body);
+      try { if(cur.wire) cur.wire(body); } catch(err){ console.warn('[nl] tab wire', err); }
+    }
+    if(NLP.dressDoor) NLP.dressDoor(head, panel, cur ? cur.key : head.dataset.tab || '');
   }
   NLP.register = function(spec){
     const baseRender = spec.render, baseOver = spec.overview;
@@ -131,8 +119,6 @@
   NLP.typingDelay = () => { const a = document.activeElement; return a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|file)$/i.test(a.type))) ? 600 : 60; };
   NLP.rerender = () => { const p = NLP.activePage(); if(p) NLP.renderPage(p.panel); };
   NLP.go = function(panel){ if(panel === 'nl-setup' && pages['nl-yourplan']) panel = 'nl-yourplan'; if(pages[panel] && NLP.isOn()) nav(panel); else nav(NLP.OLD_FOR[panel] || panel); };
-  // The page the top bar should open for a section.
-  NLP.sectionTarget = sec => (NLP.isOn() && pages[NLP.SECTIONS[sec]]) ? NLP.SECTIONS[sec] : null;
 
   // ── Choosing rows: first press chooses, second press opens, Esc lets go ──
   // Rows need data-nl-row="<id>". onOpen(id) runs on the second press.
@@ -149,7 +135,7 @@
       st.chosen = id;
       container.querySelectorAll('[data-nl-row].on').forEach(x => x.classList.remove('on'));
       r.classList.add('on');
-      NLP.refreshPanel();
+      if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); else NLP.refreshPanel();
     };
     container.addEventListener('click', e => {
       if(e.target.closest('a,button,input,select,textarea,label')) return;
@@ -162,11 +148,15 @@
       if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); act(r); }
     });
   };
+  // A page whose panel always speaks about one row: the first one, until the person picks another.
+  NLP.firstRow = (panel, ids) => { const u = NLP.ui(panel); if(u.chosen != null && ids.some(id => String(id) === String(u.chosen))) return; const next = ids.length ? ids[0] : null; if(u.chosen === next) return; u.chosen = next; if(window.NLXE && NLXE.follow) NLXE.follow(); };
+  // Go to a page with one row chosen.
+  NLP.to = (panel, tab, row) => { NLP.view(panel, tab); NLP.ui(panel).chosen = row; NLP.renderPage(panel); };
   NLP.chosen = panel => NLP.ui(panel).chosen ?? null;
   NLP.choose = (panel, id) => { NLP.ui(panel).chosen = id; NLP.rerender(); };
   document.addEventListener('keydown', e => {
     if(e.key !== 'Escape' || e.nlDone || !NLP.isOn()) return;
-    if(typeof window.nlFace === 'function' && window.nlFace() === 'chat') return;
+    if(typeof window.nlFace === 'function' && (window.nlFace() === 'chat' || window.nlLeaf && nlLeaf())) return;
     const p = NLP.activePage(); if(!p) return;
     const st = NLP.ui(p.panel);
     if(st.open != null){ st.open = null; e.nlDone = true; NLP.rerender(); return; }
@@ -175,8 +165,13 @@
 
   // ── Building blocks (HTML strings) ───────────────────────────────────────
   const H = NLP.h;
-  // Head row: title · tabs with counts · actions at the right.
+  // Head row: title · tabs · actions at the right.
   NLP.head = function({ title, tabs, actions, panel }){
+    // A page behind a door: nl/doors.js draws the door's name and tabs (see dress above).
+    if(panel && NLP.dressDoor){
+      const on = (tabs || []).find(x => x.on);
+      return `<div class="nl-head" data-nl-door="${H(panel)}" data-tab="${H(on ? on.key : '')}"><h1 class="nl-title">${H(title)}</h1>${actions ? `<div class="nl-acts">${actions}</div>` : ''}</div>`;
+    }
     const t = (tabs || []).filter(x => x.on || x.count == null || x.count !== 0 || x.keep);
     return `<div class="nl-head"><h1 class="nl-title">${H(title)}</h1>${t.length ? `<div class="nl-tabs-row" role="tablist">${t.map(x => `<button type="button" role="tab" class="nl-tab${x.on ? ' on' : ''}${x.filter ? ' filt' : ''}" aria-selected="${!!x.on}" ${x.onclick ? `onclick="${H(x.onclick)}"` : (panel ? `onclick="NLP.tab('${panel}','${x.key}')"` : '')}>${H(x.label)}${x.count != null ? `<i>${H(x.count)}</i>` : ''}</button>`).join('')}</div>` : ''}${actions ? `<div class="nl-acts">${actions}</div>` : ''}</div>`;
   };
@@ -557,7 +552,7 @@ html.nl .panel.nl-page.active { display:block; }
 .nl-chips { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 10px; }
 .nl-chip { border:1px dashed var(--nl-edge); background:transparent; border-radius:999px; padding:3px 11px; font:400 13px var(--nl-sans); color:var(--nl-quiet); cursor:pointer; white-space:nowrap; }
 .nl-chip.on { border:1px solid transparent; background:var(--nl-chosen); color:var(--nl-accent); font-weight:500; }
-.nl-b { display:inline-block; padding:2px 9px; border-radius:999px; font:500 12.5px/1.5 var(--nl-sans); white-space:nowrap; }
+.nl-b { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 8px; border-radius:999px; font:500 12.5px/1.5 var(--nl-sans); white-space:nowrap; }
 .nl-b.amber { background:#FBEEDB; color:#8A5A0A; } .nl-b.green { background:#DFF2E7; color:#1F4D3B; } .nl-b.ruby { background:#FBE5E3; color:#8F2A22; } .nl-b.steel { background:#E6ECF6; color:#48639A; } .nl-b.grey { background:var(--nl-pill); color:var(--nl-quiet); }
 .nl-tbl-wrap { overflow-x:auto; }
 table.nl-tbl { width:100%; border-collapse:collapse; font-size:14px; }
