@@ -115,28 +115,24 @@
     return '';
   }
   function saveBlock(){
-    const miss = [];
-    if(!val('citizenship')) miss.push('citizenship');
-    if(!val('homeBase')) miss.push('home base');
-    if(miss.length) return 'Choose your ' + miss.join(' and ') + ' first.';
     const ap = ageProblem(); if(ap) return ap;
-    if(onboardOK() && state.welcomeComplete && !draftCount()) return 'Nothing changed yet.';
+    if(state.welcomeComplete && !draftCount()) return 'Nothing changed yet.';
     return '';
   }
-  const firstRun = () => !onboardOK() || !state.welcomeComplete;
+  const firstRun = () => !state.welcomeComplete;
 
   // ── Setup: the open fields ──
   function sub(r){
     const d = r.key === 'household' ? (D().marital || D().people) : D()[r.key];
     const w = d && d.words ? d.words : (!d && words()[r.key]) || '';
     let out = w ? NLP.quote(w) : '';
-    if(!r.filled() && r.req && !w) out = `<span class="nls-hint">${H(r.block ? 'Needed before you can start.' : 'Needed for your plan.')}</span>`;
+    if(!r.filled() && r.req && !w) out = `<span class="nls-hint">${H(r.block ? 'You can skip this, but then no country’s rules are looked up.' : 'Needed for your plan.')}</span>`;
     return out ? `<div class="nls-sub">${out}</div>` : '';
   }
   function badge(r){
     if(drafted(r)) return NLP.badge('Not saved', 'steel');
     const s = stateOf(r);
-    if(s === 'needed') return NLP.badge('Needed', 'amber');
+    if(s === 'needed') return NLP.badge('Missing', 'amber');
     if(s === 'optional') return NLP.badge('Optional', 'grey');
     return '';
   }
@@ -260,7 +256,7 @@
     state.welcomeComplete = true;
     if(typeof clampRetirementInputs === 'function') clampRetirementInputs();
     if(typeof invalidateSelectors === 'function') invalidateSelectors();
-    const first = !before.citizenship || !before.homeBase || !before.welcomeComplete;
+    const first = !before.welcomeComplete;
     sui().draft = {}; NLP.ui(SETUP).tab = 'all';
     save();
     if(typeof hideOnboardingBlock === 'function') hideOnboardingBlock();
@@ -269,8 +265,7 @@
       keepKeys.forEach(k => { if(before[k] === undefined) delete state[k]; else state[k] = before[k]; });
       if(typeof invalidateSelectors === 'function') invalidateSelectors();
       save(); NLP.toast('Setup undone');
-      if(!onboardOK() && NLP.isOn()) nav(YP);
-      else redraw();
+      redraw();
     } });
     if(first) NLP.go('nl-today'); else redraw();
   }
@@ -665,36 +660,32 @@ Amounts the person says are in ${state.currency || baseCur()}.`;
   });
 
   // ══ Replacing the classic welcome pop-ups (new look only) ════════════════
-  const needsSetup = () => !state.welcomeComplete || !onboardOK();
+  // No page waits for the country (the owner's wish): without it the plan still counts, and what depends on a country says so.
+  const needsSetup = () => !state.welcomeComplete;
   const closeClassicPopups = () => ['welcome-modal','onboarding-modal'].forEach(id => document.getElementById(id)?.classList.remove('open'));
   const orig = { nav:window.nav, show:window.showOnboardingBlock, welcome:window.showWelcomeModal, ok:window.onboardingComplete };
   let bypass = 0;
   if(typeof orig.ok === 'function') window.onboardingComplete = function(){ return bypass ? true : orig.ok.apply(this, arguments); };
   if(typeof orig.nav === 'function') window.nav = function(panel, opts){
     if(!NLP.isOn() || onboardOK() || panel === 'settings' || (typeof VALID_PANELS !== 'undefined' && !VALID_PANELS.includes(panel))) return orig.nav.apply(this, arguments);
-    // New look, setup not done: Setup and Settings stay open; everything else waits.
-    let target = panel;
-    if(panel !== YP && panel !== SETTINGS){
-      target = YP;
-      if(state.activePanel === YP) NLP.toast('Choose your citizenship and home base first.', 'warn');
-    }
+    if(!state.welcomeComplete && NLP.has(panel) && ![YP, SETTINGS, 'nl-cando'].includes(panel)){ state.welcomeComplete = true; save(); }   // they went on to a page of their own accord: the first visit is over
     bypass++;
-    try { return orig.nav.call(this, target, opts); } finally { bypass--; }
+    try { return orig.nav.apply(this, arguments); } finally { bypass--; }
   };
   const toSetup = () => { closeClassicPopups(); if(state.activePanel !== YP && state.activePanel !== SETTINGS) setTimeout(() => { if(NLP.isOn()) nav(YP); }, 0); };
-  if(typeof orig.show === 'function') window.showOnboardingBlock = function(){ if(NLP.isOn()){ toSetup(); return; } return orig.show.apply(this, arguments); };
+  if(typeof orig.show === 'function') window.showOnboardingBlock = function(){ if(NLP.isOn()){ closeClassicPopups(); return; } return orig.show.apply(this, arguments); };
   if(typeof orig.welcome === 'function') window.showWelcomeModal = function(){ if(NLP.isOn()){ toSetup(); return; } return orig.welcome.apply(this, arguments); };
   // The new look switching on or off while setup is not done.
   let wasOn = NLP.isOn();
   new MutationObserver(() => {
     const on = NLP.isOn(); if(on === wasOn) return; wasOn = on;
-    if(!needsSetup()) return;
+    if(on ? !needsSetup() : state.welcomeComplete && onboardOK()) return;
     if(on){ closeClassicPopups(); if(state.activePanel !== YP && state.activePanel !== SETTINGS) setTimeout(() => nav(YP), 0); }
     else setTimeout(() => { if(!state.welcomeComplete) orig.welcome && orig.welcome(); else if(!onboardOK()) orig.show && orig.show(); }, 30);
   }).observe(document.documentElement, { attributes:true, attributeFilter:['class'] });
   // First load: the classic boot already opened its pop-ups before this file ran.
   // Set up your plan is drawn by a later file, so the move waits for the start-up.
-  if(NLP.isOn() && needsSetup()) closeClassicPopups();
+  if(NLP.isOn() && (needsSetup() || !onboardOK())) closeClassicPopups();
   const boot0 = NLP.boot;
   NLP.boot = function(){
     const r = boot0 ? boot0.apply(this, arguments) : undefined;
@@ -703,6 +694,7 @@ Amounts the person says are in ${state.currency || baseCur()}.`;
       const want = (location.hash || '').replace(/^#/, '').split('/')[0];
       nav(want === SETTINGS ? SETTINGS : YP);
     }
+    else if(NLP.isOn() && !onboardOK()){ closeClassicPopups(); const want = (location.hash || '').replace(/^#/, '').split('/')[0]; if(state.activePanel === 'settings') nav(NLP.has(want) ? want : 'nl-today'); }   // the old start-up sends them to Settings
     return r;
   };
 

@@ -24,7 +24,7 @@
   const pct = v => (Math.round(num(v) * 10) / 10).toLocaleString('en-GB') + '% a year';
   const goMoney = filt => { if(filt === 'savings') NLP.to('nl-money', 'plan', 'sav'); else NLP.view('nl-money', 'plan'); };
   const goFuture = (tab, row) => { if(row) NLP.to('nl-future', tab, row); else NLP.view('nl-future', tab); };
-  const ST = { done:['Done', 'green'], needed:['Needed', 'amber'], check:['Check', 'amber'], dflt:['Default', 'grey'], opt:['Optional', 'grey'], unsaved:['Not saved', 'steel'] };
+  const ST = { done:['Done', 'green'], needed:['Missing', 'amber'], check:['Check', 'amber'], dflt:['Default', 'grey'], opt:['Optional', 'grey'], unsaved:['Not saved', 'steel'] };
   // About you: answered with Setup's own editors (nl/setup.js, window.NLS).
   const S = () => window.NLS || null;
   const setupStatus = keys => { const s = S(); if(!s) return 'opt'; if(keys.some(k => s.drafted(k))) return 'unsaved'; const st = keys.map(k => s.state(k)); return st.includes('needed') ? 'needed' : st.every(x => x === 'filled') ? 'done' : 'opt'; };
@@ -165,13 +165,13 @@
     const u = U(), r = cur(), pi = Math.max(0, STEPS.findIndex((_, i) => part(i) === u.chosen));
     const s = S(), all = vis();
     if(!r && s && s.firstRun() && pi === 0){
-      // The first visit: Horizon needs citizenship and home base before anything else.
+      // The first visit starts with where they live. It can wait: no page is closed without it.
       const home = byId('home'), nd = s.draftCount(), block = s.saveBlock();
       return { headline:'Welcome to Horizon. Start with About you: citizenship and home base tell Horizon which country’s rules to look up.',
         groups:[{ title:'Start here', rows:all.filter(x => x.step === 0 && ['needed', 'unsaved'].includes(stOf(x))).map(x => X.door(H(x.name), { text:ST[stOf(x)][0], kind:ST[stOf(x)][1] }, { label:'Show me', onclick:`NLY.pick_row('${x.id}')` }, H(txt(x, 'what')))) },
           talkGroup()],
         button:nd ? (block ? { label:'Save and start', disabledWhy:block } : { label:'Save and start', onclick:'nlSetupSave()' }) : { label:'Show citizenship and home', onclick:`NLY.pick_row('${home.id}')` },
-        links:s.onboardOK() ? [{ label:'Skip for now', short:'Skip', onclick:'nlSetupSkip()' }] : [] };
+        links:true ? [{ label:'Skip for now', short:'Skip', onclick:'nlSetupSkip()' }] : [] };
     }
     if(!r){
       const ps = partState(pi), rows = inPart(pi), bad = STEPS.filter((_, i) => partState(i).key !== 'done'), first = rows.find(isOpen) || rows.find(x => x.edit || x.setup) || rows[0], nd = pi === 0 && s ? s.draftCount() : 0;

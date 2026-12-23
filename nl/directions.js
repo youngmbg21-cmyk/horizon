@@ -10,7 +10,6 @@
 (function(){
   if(!window.NLP) return;
   const H = NLP.h;
-  const onboardOK = () => !!(state.citizenship && state.homeBase);
 
   // ── Words ────────────────────────────────────────────────────────────────
   const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’'`]/g, '').replace(/&/g, ' and ');
@@ -193,11 +192,10 @@
     if(pl.info === 'history'){ nlShowHistory(); return { ok:true }; }
     if(pl.info === 'panel'){ setTimeout(() => guide('panel'), 0); return { ok:true }; }   // it points at the button; the press stays the person's
     if(pl.info === 'full'){   // the same: it opens the page and points at the button
-      if(!onboardOK()) return { blocked:'setup' }; if(window.NLK && !NLK.hasPlan()) return { blocked:'plan' };
+      if(window.NLK && !NLK.hasPlan()) return { blocked:'plan' };
       const p = NLP.activePage(), k = p && p.panel === 'nl-today' ? NLP.tabOf('nl-today', NLP.defaultTab('nl-today')) : '', go = pl.tab === 'terminal' || k === 'terminal' ? 'terminal' : 'brain';
       if(window.NLFS && NLFS.on()){ if(k !== go) NLP.view('nl-today', go); return { ok:true }; }
       if(k !== go) NLP.view('nl-today', go); setTimeout(() => guide(go === 'terminal' ? 'full-terminal' : 'full'), 0); return { ok:true }; }
-    if(!['nl-setup','nl-yourplan','nl-settings','nl-cando'].includes(pl.p) && !onboardOK()) return { blocked:'setup' };
     if(pl.ev && window.NLC){ NLC.try('ev:' + pl.ev); return { ok:true }; }
     if(pl.p === 'nl-yourplan' && pl.row != null && window.NLY){ NLP.view(pl.p); NLY.pick_row(pl.row); }
     else if(pl.p === 'nl-settings' && pl.row != null) nlSettingsOpen(pl.set || pl.row);
@@ -415,7 +413,6 @@
     c.push(Object.assign({ role:'assistant', kind:'dir', id, at:Date.now(), content:text, buttons:buttons || [] }, extra || {}));
     return id;
   }
-  const RULE_SETUP = 'Horizon needs your citizenship and home base before it can open that page, because taxes and pensions depend on them. You can lift this yourself: fill in citizenship and home under Settings, Your plan.';
   // Act on a decision. Returns true when handled (the AI is not called).
   function act(d, text){
     if(!d) return false;
@@ -474,7 +471,9 @@
         return `<details class="nld-bk-c" id="nld-ch-${H(c.id)}"${c.id === focus ? ' open' : ''}><summary>${H(c.title)}</summary><ol>${stepsText(c, t).map(x => `<li>${mdLite(x)}</li>`).join('')}</ol><div class="nld-bs"><button type="button" class="nld-b main" onclick="nlCloseInfo();NLD.go('${H(c.id)}')">Take me there</button><button type="button" class="nld-b" onclick="nlCloseInfo();NLD.guide('${H(c.id)}')">Walk me through it</button></div></details>`; }).join('')).join('') +
       `<p><button class="nl-black" type="button" onclick="nlCloseInfo()">Close</button></p>`;
     if(typeof window.nlOpenInfo === 'function') window.nlOpenInfo(html);
-    if(focus) setTimeout(() => document.getElementById('nld-ch-' + focus)?.scrollIntoView({ block:'start' }), 60);
+    // The chapter asked for stands at the top of the window, after the first button has had the cursor.
+    const go = () => { const c = document.getElementById('nld-ch-' + focus), w = document.getElementById('nl-info'); if(!c || !w) return; c.querySelector('summary')?.focus({ preventScroll:true }); w.scrollTop += c.getBoundingClientRect().top - w.getBoundingClientRect().top - 12; };
+    if(focus) setTimeout(go, 60); else setTimeout(() => { const w = document.getElementById('nl-info'); if(w) w.scrollTop = 0; }, 60);
   }
 
   // ── Walk me through it: outline the next part to press; the person presses ──
@@ -520,16 +519,18 @@
     if(pl.p === 'nl-notebook' && KIND_TAB[pl.tab]){ const k = { files:'Letter', notes:'Note', decisions:'Decision', reports:'Report' }[pl.tab]; s.push({ t:`Press **${KIND_TAB[pl.tab]}** to show only those.`, target:`#panel-nl-notebook [onclick="NBK.kind('${k}')"]`, done:() => at(pl.p) && NLP.ui(pl.p).kind === k }); }
     return s;
   }
-  function sayBlocked(why){ if(why === 'plan') say('There is nothing to show in full screen yet. Add what comes in and your costs first.', [{ label:'Set up your plan', go:{ p:'nl-yourplan', tab:'' } }]); else say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); }
+  function sayBlocked(why){ void why; say('There is nothing to show in full screen yet. Add what comes in and your costs first.', [{ label:'Set up your plan', go:{ p:'nl-yourplan', tab:'' } }]); }
   function guide(id){
     stopGuide(true);
     const steps = guideSteps(id); if(!steps.length) return;
-    if(TASK[id].place.p && !['nl-setup','nl-yourplan','nl-settings','nl-cando'].includes(TASK[id].place.p) && !onboardOK()){ say(RULE_SETUP, [{ label:'Finish setup', go:{ p:'nl-yourplan', tab:'', row:'home' } }]); save(); NLP.refreshPanel(); return; }
-    G = { id, steps, i:0, el:null };
+    G = { id, steps, i:0, el:null, was:planSig(), saves:steps.some(s => /\bsaves?\b|\bsaved\b|black button|\bpress \*\*(add|apply|save)/i.test(s.t)) };
     if(isPhone() && NLP.closeSheet) NLP.closeSheet();
     advanceDone(); paint();
     gTimer = setInterval(paint, 400);
   }
+  // The plan as it is saved, without what Horizon writes by itself: a guide that asks for a change says "Done" only when it changed.
+  const OWN = /^(nl|version|activePanel|activeSection|planThen|funFundStarts|nwHistory|exchangeRates|pending.*|rates.*|sync|lastModified|updatedAt|nlMisses|welcomeComplete)$/;
+  function planSig(){ try { const o = {}; Object.keys(state).filter(k => !OWN.test(k)).sort().forEach(k => { o[k] = state[k]; }); if(o.home){ o.home = Object.assign({}, o.home); delete o.home.mAt; } const n = state.nl || {}; o.nl = [Object.keys(n.x || {}).filter(k => k !== 'before').map(k => [k, n.x[k]]), (n.history || []).map(h => [h.id, h.undone]), Object.values(n.proposals || {}).map(p => p.status)]; return JSON.stringify(o); } catch(_){ return ''; } }
   function advanceDone(){ while(G && G.i < G.steps.length && G.steps[G.i].done && G.steps[G.i].done()) G.i++; }
   ['pointerdown', 'wheel'].forEach(ev => document.addEventListener(ev, e => { if(G && !(e.target.closest && e.target.closest('#nld-guide'))) G.touched = G.i; }, { capture:true, passive:true }));
   function paint(){
@@ -549,6 +550,7 @@
     if(bar.dataset.k !== G.id + ':' + G.i + ':' + !!el){ bar.innerHTML = html; bar.dataset.k = G.id + ':' + G.i + ':' + !!el; }
     placeBar();
     // Just after a step opens the page may still be moving: look again a few times. The first touch or scroll in a step ends it: from then on the scrolling is the person's.
+    if(!isPhone() && el && G.touched !== G.i && G.looks < 4 && el.closest('#nl-ov, #nl-chat')){ G.looks++; keepClear(el, bar); }
     if(isPhone() && el && G.touched !== G.i && G.looks < 4){ G.looks++; keepClear(el, bar); }
   }
   // Where the guide stands. In the side panel, above what it shows, so it never covers the page.
@@ -596,8 +598,9 @@
   function next(){ if(!G) return; if(G.el) G.el.classList.remove('nld-ring'); G.el = null; G.i++; paint(); }
   function finishGuide(){
     const bar = document.getElementById('nld-guide'); if(G && G.el) G.el.classList.remove('nld-ring');
+    const unsaved = !!G && G.saves && G.was === planSig();
     clearInterval(gTimer); G = null;
-    if(bar){ bar.innerHTML = '<span class="nld-gt">Done. That’s all the steps.</span><span class="nld-ga"><button type="button" class="nld-b" onclick="NLD.stop()">Close</button></span>'; bar.dataset.k = 'done'; placeBar(); setTimeout(() => { if(!G && bar.dataset.k === 'done') dropBar(); }, 4000); }
+    if(bar){ bar.innerHTML = '<span class="nld-gt">' + (unsaved ? 'That’s all the steps. Nothing has been saved yet.' : 'Done. That’s all the steps.') + '</span><span class="nld-ga"><button type="button" class="nld-b" onclick="NLD.stop()">Close</button></span>'; bar.dataset.k = 'done'; placeBar(); setTimeout(() => { if(!G && bar.dataset.k === 'done') dropBar(); }, 4000); }
   }
   function stopGuide(quiet){ if(G && G.el) G.el.classList.remove('nld-ring'); clearInterval(gTimer); G = null; document.querySelectorAll('.nld-ring').forEach(x => x.classList.remove('nld-ring')); dropBar(); void quiet; }
   // The person's own press on the outlined part moves the guide on.
@@ -621,6 +624,7 @@
   // Returns { handled:true } when a direction answered, so the AI is not called.
   window.nlReader = function(text){
     if(window.__nlSkipReader){ window.__nlSkipReader = false; return null; }
+    const ch = NLP.typedChange && NLP.typedChange(text); if(ch){ ch.go(); return { handled:true }; }   // "Savings 30000": prepared at once, never saved
     // "What if something happens to …?": the app works it out itself, with the same numbers as the page (nl/x-survivor.js).
     const own = window.NLSV && NLSV.answer(text); if(own){ state.nl.chat.push(Object.assign({ role:'assistant', at:Date.now() }, own)); return { handled:true }; }
     let d = null; try { d = read(text); } catch(err){ console.warn('[nl] reader', err); return null; }

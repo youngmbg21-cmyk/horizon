@@ -38,6 +38,13 @@
     const cw = (am[1] || am[4] || '').trim(), cur = { kr:'SEK', sek:'SEK', '$':'USD', usd:'USD', '€':'EUR', eur:'EUR', kes:'KES', '£':'GBP' }[cw] || cw.toUpperCase(); if(cur && cur !== state.currency && !(cw === 'kr' && NLX.sym() === 'kr')) return null;
     q = fold(raw0.slice(0, am.index) + ' 1 ' + raw0.slice(am.index + am[0].length)).replace(FILL, ' ').replace(/\s+/g, ' ').trim();
     const m = /^(?:change |set |make |andra |satt )?(?:our |my |the )?(.+?) (?:to |are |is |till |ar )?(\d[\d ]*)(?: ?(?:kr|sek|eur|usd|kes|gbp))?(?: (?:a|per|i) (?:month|manaden|manad))?$/.exec(q); if(!m || m[1].length < 3) return null;
+    const v0 = NLX.typed(am[2].trim().replace(/[.,]$/, '') + (am[3] ? 'k' : ''));
+    // "Savings 30000": what is put aside each month, unless a line has that name.
+    if(/^(savings?|(monthly |the )?savings?( target)?|spar|sparande|sparmal|sparandet)$/.test(m[1]) && !lines().some(x => fold(x.x.name) === m[1])){
+      const was = num(state.baseSavings); if(v0 == null) return null;
+      if(Math.round(v0) === Math.round(was)) return { text:`You save ${M(was)} a month already`, kind:'Line', go:() => NLP.to('nl-money', 'plan', 'sav') };
+      return { text:`Saving each month: ${M(was)} to ${M(v0)}`, kind:'Change', go:() => { const r = NLP.propose(`Saving each month: ${M(was)} to ${M(v0)}.`, [{ kind:'set_savings', where:'plan', amount:v0, why:'You typed it in the Ask box.' }]); if(r && r.error) NLP.toast('Nothing was prepared: ' + r.error, 'warn'); } };
+    }
     const l = lines().find(x => fold(x.x.name) === m[1]) || lines().find(x => fold(x.x.name).startsWith(m[1])); if(!l) return null;
     const v = NLX.typed(am[2].trim().replace(/[.,]$/, '') + (am[3] ? 'k' : '')), was = num(l.x.amount); if(v == null) return null;
     if(Math.round(v) === Math.round(was)) return { text:`${l.x.name} is ${M(was)} already`, kind:'Line', go:() => openLine(l) };
@@ -82,7 +89,7 @@
   function close(){ clearTimeout(timer); if(el) el.hidden = true; const i = box(); if(i) i.setAttribute('aria-expanded', 'false'); }
   const isOpen = () => !!(el && !el.hidden);
   function draw(){
-    const i = box(); if(!i || !NLP.isOn() || nlFace() === 'chat' || document.activeElement !== i || !(state.citizenship && state.homeBase)){ close(); return; }
+    const i = box(); if(!i || !NLP.isOn() || nlFace() === 'chat' || document.activeElement !== i){ close(); return; }
     try { items = list(i.value); } catch(err){ console.warn('[nl] suggestions', err); items = []; }
     if(!items.length){ close(); return; }
     if(!el){ el = document.createElement('div'); el.id = 'nl-sug'; el.className = 'nl-sug'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Suggestions');
@@ -121,6 +128,8 @@
   }, true);
   if(typeof bus !== 'undefined') bus.on('panel:changed', close);
   NLP.suggest = list;
+  // The same change, typed while the conversation is open.
+  NLP.typedChange = text => { const q = fold(text).replace(FILL, ' ').replace(/\s+/g, ' ').trim(), c = change(q, text); return c && c.kind === 'Change' ? c : null; };
 
   NLP.css('nl-suggest-css', `
 html.nl .nl-ask { position:relative; }

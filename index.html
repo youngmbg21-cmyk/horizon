@@ -4219,6 +4219,7 @@ html.nl .nl-bar :focus-visible, .nl-sheet :focus-visible { outline:2px solid var
 .nl-sheet-back { position:fixed; inset:0; z-index:1000; background:rgba(29,29,31,.32); align-items:center; justify-content:center; padding:16px; }
 .nl-sheet-back.on { display:flex; }
 .nl-sheet { width:min(480px,100%); background:var(--nl-surface); color:var(--nl-ink); border-radius:12px; padding:20px 20px 16px; font:14px/1.5 var(--nl-sans); box-shadow:0 20px 50px rgba(0,0,0,.18); }
+.nl-sheet { max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); overflow-y:auto; overscroll-behavior:contain; box-sizing:border-box; }
 .nl-sheet h2 { font:600 20px/1.25 var(--nl-serif); margin:0 0 10px; }
 .nl-sheet p { margin:0; padding:9px 0; border-top:1px solid var(--nl-line); color:var(--nl-quiet); }
 .nl-sheet p:first-of-type { border-top:0; padding-top:0; }
@@ -7693,6 +7694,7 @@ function save() {
   clearTimeout(saveTimer);
   state.version = STATE_VERSION;
   _rememberBirthYear();
+  if(state.home && Number(state.home.mortgage) > 0) try { hzHomeLoan(state); } catch(_){}
   // Invalidate selector memo cache — any save could change computed values.
   _selGen++;
   // Notify subscribers before the debounced write, so UI reacts instantly.
@@ -8734,6 +8736,18 @@ function hzAnchor(st) {
     if (d.end != null && now > d.end) { e.owe = 0; e.at = _hzKey(d.end + 1); }
     else if (d.left[now] != null) { e.owe = Math.round(d.left[now] * 100) / 100; e.at = _hzKey(now); } });
 }
+// A mortgage typed under Your home before a cost paid it: once that cost is there, the loan moves to it,
+// so the payment ends when the loan is paid, in every year of the plan. Not when the interest was never typed
+// (the last month cannot be known), nor when the person gave the line its own end or took the loan off it.
+function hzHomeLoan(st) {
+  const h = st.home; if (!h || typeof h !== 'object' || !(Number(h.mortgage) > 0) || h.rate == null || h.line === '') return false;
+  const to = hzMortgage(); if (!to || h.apart === to.id || (st.lineEnds || {})[to.id]) return false;
+  invalidateSelectors(); const owe = Math.round(hzHome().owe * 100) / 100;
+  if (!st.lineEnds || typeof st.lineEnds !== 'object') st.lineEnds = {};
+  st.lineEnds[to.id] = { owe, rate:Number(h.rate) || 0, at:_hzKey(CY * 12 + CM), to:'fun' };
+  h.line = to.name; delete h.mortgage; delete h.rate; delete h.mAt; delete h.apart; invalidateSelectors();
+  return true;
+}
 // The mortgage's line loses its loan: what is left stays with the home, so net worth does not jump.
 function hzHomeKeep(st, id) {
   const e = (st.lineEnds || {})[id], h = st.home; if (!h || !(Number(h.value) > 0) || !e || e.owe == null || h.line == null || hzEndId('expenses', h.line) !== id) return;
@@ -8744,16 +8758,20 @@ function hzHomeKeep(st, id) {
 function hzSetEnd(st, list, name, e) {
   hzAnchor(st); const all = st.lineEnds && typeof st.lineEnds === 'object' ? st.lineEnds : (st.lineEnds = {});
   const id = hzEndId(list, name); if (!e || e.owe == null) hzHomeKeep(st, id); if (e) all[id] = e; else delete all[id];
+  if (st.home && !e && Number(st.home.mortgage) > 0) st.home.apart = id; else if (st.home && e && st.home.apart === id) delete st.home.apart;   // taken off on purpose: it is not put back
 }
 // A line that was taken out of the plan, or got a new name, does not leave its end behind.
 function hzEndsTidy(renamed) {
-  const E = state.lineEnds; if (!hzHasEnds()) { delete state.lineEnds; return; }
+  if (state.home && renamed && renamed[state.home.apart]) state.home.apart = renamed[state.home.apart];
+  if (state.home && state.home.apart && !(state.baseExpenses || []).some(x => hzEndId('expenses', x.name) === state.home.apart)) delete state.home.apart;   // that cost is gone
+  const E = state.lineEnds; if (!hzHasEnds()) { delete state.lineEnds; hzHomeLoan(state); return; }
   Object.keys(renamed || {}).forEach(a => { const b = renamed[a]; if (a !== b && E[a] && !E[b]) { E[b] = E[a]; delete E[a]; } if (state.home && state.home.line && hzEndId('expenses', state.home.line) === a) state.home.line = b.slice(2); });
   const have = new Set(), add = (l, list) => (Array.isArray(l) ? l : []).forEach(x => have.add(hzEndId(list, x.name)));
   const now = _hzKey(CY * 12 + CM); add(state.baseIncome, 'income'); add(state.baseExpenses, 'expenses');
   Object.keys(state.yearlyBases || {}).forEach(y => { const b = state.yearlyBases[y] || {}; add(b.income, 'income'); add(b.expenses, 'expenses'); });
   Object.keys(state.monthlyOverrides || {}).forEach(k => { if (k < now) return; const b = state.monthlyOverrides[k] || {}; add(b.income, 'income'); add(b.expenses, 'expenses'); });
   Object.keys(E).forEach(id => { if (!have.has(id)) { hzHomeKeep(state, id); delete E[id]; } });
+  hzHomeLoan(state);
   if (!hzHasEnds()) delete state.lineEnds;
 }
 // A yearly or one time income that gets a new name gets it in every year and month, or it would count twice.
@@ -9085,7 +9103,7 @@ function _keepFunFundEndSoon(){
   }, 0);
 }
 
-window.addEventListener('load', () => _keepFunFundEndSoon());   // before the first change, whatever page opens
+window.addEventListener('load', () => { try { if (hzHomeLoan(state)) { save(); if (typeof renderAll === 'function') renderAll(); } } catch(_) {} _keepFunFundEndSoon(); });   // before the first change, whatever page opens
 
 // Rolling 12-month window = current month + 11 forward. The canonical
 // "12 months ahead" view every tab uses. Exactly 12 entries.
@@ -9112,6 +9130,26 @@ function getNext12Forward() {
 
 // Returns the previous month (CM-1) as a standalone entry with no carry-forward,
 // used only by the Monthly Review tab to allow reviewing the prior month.
+// What one month leaves by itself: its own income less its costs, trips and savings.
+function _monthOwn(year, month) {
+  const key = `${year}-${String(month + 1).padStart(2, '0')}`, v = getEffective(year, month);
+  let own = sumArr(v.incomeItems || [], 'amount') - sumArr(v.expenseItems || [], 'amount') - v.savings;
+  (state.trips || []).forEach(t => (t.expenses || []).forEach(ex => { if ((ex.date || '').slice(0, 7) === key && Number(ex.amount) > 0) own -= Number(ex.amount); }));
+  return own;
+}
+// Horizon was not opened for a while: a month's start is the last start that was kept, plus what every month since then left.
+function _startAfterGap(key) {
+  const kept = state.funFundStarts || {}, from = Object.keys(kept).filter(k => k < key && Number.isFinite(kept[k])).sort().pop();
+  if (!from) return null;
+  let [y, m] = from.split('-').map(Number), start = kept[from]; m -= 1;
+  for (let n = 0; n < 36; n++) {
+    start += _monthOwn(y, m); m++; if (m > 11) { m = 0; y++; }
+    const k = `${y}-${String(m + 1).padStart(2, '0')}`, own = (state.carryOverrides || {})[k];
+    if (own != null && own !== '') start = Number(own);
+    if (k === key) return start;
+  }
+  return null;
+}
 function getPrevMonthEntry() {
   return memoSelect('prevMonth', () => {
     const d = new Date(CY, CM - 1, 1);
@@ -9144,7 +9182,8 @@ function getPrevMonthEntry() {
     // month) plus its own lines as they are now. Older saves kept the ending itself.
     const st0 = state.funFundStarts && Number.isFinite(state.funFundStarts[key]) ? state.funFundStarts[key] : null;
     const kept = st0 != null ? st0 + (pureIncome - pureExpenses - v.savings)
-      : (state.funFundEnds && Number.isFinite(state.funFundEnds[key]) ? state.funFundEnds[key] : null);
+      : (state.funFundEnds && Number.isFinite(state.funFundEnds[key]) ? state.funFundEnds[key]
+      : (gap => gap != null ? gap + (pureIncome - pureExpenses - v.savings) : null)(_startAfterGap(key)));
     const _mn = monthNames();
     return {
       key,

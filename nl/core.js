@@ -325,7 +325,7 @@
     WHATIF_FIELDS.forEach(f => { keep[f] = state[f]; });
     let out;
     const memo = typeof selectorsSnapshot === 'function' ? selectorsSnapshot() : null;
-    try { if(typeof hzAnchor === 'function') hzDebts(); WHATIF_FIELDS.forEach(f => { if(keep[f] !== undefined) state[f] = JSON.parse(JSON.stringify(keep[f])); }); if(typeof hzAnchor === 'function') hzAnchor(state); mutate(state); if(typeof invalidateSelectors === 'function') invalidateSelectors(); out = compute(); }
+    try { if(typeof hzAnchor === 'function') hzDebts(); WHATIF_FIELDS.forEach(f => { if(keep[f] !== undefined) state[f] = JSON.parse(JSON.stringify(keep[f])); }); if(typeof hzAnchor === 'function') hzAnchor(state); mutate(state); if(typeof hzHomeLoan === 'function') hzHomeLoan(state); if(typeof invalidateSelectors === 'function') invalidateSelectors(); out = compute(); }
     finally {
       WHATIF_FIELDS.forEach(f => { if(keep[f] === undefined) delete state[f]; else state[f] = keep[f]; });
       // The state is back exactly as it was, so its saved results are good again.

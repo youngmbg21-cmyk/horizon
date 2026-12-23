@@ -17,7 +17,7 @@
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   const sigNow = () => JSON.stringify(F.map(k => state[k] === undefined ? null : state[k]));
   const snapNow = () => Object.fromEntries(F.map(k => [k, clone(state[k])]));
-  const ready = () => typeof state !== 'undefined' && NLP.isOn() && !!(state.citizenship && state.homeBase);
+  const ready = () => typeof state !== 'undefined' && NLP.isOn() && !!state.welcomeComplete;
   const isOff = () => !!X.store().explainOff;
   const ctxNow = () => { const p = state.activePanel, u = NLP.ui(p); return { panel:p, tab:u.tab || null, chosen:u.chosen == null ? null : String(u.chosen) }; };
   const sameCtx = (a, b) => a.panel === b.panel && a.tab === b.tab && a.chosen === b.chosen;

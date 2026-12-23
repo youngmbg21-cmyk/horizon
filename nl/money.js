@@ -306,14 +306,43 @@
     else if(ed.where === 'plan') planPut(s, v, list, name, amount, add ? { add:true, type:'variable' } : { seen:r.plan });
     else { const l = writable(s, list, 'month', v), it = l.find(x => norm(x.name) === norm(name)); if(it) it.amount = amount; else l.push({ id:genId(), name, amount, type:'variable' }); }
   };
-  NLM.set = function(k, val){ const st = ui(); st.edit = st.edit || {}; st.edit[k] = val; redrawKeepTyped(); };
-  NLM.close = function(){ const st = ui(); st.open = String(st.open || '').startsWith('m:') ? String(CY) : null; st.edit = null; NLP.renderPage(PANEL); };
+  // ── A line typed and not saved waits: leaving the page never throws it away ──
+  // ui().wip: what was typed, by line. Gone when it is saved, cancelled or thrown away.
+  const wip = () => ui().wip || (ui().wip = {}), BOXES = ['nlm-name', 'nlm-amt', 'nlm-owe', 'nlm-rate'];
+  function keepWip(){
+    const st = ui(), k = st.open, ed = st.edit, r = k === 'add' ? 'add' : (NLM._rows || {})[k]; if(!k || !ed || !r) return;
+    const vals = {}; BOXES.forEach(id => { const i = document.getElementById(id); if(i) vals[id] = i.value; });
+    let on = false;
+    if(k === 'add') on = Object.values(vals).some(x => x.trim());
+    else { on = vals['nlm-amt'] != null && vals['nlm-amt'].trim() !== String(toShown(r.plan)) || (ed.type != null && ed.type !== (r.type === 'Fixed' ? 'fixed' : 'variable') && r.kind === 'line');
+      try { if(!on && window.NLE && r.kind === 'line' && ed.eMode != null){ const d = NLE.draft(r, r.list, ed); on = !!d.why || NLE.changed(r, d); } if(!on && window.NLO && r.list === 'income' && r.kind === 'line' && ed.oHow != null) on = NLO.changed(r, NLO.draft(r, ed)); } catch(_){} }
+    if(!on){ delete wip()[k]; return; }
+    wip()[k] = { ym:st.ym || 0, edit:JSON.parse(JSON.stringify(ed)), vals, cur:state.currency, base:editAmount(), owe:/\d/.test(vals['nlm-owe'] || '') ? fromShown(vals['nlm-owe']) : null, name:k === 'add' ? '' : r.name };
+  }
+  const wipSay = (k, w) => { const n = w.name || (w.vals['nlm-name'] || '').trim() || 'A new line'; return `${n}${w.base != null ? `, ${money(w.base)}` : ''}`; };
+  function wipHtml(){ const st = ui(), l = Object.keys(wip()).filter(k => k !== st.open);
+    return l.map(k => `<p class="nlm-wait"><span>Not saved yet: <b>${H(wipSay(k, wip()[k]))}</b></span>${NLP.pill('Carry on', `NLM.wipOpen('${NLX.js(k)}')`)}${NLP.link('Throw it away', `NLM.wipDrop('${NLX.js(k)}')`)}</p>`).join(''); }
+  // Said once, when the line is left.
+  function wipTell(){ const st = ui(), here = state.activePanel === PANEL && (st.tab || 'plan') === 'plan';
+    Object.keys(wip()).forEach(k => { const w = wip()[k]; if(w.told || (here && st.open === k)) return; w.told = true; NLP.toast(`${wipSay(k, w)}: not saved yet. It waits in This month.`, '', { label:'Go back', fn:() => NLM.wipOpen(k) }); }); }
+  NLM.wipOpen = function(k){
+    const w = wip()[k]; if(!w) return; NLP.view(PANEL, 'plan'); const st = ui(); st.ym = w.ym; st.edit = null; NLP.renderPage(PANEL);
+    if(k !== 'add' && !(NLM._rows || {})[k]){ delete wip()[k]; NLP.toast(`${w.name} is no longer in your plan.`, 'warn'); NLP.renderPage(PANEL); return; }
+    w.told = false; st.open = k; st.edit = JSON.parse(JSON.stringify(w.edit)); NLP.renderPage(PANEL);
+    BOXES.forEach(id => { const i = document.getElementById(id); if(i && w.vals[id] != null) i.value = w.cur !== state.currency && id === 'nlm-amt' && w.base != null ? toShown(w.base) : w.cur !== state.currency && id === 'nlm-owe' && w.owe != null ? toShown(w.owe) : w.vals[id]; });
+    NLM.typing(); NLP.refreshPanel(); setTimeout(() => { const i = document.getElementById(k === 'add' && !(w.vals['nlm-name'] || '').trim() ? 'nlm-name' : 'nlm-amt'); if(i){ i.scrollIntoView({ block:'center' }); i.focus({ preventScroll:true }); } }, 60);
+  };
+  NLM.wipDrop = k => { delete wip()[k]; NLP.renderPage(PANEL); };
+  if(typeof bus !== 'undefined') bus.on('panel:changed', () => setTimeout(wipTell, 0));
+  NLM.set = function(k, val){ const st = ui(); st.edit = st.edit || {}; st.edit[k] = val; redrawKeepTyped(); keepWip(); };
+  NLM.close = function(){ const st = ui(); delete wip()[st.open]; st.open = String(st.open || '').startsWith('m:') ? String(CY) : null; st.edit = null; NLP.renderPage(PANEL); };
   // While an amount is typed: the side panel's button and preview follow it.
   let typingT = null;
   NLM.typing = function(){
     const b = document.querySelector('#nl-side .nl-black'), lab = editLabel();
     if(b && lab) b.textContent = lab;
     if(window.NLE){ const st = ui(), r = st.open === 'add' ? 'add' : (NLM._rows || {})[st.open]; if(r) NLE.refresh(r, r === 'add' ? (st.edit && st.edit.list) || 'expenses' : r.list, st.edit); }
+    keepWip();
     clearTimeout(typingT); typingT = setTimeout(() => NLP.refreshPanel(), 500);
   };
   function editAmount(){ const el = document.getElementById('nlm-amt'); const raw = el ? el.value.trim() : ''; return raw !== '' && /\d/.test(raw) && parseNum(raw) >= 0 ? fromShown(raw) : null; }
@@ -379,7 +408,8 @@
   function editorHtml(r, v){
     const st = ui(), ed = st.edit || (st.edit = {});
     const isAdd = r === 'add';
-    const field = isAdd ? (ed.list || 'expenses') : r.list;
+    if(isAdd && ed.list == null) ed.list = 'expenses';
+    const field = isAdd ? ed.list : r.list;
     if(ed.where == null) ed.where = isAdd ? 'plan' : defaultWhere(r, v);
     if(ed.type == null) ed.type = isAdd ? 'variable' : (r.type === 'Fixed' ? 'fixed' : 'variable');
     const pills = (key, opts) => `<div class="nlm-pills">${opts.map(o => `<button type="button" class="nl-gp${ed[key] === o[0] ? ' on' : ''}" aria-pressed="${ed[key] === o[0]}" onclick="NLM.set('${key}','${o[0]}')">${H(o[1])}</button>`).join('')}</div>`;
@@ -387,10 +417,11 @@
     const nm = isAdd ? 'the new line' : r.name;
     let h = `<tr class="nlm-ed"><td colspan="${txs().length ? 4 : 3}"><div class="nlm-edbox">`;
     if(isAdd){
-      h += `<div class="nl-field"><span class="lb">Name</span><input type="text" id="nlm-name" placeholder="For example Gym" maxlength="60"><span></span></div>`;
+      h += `<div class="nl-field"><span class="lb">Name</span><input type="text" id="nlm-name" placeholder="For example Gym" maxlength="60" oninput="NLM.typing()"><span></span></div>`;
       h += `<div class="nl-field"><span class="lb">Kind</span>${pills('list', [['expenses','Expense'],['income','Income']])}<span></span></div>`;
     }
     h += `<div class="nl-field"><span class="lb">${field === 'income' && window.NLO && (ed.oHow || (isAdd ? 'month' : NLO.how(r.name))) !== 'month' ? 'Amount each time' : 'Amount each month'}</span><span class="nlm-amtw"><input type="text" inputmode="decimal" id="nlm-amt" class="nl-num-in" value="${H(amt)}" aria-label="Amount each month" oninput="NLM.typing()" onkeydown="if(event.key==='Enter'){event.preventDefault();NLM.saveLine();}"> <span class="nlm-cur">${H(curSym())}</span></span><span></span></div>`;
+    if(isAdd && !state.homeBase && hzPlanEmpty()) h += `<p class="nl-note">Your plan will be kept in ${H(baseCur())}. To use another currency, choose it at the top of the page before you add this.</p>`;
     if(field === 'income' && window.NLO && (isAdd || r.kind === 'line')) h += NLO.field(r, ed);
     if(window.NLE && (isAdd || r.kind === 'line')) h += NLE.field(r, field, ed);
     if(r === 'add' || r.kind !== 'savings') h += `<div class="nl-field"><span class="lb">Type</span>${pills('type', [['fixed','Fixed'],['variable','Variable']])}<span></span></div>`;
@@ -481,6 +512,8 @@
     });
     if(ok !== false){ st.open = null; st.edit = null; st.chosen = null; NLP.renderPage(PANEL); }
   };
+  // Saved or removed: nothing waits any more. While it is being saved it is not called unsaved.
+  ['saveLine', 'removeLine'].forEach(f => { const was = NLM[f]; NLM[f] = function(){ const k = ui().open, w = wip()[k]; delete wip()[k]; const r = was.apply(this, arguments); if(w && ui().open === k) wip()[k] = w; return r; }; });
   NLM.month = function(step){ const st = ui(); st.ym = Math.max(MIN_OFF, Math.min(MAX_OFF, (st.ym || 0) + step)); st.chosen = null; st.open = null; st.edit = null; NLP.renderPage(PANEL); };
   NLM.goMonth = function(key){
     const p = parseKey(key); if(!p) return;
@@ -591,7 +624,8 @@
     const line = (r, kid) => { const note = lineNote(r), pill = endOf(r), body = `${pill ? `<span class="nlm-endm">${pill}</span>` : ''}${note ? `<span class="nlm-bd">${note}</span>` : ''}${sugHtml(r)}`;
       return `<tr data-nl-row="${H(r.id)}" class="${kid ? 'kid' : ''}${isSug(r) ? ' sug' : ''}"><td>${kid ? `<span class="nm">${H(r.name)}</span>${body}` : NLP.cell(mk(kid === undefined ? r.mark : ['receipt','grey']), r.name, '', body)}</td>${endCell(pill)}${bankCell(r)}<td class="r">${amountCell(r)}</td></tr>` + (st.open === r.id && (r.kind === 'line' || r.kind === 'savings') ? editorHtml(r, v) : ''); };
     const group = (id, name, mark, list, total, sub) => { const on = st.grp === id; return `<tr data-nl-row="${H(id)}" aria-expanded="${on}"><td>${NLP.cell(mk(mark), name, sub || `${list.length} lines, press again to ${on ? 'close' : 'open'}`, window.NLE && NLE.group(list) ? `<span class="nlm-endm">${NLE.group(list)}</span>` : '')}</td>${endCell(window.NLE && NLE.group(list))}${bankCell()}<td class="r">${H(money(total))}</td></tr>` + (on ? list.map(r => line(r, true)).join('') : ''); };
-    let h = `<section class="nlm-top"><h2 class="nl-h2">${H(title)}</h2>${bar}</section><div class="nl-tbl-wrap" id="nlm-plan"><table class="nl-tbl nlm-plan"><thead><tr><th>${H(new Date(v.y, v.m, 1).toLocaleString('en-GB', { month:'long', year:'numeric' }))}</th><th class="nlm-end">Ends</th>${txs().length ? '<th class="r nlm-bk">At the bank</th>' : ''}<th class="r">This month</th></tr></thead><tbody>`;
+    setTimeout(wipTell, 0);
+    let h = wipHtml() + `<section class="nlm-top"><h2 class="nl-h2">${H(title)}</h2>${bar}</section><div class="nl-tbl-wrap" id="nlm-plan"><table class="nl-tbl nlm-plan"><thead><tr><th>${H(new Date(v.y, v.m, 1).toLocaleString('en-GB', { month:'long', year:'numeric' }))}</th><th class="nlm-end">Ends</th>${txs().length ? '<th class="r nlm-bk">At the bank</th>' : ''}<th class="r">This month</th></tr></thead><tbody>`;
     if(P.inc.length > 1) h += group('g:in', 'Comes in', ['inbox-tray','green'], P.inc, t.inc);
     else if(P.inc.length) h += line(Object.assign({}, P.inc[0], { mark:['inbox-tray','green'] }));
     P.groups.forEach(g => { h += g.one ? line(Object.assign({}, g.rows[0], { mark:g.mark })) : group(g.id, g.name, g.mark, g.rows, g.total); });
@@ -1336,6 +1370,7 @@
   NLP.register({ panel:PANEL, section:'money', label:'Money', render, overview });
 
   NLP.css('nl-money-css', `
+html.nl .nlm-wait { display:flex; gap:6px 12px; align-items:center; flex-wrap:wrap; margin:0 0 14px; padding:10px 14px; border-radius:10px; background:#FBF3E3; color:#6B4606; font-weight:400; } html.nl .nlm-wait .nl-gp { background:var(--nl-surface); }
 
 #panel-nl-money { --nlm-cost:#C9CED8; --nlm-fun:#9FD2BF; --nlm-short:#E3A49C; --nlm-retire:#8A5A0A; }
 #panel-nl-money .nlm-mon { display:inline-flex; align-items:center; gap:4px; }

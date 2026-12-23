@@ -23,7 +23,7 @@
     save:(n, o) => `Saving ${M(n)} a month, not ${M(o)}`, life:(n, o) => `The plan runs to ${n}, not ${o}`,
   };
   function notice(){
-    if(typeof state === 'undefined' || !NLP.isOn() || !(state.citizenship && state.homeBase)) return;
+    if(typeof state === 'undefined' || !NLP.isOn() || !state.welcomeComplete) return;
     const x = X.store(), now = keysNow();
     if(!x.dkeys){ x.dkeys = now; return; }
     let changed = false;

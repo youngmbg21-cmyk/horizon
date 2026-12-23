@@ -198,7 +198,7 @@
     const profile = miss.length ? {
       id:'profile', text:miss.length === 1 ? `Your profile is missing ${miss[0]}` : `Your profile is missing ${miss.length} things`,
       detail:`Not filled in yet: ${listWords(miss)}`,
-      why:'Horizon uses these to size taxes, places and your retirement.',
+      why:state.homeBase ? 'Horizon uses these to size taxes, places and your retirement.' : 'Until Horizon knows where you live, no country’s rules are looked up for you.',
       badge:{ text:'Missing', kind:'amber' }, act:'Fill in your profile', go:"NLP.today.go('profile')",
     } : null, onlyName = miss.length === 1 && miss[0] === 'your name';
     if(window.NLM && NLM.hasPlan && !(state.baseIncome || []).some(x => num(x && x.amount) > 0)) out.push({
