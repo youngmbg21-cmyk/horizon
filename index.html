@@ -9103,7 +9103,7 @@ function _keepFunFundEndSoon(){
   }, 0);
 }
 
-window.addEventListener('load', () => { try { if (hzHomeLoan(state)) { save(); if (typeof renderAll === 'function') renderAll(); } } catch(_) {} _keepFunFundEndSoon(); });   // before the first change, whatever page opens
+window.addEventListener('load', () => { try { const h = state.home; if (h && Number(h.mortgage) > 0 && !h.mAt) h.mAt = _hzKey(CY * 12 + CM);   /* before anything is explained: it is Horizon's own note, not a change */ if (hzHomeLoan(state)) { save(); if (typeof renderAll === 'function') renderAll(); } } catch(_) {} _keepFunFundEndSoon(); });   // before the first change, whatever page opens
 
 // Rolling 12-month window = current month + 11 forward. The canonical
 // "12 months ahead" view every tab uses. Exactly 12 entries.
