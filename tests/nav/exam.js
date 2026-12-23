@@ -100,6 +100,7 @@ module.exports = [
   // The side panel folds away
   ['hide panel', 'info'], ['show the panel', 'info'], ['dölj panelen', 'info'], ['how do i hide the side panel', 'chapter:panel'],
   // When a line ends
+  ['when does my mortgage end', 'nl-money/plan#e:mortgage'], ['när slutar mitt bolån', 'ai'],
   ['end date', 'nl-money/plan'], ['set an end date', 'nl-money/plan'], ['how do i set an end date', 'chapter:ends'], ['pay off my credit card', 'nl-money/plan'], ['slutdatum', 'nl-money/plan'], ['betala av skuld', 'nl-money/plan'],
   ['what ends and when', 'nl-money/years'], ['debt free', 'nl-money/years'], ['tightest year', 'nl-money/years'], ['skuldfri', 'nl-money/years'], ['vad slutar', 'nl-money/years'],
   ['lägg till sparande', 'nl-future/accounts#sav'], ['hur lägger jag till mitt sparande', 'chapter:saved'],

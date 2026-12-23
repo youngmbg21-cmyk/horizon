@@ -901,10 +901,10 @@
       : { headline:'No pension is counted yet.', graphic:say('Your savings pay for everything. State and work pensions usually lift your odds.'), groups:[], button:{ label:'Bring in from minPension', onclick:'NLMP.start()' }, links:[{ label:'Type it instead', onclick:'NLF.penOpen()' }] };
     if(c === 'draw') return { headline:drawPct == null ? 'No savings are counted yet.' : `You would take ${pct(drawPct)} of your savings a year.`, graphic:say('Taking about 4% a year or less is a common rule of thumb for money that lasts.'), groups:[], button:drawPct == null ? { label:'Open Accounts', onclick:"NLP.view('nl-future','accounts')" } : { label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
     const mc = mcNow(); if(!mc) return { headline:n.runoutAge ? `Your money runs out at ${n.runoutAge}.` : `Your money lasts past ${le}.`, groups:[], button:{ label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
-    const sure = mcSurer(), moved = movedGroup();
+    const sure = mcSurer(), moved = movedGroup(), gap = window.NLE ? NLE.shortFrom() : null;
     return { headline:`In ${mc.pct} of 100 futures, your money lasts to ${le}.`,
       graphic:`${NLF.dots(mc.pct)}<p class="nl-say" style="margin-top:8px">One dot is one possible future, with good and bad market years. Amber runs out${mc.badRunout ? `, at about ${mc.badRunout} in a bad run` : ''}.</p>`,
-      groups:[moved, sure.length ? { title:'What would make it surer', rows:sure.map(x => ({ text:H(x.d.label), badge:{ text:String(x.pct), kind:x.pct > mc.pct ? 'green' : 'grey' }, link:{ label:'Try it', onclick:`NLC.try('${x.d.key}')` } })) } : null].filter(Boolean),
+      groups:[gap ? { title:'Look at this first', rows:[{ text:`${gap.year} runs short by ${H(M(gap.amount))} a month`, badge:{ text:'Look', kind:'amber' }, why:'These odds still count on your full saving that year, so they may look better than they are.', link:{ label:'Open Years ahead', onclick:"NLP.view('nl-money','years')" } }] } : null, moved, sure.length ? { title:'What would make it surer', rows:sure.map(x => ({ text:H(x.d.label), badge:{ text:String(x.pct), kind:x.pct > mc.pct ? 'green' : 'grey' }, link:{ label:'Try it', onclick:`NLC.try('${x.d.key}')` } })) } : null].filter(Boolean),
       button:{ label:'Try a change', onclick:"NLP.view('nl-future','change')" } };
   }
   function ovAccounts(){

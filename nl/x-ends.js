@@ -120,7 +120,7 @@
     const others = otherDebt(id, e.idx), opts = ['fun','save'].concat(others || e.to === 'next' ? ['next'] : []), till = Math.max(retIdx(), e.idx), more = savedTo(till);
     return `<div class="nle-big">${H(M(amount))}</div><p class="nl-say">free each month after that</p><h3 class="nlx-sec">Where ${press ? 'should' : 'does'} it go?</h3>` +
       (press ? `<div class="nlm-pills">${opts.map(k => `<button type="button" class="nl-gp${e.to === k ? ' on' : ''}" aria-pressed="${e.to === k}" onclick="NLM.set('to','${k}')">${H(TO[k])}</button>`).join('')}</div>` : `<p class="nle-to">${H(TO[e.to])}</p>`) +
-      `<p class="nl-say">${H(toSay(e.to, others))}</p>` + (more > 0 ? NLP.receipt([[`Extra saved by ${Math.floor(till / 12)}, all lines`, more]]) : '');
+      `<p class="nl-say">${H(toSay(e.to, others))}</p>` + (more > 0 && e.to !== 'fun' ? NLP.receipt([[`Extra saved by ${Math.floor(till / 12)}, all lines`, more]]) : '');
   }
   // While a line is being changed: the end on top of the panel, when there is one.
   E.editing = function(r, list, name, amount, ed){
@@ -166,6 +166,8 @@
 
   // The years to come with what is left each month, before trips: [year, amount].
   const yearsLeft = rows => (rows || []).filter(r => r.year > CY).map(r => [r.year, (r.income - r.expenses - r.savings) / 12]);
+  // The first year before retirement that runs short, when lines end: the odds still count on the full saving, so Retirement says it.
+  E.shortFrom = () => { if(!hzHasEnds()) return null; const y = yearsLeft(getYearlyPlan()).find(x => x[1] < -0.5 && x[0] < Math.floor(retIdx() / 12)); return y ? { year:y[0], amount:-y[1] } : null; };
   const tight = rows => { const f = yearsLeft(rows); if(!f.length) return []; const low = f.reduce((a, b) => b[1] < a[1] ? b : a), neg = low[1] < -0.5;
     return [NLP.kpi({ id:'endlow', icon:'warning', tone:neg ? 'ruby' : 'amber', label:'Tightest year', value:String(low[0]), note:neg ? `${M(-low[1])} short each month` : `${M(low[1])} left each month`, noteTone:neg ? 'ruby' : 'grey', graphic:NLP.spark(f.map(x => x[1]), neg ? C.r : C.g), go:`NLP.choose('${PANEL}','${low[0]}')` })]; };
 

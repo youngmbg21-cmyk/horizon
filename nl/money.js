@@ -1163,7 +1163,7 @@
       const lit = st.chosen, light = () => { if(st.tab !== 'forecast' || st.chosen === lit) return; NLP.renderPage(PANEL); const r = document.querySelector(`#nlm-fc [data-nl-row="${st.chosen}"]`); if(r) r.focus({ preventScroll:true }); };
       ['click','keydown'].forEach(ev => wrap.addEventListener(ev, light));
     }
-    if(tab === 'years') NLP.rows(wrap, PANEL, id => /^end:/.test(id) ? NLE.open(id.slice(4)) : openRow(id));
+    if(tab === 'years') NLP.rows(host.querySelector('.nl-wrap') /* the timeline and the table */, PANEL, id => /^end:/.test(id) ? NLE.open(id.slice(4)) : openRow(id));
     if(tab === 'bank' && wrap) NLP.rows(wrap, PANEL, id => openRow(id));
     if(tab === 'history' && wrap) NLP.rows(wrap, PANEL, null);
   }
@@ -1203,7 +1203,7 @@
     if((s.key === 'high' || s.key === 'low') && r.list === 'expenses' && inPlan) more.push(NLP.link(`Change it to ${money(roundTo(b.avg))}`, `NLM.proposeBank('${NLX.js(r.name)}')`));
     if(window.NLT && NLT.addFor && inPlan && r.kind === 'line' && r.list === 'expenses') more.push(NLP.link(NLT.entry(), `NLT.addFor('${NLX.js('e:' + r.item.name)}')`));
     const le = r.kind === 'line' && window.NLE ? NLE.line(r) : null;
-    if(!le && r.kind === 'line' && window.NLE) more.push(NLP.link(r.list === 'income' ? 'Say when it stops' : 'Say when it ends', `NLM.open('${NLX.js(r.id)}')`));
+    if(r.kind === 'line' && window.NLE) more.push(NLP.link(le ? (r.list === 'income' ? 'Change when it stops' : 'Change when it ends') : r.list === 'income' ? 'Say when it stops' : 'Say when it ends', `NLM.open('${NLX.js(r.id)}')`));
     if(le && s.key !== 'high' && s.key !== 'low') headline = H(le.headline);
     const back = backHtml(r); if(back) more.push(back);
     return { headline, graphic:(le && r.list !== 'income' ? le.html + '<div style="height:12px"></div>' : '') + NLP.receipt(list) + (le && r.list === 'income' ? '<div style="height:12px"></div>' + le.html : '') + (more.length ? `<div class="nl-inrow" style="margin-top:12px">${more.join('')}</div>` : ''), groups, button:{ label:'Change this amount', onclick:`NLM.open('${NLX.js(r.id)}')` } };

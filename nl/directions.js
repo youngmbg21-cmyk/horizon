@@ -333,6 +333,9 @@
     if(!s || s.length > 160) return null;
     s = strip(s, RX.polite);
     const hasNav = RX.navverb.test(s);
+    // "When does my credit card end?" → that line, where its end stands in the side panel.
+    { const w = /^when (?:does|do|will|is|are)(?: (?:my|our|the))? (.+?) (?:end|ends|ending|stop|stops|over|finished|(?:be )?paid(?: off)?|go away)$/.exec(s) || /^nar (?:slutar|upphor|ar)(?: (?:min|mitt|mina|var|vart|vara))? (.+?)(?: (?:slut|betald|betalt|betalda|avbetald|avbetalt|over))?$/.exec(s);
+      if(w && typeof state !== 'undefined'){ const hit = [['i', state.baseIncome], ['e', state.baseExpenses]].flatMap(([k, l]) => (l || []).map(x => [k + ':' + String(x.name).trim().toLowerCase(), fold(x.name)])).filter(x => x[1] === w[1] || x[1].includes(w[1]) || w[1].includes(x[1])); if(hit.length === 1) return { kind:'go', pl:{ p:'nl-money', tab:'plan', row:hit[0][0] } }; } }
     // d) How do I … → the Handbook chapter
     if(RX.how.test(s) || RX.howSv.test(s)){
       const q = toks(RX.how.test(s) && !/^(hur|var) /.test(s) ? strip(s, RX.how) : s.replace(RX.howSv, '$2')); const m = taskMatch(q);
