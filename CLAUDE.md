@@ -20,6 +20,13 @@ Every answer, from the AI or from the app, in English and Swedish: the answer fi
 - Amounts are kept in the plan's own currency (`state.baseCurrency`, `baseCur()`), never assumed to be kronor.
 - `node tests/neutral.js` checks this; run it before merging, with the nav test.
 
+## THE ASSISTANT KNOWS EVERY NUMBER (owner's rule)
+
+- **Every number a person can see in the app, the assistant can explain**, on every page and in Brain and Terminal: what it means in everyday words, how it is worked out, what is counted and what is left out, what it is now, and whether it is the saved plan or a change being tried. It never guesses a meaning; if it does not know, it says so.
+- **Every new build teaches the assistant in the same change.** A new or changed number, page, button or word gets its meaning in the one place that both the page and the assistant read, so they can never say different things. English and Swedish questions both work.
+- **A number that counts things lists them by name** when it is pressed ("4 pensions counted" shows the four, and any left out with the reason).
+- **Not done until asked**: before a build is called done, ask "what is …" about each new or changed number in the running app and read the answer. The Deep Check does the same.
+
 ## BEFORE AND AFTER EVERY BUILD — the survey, the checks and the merge (owner's rules, carried over from HaTi)
 
 - **ONE SURVEY BEFORE APP CODE IS BUILT OR FIXED**, never for questions, drawings, rules or notes. Three questions, asked together:
