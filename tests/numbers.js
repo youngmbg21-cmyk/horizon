@@ -1,0 +1,90 @@
+/* The assistant knows every number (owner's rule). Run:  node tests/numbers.js
+   1. Every page is opened with a made-up plan, rows are pressed, and every label that stands beside a
+      number is collected: number cards, table heads, lines in a table and in the side panel.
+      Each must have a meaning in nl/x-meaning.js (or be one of the person's own lines).
+   2. Every number in Brain and Terminal shows "What this means", from the same list.
+   3. "What is …" is answered at once for every number, in English and Swedish, without a Claude key.
+   4. A count lists the things it counts by name.
+   LIST=1 node tests/numbers.js   prints every label found. */
+'use strict';
+const { chromium } = require('playwright'), path = require('path'), fill = require('./nav/sample.js');
+const bad = [], say = t => { bad.push(t); console.log('  FAIL ' + t); };
+// More of a plan than the navigation test needs: two people, pensions (one without an amount), a home, ends, trips now.
+function more(){
+  const id = () => genId(), m = n => { const d = new Date(CY, CM + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  state.userName = 'Sam'; state.birthDate = `${CY - 44}-06-06`; state.birthYear = CY - 44; state.partner = { name:'Alex', birthDate:`${CY - 42}-03-10` };
+  state.externalAssets.push({ id:id(), name:'State pension A', monthlyPayout:16000, startAge:67, assetType:'pension', owner:'me' }, { id:id(), name:'Work pension B', monthlyPayout:9000, startAge:66, assetType:'pension', owner:'spouse' }, { id:id(), name:'Old job pension', monthlyPayout:0, startAge:67, assetType:'pension', owner:'me' });
+  state.home = { value:4000000, mortgage:2500000, line:'Mortgage', rate:3 }; state.lineEnds = { 'e:family support':{ end:`${CY + 5}-06` }, 'i:sam':{ end:`${CY + 9}-01` } };
+  const T = state.trips; T[0].expenses.forEach((e, i) => { e.date = m(1 + i); e.amount = 60000; }); T[1].expenses.forEach(e => { e.date = m(-3); }); T[1].status = 'completed'; T[1].spent = 44000; T[2].expenses.forEach((e, i) => { e.date = m(4 + i); });
+  if(window.HZ_MORE) window.HZ_MORE();
+}
+(async () => {
+  const b = await chromium.launch(), p = await (await b.newContext({ viewport:{ width:1536, height:864 } })).newPage();
+  p.on('pageerror', e => say('script error: ' + e.message));
+  await p.goto('file://' + path.join(__dirname, '..', 'index.html')); await p.waitForTimeout(400);
+  await p.evaluate(`(${fill})();(${more})();localStorage.setItem('horizon-finance-os-v1', JSON.stringify(state))`); await p.reload(); await p.waitForTimeout(900);
+
+  console.log('1. Every label beside a number has a meaning');
+  const found = await p.evaluate(async () => {
+    const out = {}, wait = ms => new Promise(r => setTimeout(r, ms)), clean = s => String(s || '').replace(/\s+/g, ' ').trim(), vis = e => e && e.getClientRects().length;
+    const put = (at, where, t, v) => { t = clean(t); if(!t || !/\p{L}/u.test(t)) return; const k = t; (out[k] = out[k] || { at, where, v:clean(v).slice(0, 40) }); };
+    const read = at => {
+      const root = document.querySelector('.panel.active'), side = document.getElementById('nl-side');
+      root.querySelectorAll('.nl-kpi').forEach(k => put(at, 'card', (k.querySelector('.nl-kpi-l') || k.children[0] || k).textContent, k.textContent));
+      root.querySelectorAll('th').forEach(h => vis(h) && h.cellIndex > 0 && [...h.closest('table').querySelectorAll('tbody tr')].some(r => r.children[h.cellIndex] && r.children[h.cellIndex].textContent.length < 60 && /\d/.test(r.children[h.cellIndex].textContent)) && put(at, 'head', (h.querySelector('button') || h).textContent.replace(/ [↑↓]$/, ''), ''));
+      root.querySelectorAll('tbody tr').forEach(r => { const c = [...r.children]; if(c.length < 2 || !vis(r)) return; const n = c[0].querySelector('b,strong,.nm,.t') || c[0], v = c.slice(1).map(x => x.textContent).join(' '); if(/\d/.test(v)) put(at, 'row', n.childNodes[0] ? n.childNodes[0].textContent : n.textContent, v); });
+      side.querySelectorAll('.nl-rc').forEach(r => { if(vis(r) && r.children.length > 1 && /\d/.test(r.children[1].textContent)) put(at, 'side', r.children[0].textContent, r.children[1].textContent); });
+    };
+    const list = NLP.DOORS.flatMap(d => d.tabs.flatMap(t => [t[2]].concat(t[3] || []).map(x => [t[1], x])));
+    for(const [pg, tab] of list){ const at = pg + '/' + tab; NLP.view(pg, tab || undefined); await wait(150); read(at);
+      const n = document.querySelectorAll('.panel.active [data-nl-row], .panel.active tr[data-k]').length;
+      for(let i = 0; i < Math.min(n, 45); i++){ const r = document.querySelectorAll('.panel.active [data-nl-row], .panel.active tr[data-k]')[i]; if(!r || !vis(r)) continue; r.click(); await wait(25); read(at); } }
+    return out;
+  });
+  // The person's own words (a line, a trip and its costs, an account, a place) are not Horizon's numbers.
+  const lost = await p.evaluate(found => {
+    const mine = new Set(), f = s => String(s).toLowerCase().trim(), walk = o => { if(o && typeof o === 'object') Object.entries(o).forEach(([k, v]) => { if(typeof v === 'string' && /^(name|title|label|text|group|category)$/.test(k)) mine.add(f(v)); else walk(v); }); }; walk(state);
+    NLM.monthNow().groups.forEach(g => mine.add(f(g.name))); const own = t => mine.has(t) || [...mine].some(m => m.length > 3 && (t.startsWith(m) || t.endsWith(', ' + m) || t.endsWith(': ' + m)));
+    return Object.entries(found).filter(([k]) => !own(f(k)) && !NLMN.find(k)).map(([k, x]) => `${x.at} · ${x.where} · “${k}” (${x.v})`);
+  }, found);
+  lost.forEach(x => say('no meaning in nl/x-meaning.js for ' + x)); console.log(`   ${Object.keys(found).length} labels read`);
+
+  console.log('2. Brain and Terminal say what each number means');
+  const two = await p.evaluate(async () => {
+    const out = [], wait = ms => new Promise(r => setTimeout(r, ms)), txt = () => document.getElementById('nl-side').textContent;
+    for(const tab of ['brain', 'terminal']){ NLP.view('nl-today', tab); await wait(700);
+      const ids = tab === 'brain' ? NLK.list().map(k => [k.id, NLMN.byCard(k.id)]) : NLKT.state().codes.map(c => [c[0], NLMN.byCode(c[0])]);
+      for(const [id, e] of ids){ NLK.pick(id); await wait(30); if(!e || !txt().includes('What this means') || !txt().includes(e.say)) out.push(`${tab}: ${id} does not say what it means`); }
+      NLK.pick(null); }
+    return out; });
+  two.forEach(say);
+
+  console.log('3. “What is …” is answered at once, in English and Swedish, without a key');
+  const three = await p.evaluate(() => {
+    const out = [], ask = q => { const n = state.nl.chat.length, r = nlReader(q); return r && state.nl.chat.length > n ? state.nl.chat[state.nl.chat.length - 1].content : ''; }; NLP.view('nl-money', 'plan');
+    NLMN.LIST.forEach(e => { [[`What is ${e.en[0].toLowerCase()}?`, e.say, 0], [`Vad är ${e.sv[0].toLowerCase()}?`, e.saySv, 1]].forEach(([q, want, sv]) => { const a = ask(q); if(!a.includes(want)) out.push(`“${q}” is not answered with its meaning: ${a.slice(0, 90)}`); if(/undefined|NaN|\[object/.test(a)) out.push(`“${q}”: broken words in the answer`); if(sv && /\b(months?|years?|of|from|tax)\b/.test(a.split('\n')[0])) out.push(`“${q}”: English in the Swedish answer: ${a.split('\n')[0]}`); }); });
+    [...NLK.list().map(k => k.id), ...NLKT.state().codes.map(c => c[0])].forEach(id => { const e = NLMN.byCard(id) || NLMN.byCode(id); if(e && NLMN.now(e).val == null) out.push(`${id}: no value in the answer`); });
+    const u = ask('What is the zorgle ratio?'); if(!/won’t guess/.test(u)) out.push('an unknown number is not refused: ' + u);
+    return out; });
+  three.forEach(say);
+
+  console.log('4. A count lists what it counts, by name; a change being tried is said');
+  const four = await p.evaluate(async () => {
+    const out = [], wait = ms => new Promise(r => setTimeout(r, ms)), names = id => NLMN.items(id), n = id => { const k = NLK.list().find(x => x.id === id); return k && /(\d+)/.test(k.val) ? +/(\d+)/.exec(k.val)[1] : 0; };
+    const P = names('pens'); if(P.filter(x => !x.out).length !== n('pens') || P.filter(x => x.out).length !== 1 || !P.find(x => x.out).sub) out.push('pensions: ' + JSON.stringify(P));
+    if(names('fit').filter(x => x.tone === 'green').length !== n('fit') || !names('fit').length) out.push('places: ' + JSON.stringify(names('fit')));
+    if(names('short').length !== n('short') || !names('short').length) out.push('short months: ' + names('short').length + ' listed, card says ' + n('short'));
+    if(names('add').filter(x => !x.out).length !== n('add')) out.push('accounts added to'); if(names('done').length !== n('done') || !names('done').length) out.push('trips done');
+    NLP.view('nl-today', 'terminal'); await wait(700);
+    for(const c of ['PEN', 'PLC']){ NLK.pick(c); await wait(60); const t = document.querySelector('.nlt-t .cw').textContent; NLMN.items(NLMN.byCode(c).id).forEach(x => { if(!t.includes(x.name)) out.push(`${c}: ${x.name} is not in the list on screen`); }); }
+    const plan = NLKT.number('LFT').val, i = document.querySelector('.nlt-t .v1'); i.value = '30000'; i.dispatchEvent(new Event('change', { bubbles:true })); await wait(500);
+    const bar = document.querySelector('.nlt-t .tb'), tile = document.querySelector('.nlt-t .tape [data-k="LFT"] small').textContent;
+    if(bar.hidden || !/not your real numbers/.test(bar.textContent)) out.push('no bar while a change is tried'); if(!tile.includes(plan)) out.push('the tile does not show the plan: ' + tile);
+    NLK.pick('LFT'); await wait(60); if(!document.getElementById('nl-side').textContent.includes('Your plan: ' + plan)) out.push('the side panel does not show the plan’s value');
+    nlReader('What is left this month?'); if(!state.nl.chat[state.nl.chat.length - 1].content.includes(plan)) out.push('the answer does not give the plan’s value');
+    document.querySelector('.nlt-t .tb .rs').click(); await wait(100); if(NLKT.trying() || !bar.hidden) out.push('“Back to my plan” does not put the plan back');
+    return out; });
+  four.forEach(say);
+  if(process.env.LIST) Object.entries(found).forEach(([k, x]) => console.log(`${x.at} | ${x.where} | ${k} | ${x.v}`));
+  await b.close(); console.log(bad.length ? `\nFAILED: ${bad.length}` : '\nPASSED'); process.exit(bad.length ? 1 : 0);
+})();

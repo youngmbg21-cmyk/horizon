@@ -393,7 +393,7 @@
   }
   NLP.potList = () => pots();
   NLP.kpiRow('nl-future/accounts', () => {
-    const list = pots(), big = list[0], fed = list.filter(x => x.add > 0).length, pens = pensions(), ra = state.retirementAge, C = NLP.C;
+    const list = pots(), big = list[0], fed = list.filter(x => x.add > 0).length, pens = pensions().filter(p => Number(p.monthlyPayout) > 0), ra = state.retirementAge, C = NLP.C;
     const pay = pens.reduce((t, p) => t + (Number(p.monthlyPayout) || 0), 0);
     return [
       list.home > big.then ? NLP.kpi({ id:'big', icon:'star', tone:'green', label:`Biggest at ${ra}`, value:Math.max(0, 100 - list.reduce((t, x) => t + x.share, 0)) + '%', note:'your home, sold', noteTone:'green', graphic:NLP.track([100 - list.reduce((t, x) => t + x.share, 0), '#2C8875'], ...list.map(x => [x.share, x.col])), go:"NLP.view('nl-future','networth')" }) :

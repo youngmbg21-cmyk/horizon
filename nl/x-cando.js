@@ -16,6 +16,7 @@
       { id:'week', q:'What is new this week?', type:'What is new this week?', where:'Today', does:'What changed since last Monday, in a few lines, with where Horizon saw it.' },
       { id:'terminal', q:'Show all my key numbers', type:'Open the terminal', where:'Today, Terminal', does:'Every key number on one dark screen, with trends, a search box and a change you can try.' },
       { id:'brain', q:'How are my numbers connected?', type:'Show the brain', where:'Today, Brain', does:'Your key numbers as bright dots. Press one to see its details and what it is connected to.' },
+      { id:'numbers', q:'What does this number mean?', type:'What is costs covered?', where:'The Ask box, on any page', does:'Ask about any number by its name: what it means, what it is made of, and what it is now. It needs no Claude key.' },
     ]],
     ['Try things before you decide', [
       { id:'trips', q:'Can we afford this trip?', type:'Can we afford Cape Town?', where:'Money, Trips', does:'Each trip against your Fun Fund, month by month, with ways to make it fit.' },

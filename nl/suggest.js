@@ -72,6 +72,8 @@
     const s = short(), mon = s && fold(s.mon), why = /^(why|varfor)\b/.test(q);
     if(s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))) || q === mon)) out.push({ text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) });
     const af = afford(q); if(af) out.push(af);
+    // A number's name: its value at once; pressing it says what it means (nl/x-meaning.js).
+    if(window.NLMN && !c){ const r = NLMN.read(text), l = r ? r.list.filter(e => e.id) : q.split(' ').length < 5 ? NLMN.like(q) : []; l.slice(0, 2).forEach(e => { const n = r && r.sv ? e.sv[0] : e.en[0], v = NLMN.now(e).val; out.push({ text:v != null ? `${n}: ${v}` : `What is ${n.toLowerCase()}?`, kind:'Number', go:() => NLP.ask(r ? text.trim() : `What is ${n.toLowerCase()}?`) }); }); }
     const g = window.NLX && NLX.readGoal && NLX.readGoal(text); if(g && g.type === 'retire' && g.place) out.push({ text:`Goal: retire at ${g.age} in ${g.place}. Horizon prepares the changes`, kind:'Try', go:() => { if(NLG.keep(text.trim())) NLP.toast('Kept as a goal. Nothing in your plan has changed.'); NLP.ui('nl-future').chosen = null; NLP.view('nl-future', 'goals'); } });
     if(/^why (did|do) (i|we) (choose|pick|decide|retire|save)/.test(q)) out.push({ text:'Your decisions, with your reasons', kind:'Answer', go:() => NLD.go('decisions') });
     const a = !(g && g.place) && /(?:retire\w*|pension\w*|earlier|sluta).*?\b(\d{2})\b/.exec(q), t = a && window.NLC && tryAge(+a[1]); if(t) out.push(t);

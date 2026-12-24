@@ -25,6 +25,7 @@ Every answer, from the AI or from the app, in English and Swedish: the answer fi
 - **Every number a person can see in the app, the assistant can explain**, on every page and in Brain and Terminal: what it means in everyday words, how it is worked out, what is counted and what is left out, what it is now, and whether it is the saved plan or a change being tried. It never guesses a meaning; if it does not know, it says so.
 - **Every new build teaches the assistant in the same change.** A new or changed number, page, button or word gets its meaning in the one place that both the page and the assistant read, so they can never say different things. English and Swedish questions both work.
 - **A number that counts things lists them by name** when it is pressed ("4 pensions counted" shows the four, and any left out with the reason).
+- The one place is `nl/x-meaning.js` (`NLMN`): each number's names and meaning in English and Swedish, and the names a count lists. `node tests/numbers.js` opens every page and fails on a number without a meaning; run it before merging.
 - **Not done until asked**: before a build is called done, ask "what is …" about each new or changed number in the running app and read the answer. The Deep Check does the same.
 
 ## BEFORE AND AFTER EVERY BUILD — the survey, the checks and the merge (owner's rules, carried over from HaTi)
@@ -56,6 +57,7 @@ Every answer, from the AI or from the app, in English and Swedish: the answer fi
 - `nl/x-panel.js`: folding the side panel away (HaTi's way). `NLP.panelFolded()`, `NLP.showPanel()`; a new place that shows its details in the panel must open a folded panel.
 - `nl/x-full.js`: full screen for Brain and Terminal (HaTi's "Present this page"): bar with Pointer, Exit pointer, Pen, Clear, Close; the details are the same side panel made dark, with its own fold (`NLP.panelOver`). It covers the page by CSS (`html.nl-full`), never redraws it.
 - `nl/x-numbers.js`: the one list of key numbers (`NLK.list()`), read from the pages' own number cards, for `nl/x-brain.js` (Today › Brain) and `nl/x-terminal.js` (Today › Terminal). A new number card gets an `id` and a line there. **Brain rests until asked**: it turns only after "Turn", stops when the page is left, and draws nothing at rest (owner's rule).
+- `nl/x-meaning.js` (`NLMN`): what every number means. Feeds "What this means" in Brain and Terminal, the answer to "what is …" in the Ask box (no key needed) and the assistant's tool `explain_number`.
 - `nl/suggest.js`: the suggestions over the Ask box. `nl/lesson.js`: "walk me through" lessons. `nl/directions.js` + `nl/handbook.js`: directions around the app (see below).
 - The new look is the default; a device that chooses "Back to the old look" (Settings › This app) stores `horizon-finance-os-v1:look = old`. All new-look CSS is scoped to `html.nl`, so the old look must stay pixel-identical.
 

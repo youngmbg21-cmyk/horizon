@@ -24,5 +24,7 @@ jobs:
         run: node tests/neutral.js
       - name: Faults that were fixed stay fixed
         run: node tests/faults.js
+      - name: The assistant knows every number
+        run: node tests/numbers.js
       - name: Navigation exam, reachability and Handbook walk
         run: node tests/nav/run.js

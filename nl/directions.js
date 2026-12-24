@@ -171,6 +171,7 @@
     T('backup', 'Download a backup', { p:'nl-settings', tab:'app', row:'backups', set:'backup' }, ['backup','download a copy','export my data','export','sakerhetskopia','exportera']),
     T('restore', 'Restore the backup from before the new look', { p:'nl-settings', tab:'app', row:'look' }, ['restore backup','restore my data','get my old data back','aterstall sakerhetskopia']),
     T('old-look', 'Go back to the old look', { p:'nl-settings', tab:'app', row:'look' }, ['old look','classic look','old version','old design','switch back','gamla utseendet','gamla versionen']),
+    T('numbers', 'Ask what a number means', { p:'nl-today', tab:'terminal' }, ['what a number means','what the numbers mean','what does a number mean','explain a number','explain the numbers','meaning of a number','vad en siffra betyder','vad siffrorna betyder','forklara en siffra']),
     T('assistant', 'Talk to Horizon', { chat:true, label:'the conversation' }, ['assistant','chat','ask horizon','talk to the ai','ai','assistenten','chatt']),
     T('panel', 'Fold the side panel away', { info:'panel', label:'Fold the side panel away' }, ['hide panel','hide the panel','show panel','show the panel','fold the panel','fold the side panel','fold away the side panel','close the side panel','hide the side panel','collapse the panel','more room for the page','make the page wider','dolj panelen','visa panelen','fall ihop panelen','dolj sidopanelen','stang sidopanelen']),
     T('full', 'Show the brain or the terminal in full screen', { info:'full', p:'nl-today', tab:'brain', label:'Full screen' }, ['full screen','fullscreen','fullskarm','full screen mode','fullscreen brain','present the brain','whiteboard','rita','show it in full screen','open in full screen','make it full screen','brain in full screen','full screen brain','present','present this page','presentation mode','start presenting','red pointer','laser pointer','exit pointer','turn off the pointer','red pen','draw on the screen','clear the drawing','leave full screen','exit full screen','close full screen','helskarm','visa i helskarm','hjarnan i helskarm','stang helskarm','presentera','presentationslage','pekare','rod pekare','laserpekare','avsluta pekaren','penna','rita pa skarmen','rensa ritningen']),
@@ -334,7 +335,10 @@
   // Which event a life change is about, so the page opens on that one.
   const EV = [['less', /\b(lost (my|his|her|the|a) job|one income|parental leave|laid off|forlorat jobbet|arbetslos)\b/], ['job', /\b(job|jobs|salary|raise|jobb|jobbet|lon)\b/], ['child', /\b(baby|child|children|kid|pregnant|barn|bebis)\b/], ['move', /\b(mov(e|ing)|new (home|house|flat|apartment)|flytta\w*)\b/], ['gift', /\b(inherit\w*|arv\w*)\b/]];
   function read(text){
-    const d = readWords(text);
+    // "What is costs covered?": every number in the app explains itself (nl/x-meaning.js), without the assistant.
+    const num = window.NLMN && NLMN.read(text, true); if(num) return { kind:'num', num };
+    let d = readWords(text);
+    if(window.NLMN && (!d || /^(miss|choose|say)$/.test(d.kind))){ const b = NLMN.bare(text) || ((!d || d.kind === 'miss') && NLMN.read(text)); if(b) d = { kind:'num', num:b }; }
     if(d && d.kind === 'go' && d.task === 'life-change'){ const e = EV.find(x => x[1].test(fold(text))); if(e) d.pl = Object.assign({}, d.pl, { ev:e[0] }); }
     return d;
   }
@@ -430,6 +434,7 @@
     }
     if(d.kind === 'choose'){ say(d.text + doingNote, d.options.concat([{ label:'None of these: ask Horizon', ask:text }])); return true; }
     if(d.kind === 'say'){ if(d.missed) remember(text); say(d.text, d.buttons || []); return true; }
+    if(d.kind === 'num'){ const r = NLMN.reply(d.num); say(r.text, r.buttons); return true; }
     if(d.kind === 'chapter'){ chapterMsg(d.task); return true; }
     if(d.kind === 'guide'){ say(`Let’s do it together: **${(BOOK()[d.task] || {}).title || TASK[d.task].label}**. Press the outlined part each time. I never press anything for you.`, [{ label:'Stop', stop:true }]); guide(d.task); return true; }
     return false;
@@ -459,6 +464,7 @@
     if(b.guide){ guide(b.guide); return; }
     if(b.book){ openBook(b.book); return; }
     if(b.stop){ stopGuide(); return; }
+    if(b.q){ NLP.ask(b.q); return; }
     if(b.ask){ window.__nlSkipReader = true; NLP.ask(b.ask); return; }
   }
 
@@ -628,6 +634,8 @@
     // "What if something happens to …?": the app works it out itself, with the same numbers as the page (nl/x-survivor.js).
     const own = window.NLSV && NLSV.answer(text); if(own){ state.nl.chat.push(Object.assign({ role:'assistant', at:Date.now() }, own)); return { handled:true }; }
     let d = null; try { d = read(text); } catch(err){ console.warn('[nl] reader', err); return null; }
+    // A number nobody knows, and no assistant to ask: say so, never guess.
+    if(!d || d.kind === 'miss'){ const u = window.NLMN && NLMN.unknown(text); if(u){ remember(text); say(u.text, u.buttons); return { handled:true }; } }
     return act(d, text) ? { handled:true } : null;
   };
   // The AI may add buttons to places on this fixed list (it can never invent one).

@@ -86,7 +86,7 @@ module.exports = [
   ['walk me through my expenses', 'ai'], ['walk me through my retirement', 'ai'], ['walk me through december', 'ai'],
   ['walk me through my retirement plan', 'ai'], ['walk me through our plan', 'ai'], ['guida mig genom min pensionsplan', 'ai'], ['walk me through how to plan a trip', 'guide:add-trip'],
   // left to the AI
-  ['why is december short?', 'ai'], ['what is my runway', 'ai'], ['can I afford a trip to Japan', 'ai'], ['should I retire at 60', 'ai'],
+  ['why is december short?', 'ai'], ['what is my runway', 'ai'], ['what is costs covered?', 'num:cover'], ['what does short years mean', 'num:yshort'], ['vad är täckta kostnader?', 'num:cover'], ['pensions counted', 'num:pens'], ['what is pensions counted and if it is the pensions why are they not listed? What is places that fit? also what is costs covered', 'num:pens+fit+cover'], ['places that fit', 'num:fit'], ['how much is my net worth?', 'num:net'], ['vad betyder livsväggen', 'num:wall'], ['whats my retirment odds', 'num:odds'], ['can I afford a trip to Japan', 'ai'], ['should I retire at 60', 'ai'],
   ['raise my savings to 30 000 from next year', 'ai'], ['change groceries to 8000', 'ai'], ['add a trip to Rome in May costing 20000', 'ai'],
   ['groceries are about 8 500 now', 'ai'], ['how much do I spend on food', 'ai'], ['is my plan ok', 'ai'], ['tell me a joke', 'ai'],
   ['change my date of birth', 'nl-yourplan/'], ['add a child', 'nl-yourplan/'], ['add my partner', 'nl-yourplan/'], ['mina barn', 'nl-yourplan/'],

@@ -38,6 +38,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
     else if(d.kind === 'guide') got = 'guide:' + d.task;
     else if(d.kind === 'choose') got = 'choose';
     else if(d.kind === 'say') got = 'say';
+    else if(d.kind === 'num') got = 'num:' + d.num.list.map(e => e.id || e.title).join('+');
     else if(d.kind === 'go'){ const p = d.pl; const nm = id => { const all = [].concat(state.trips || [], state.externalAssets || [], typeof retirePlaces === 'function' ? retirePlaces() : []); const e = all.find(x => String(x.id) === String(id)); return e ? e.name : id; };
       got = p.info ? 'info' : p.chat ? 'chat' : `${p.p}/${p.tab || ''}` + (p.month ? '@' + p.month : '') + (p.row != null ? '#' + nm(p.row) : ''); }
     const ok = got === want || (!want.includes('#') && !want.includes('@') && got.split(/[#@]/)[0] === want);
