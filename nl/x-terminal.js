@@ -114,6 +114,11 @@
     if(!k.axis){ const p = partOf(k, C); if(!p || !p[1]) return ''; return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}\nNow: ${now(k)}\nOf the whole: ${Math.round(p[0] / p[1] * 100)}%`)}"><rect width="72" height="6" y="5" rx="2" fill="#2A3136"/><rect width="${72 * p[0] / p[1]}" height="6" y="5" rx="2" fill="${GR}"/></svg>`; }
     const v = (k.axis === 'r' ? shown() : C[k.key] || []) || [], w = v.filter(x => x != null); if(w.length < 2) return '';
     const lo = Math.min(k.axis === 'r' ? 100 : 0, ...w), hi = Math.max(...w, lo + 1), y = x => 15 - (x - lo) / (hi - lo) * 13, n = v.length;
+    // Trips: each month's piece of the line has the colour of its box in the strip.
+    if(k.code === 'TRP'){ const P = v.map((x, i) => [i * 70 / (n - 1) + 1, y(x)]), at = q => q.map(z => z.toFixed(1)).join(' '), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], hue = i => !(v[i] > 0) ? '#8A979C' : tripShort(C, i) ? RD : GR, runs = [];
+      P.forEach((q, i) => { const from = i ? mid(P[i - 1], q) : q, to = i < n - 1 ? mid(q, P[i + 1]) : q, c = hue(i), l = runs[runs.length - 1]; if(l && l.c === c) l.d += `L${at(q)}L${at(to)}`; else runs.push({ c, d:`M${at(from)}L${at(q)}L${at(to)}` }); });
+      const red = C.keys.filter((_, i) => tripShort(C, i));
+      return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}, the trend ahead\nHighest: ${k.fmt(Math.max(...w))}\nTrip months that end short: ${red.length || 'None'}`)}">${runs.map(r => `<path d="${r.d}" fill="none" stroke="${r.c}" stroke-width="1.8" stroke-linejoin="round"/>`).join('')}</svg>`; }
     const say = x => k.fmt ? k.fmt(x) : String(Math.round(x)); return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}, the trend ahead\nFirst: ${say(w[0])}\nLowest: ${say(Math.min(...w))}\nHighest: ${say(Math.max(...w))}\nLast: ${say(w[w.length - 1])}`)}">${lo < 0 ? `<path d="M0 ${y(0).toFixed(1)}H72" stroke="#56636A" stroke-dasharray="2 2"/>` : ''}<path d="M${v.map((x, i) => x == null ? '' : `${(i * 70 / (n - 1) + 1).toFixed(1)} ${y(x).toFixed(1)}`).filter(Boolean).join('L')}" fill="none" stroke="${k.tone(C) === 'ruby' ? RD : GR}" stroke-width="1.6"/></svg>`;
   }
   // While a change is tried: what it does to each number, now or by the end of the line.
