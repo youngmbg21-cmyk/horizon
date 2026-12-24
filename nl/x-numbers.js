@@ -99,9 +99,10 @@
   // ── The list ─────────────────────────────────────────────────────────────
   const sig = () => JSON.stringify(X.PLAN_FIELDS.map(f => state[f]).concat([state.currency, state.displayMode, state.places || null, state.retireLocations || null, state.home || null, CY, CM]));
   // The cards as they stand in the plan: this month, and no way out being tried.
-  K.plain = function(fn){
-    const m = NLP.ui('nl-money'), f = NLP.ui('fix'), ym = m.ym, pick = f.pick; m.ym = 0; f.pick = null;
-    try { return fn(); } finally { m.ym = ym; f.pick = pick; }
+  // from: keep the later month chosen in Start from (Next 12 months), when that is what is asked about.
+  K.plain = function(fn, from){
+    const m = NLP.ui('nl-money'), f = NLP.ui('fix'), ym = m.ym, pick = f.pick, was = m.from; m.ym = 0; f.pick = null; m.from = from || 0;
+    try { return fn(); } finally { m.ym = ym; f.pick = pick; m.from = was; }
   };
   let kept = { sig:null, list:[] };
   K.list = function(){

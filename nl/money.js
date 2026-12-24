@@ -45,7 +45,8 @@
     const key = keyOf(y, m);
     try {
       const chain = (typeof _get13MonthChain === 'function') ? _get13MonthChain() : get12Months();
-      const hit = chain.find(e => e.key === key);
+      // Further ahead than that: the same chain, three years long, so what is left over still comes along.
+      const hit = chain.find(e => e.key === key) || hzLongChain().find(e => e.key === key);
       if(hit) return { key, incomeItems:hit.incomeItems, expenseItems:hit.expenseItems, savings:hit.savings, chained:true, entry:hit };
     } catch(_){}
     const prev = (typeof getPrevMonthEntry === 'function') ? getPrevMonthEntry() : null;
@@ -673,7 +674,7 @@
 
   // ── Next 12 months ──────────────────────────────────────────────────────
   function monthsInfo(){
-    const ms = get12Months();
+    const ms = NLFX.months();
     let savSum = 0;
     return ms.map((m, i) => {
       savSum += Number(m.savings) || 0;
@@ -688,26 +689,42 @@
   // A month pressed in a chart lights up in both charts and in the table; pressed again, it lets go.
   const monthPress = key => `NLM.lit('${key}')`;
   NLM.lit = key => { if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); NLP.choose(PANEL, ui().chosen === key ? null : key); if(ui().chosen && document.documentElement.classList.contains('nl-phone') && NLP.openSheet) NLP.openSheet(); };
+  // ── Start from: the same page, seen from a later month (state is not touched) ──
+  const lookFrom = () => NLFX.from(), offKey = n => { const d = new Date(CY, CM + n, 1); return keyOf(d.getFullYear(), d.getMonth()); };
+  NLM.keyAt = offKey;
+  NLM.startFrom = function(n, at){
+    const st = ui(), was = lookFrom(), to = Math.max(0, Math.min(NLFX.MAX, n)); if(window.nlLeaf && nlLeaf()) nlCloseLeaf();
+    st.from = to; st.chosen = null; st.pressed = null; if(to !== was) NLP.ui('fix').pick = null; NLP.renderPage(PANEL); if(window.nlFace && nlFace() === 'chat') nlFlip('overview'); else NLP.refreshPanel();
+    // The button that was pressed keeps the focus; at the end of the row, the one beside it.
+    const el = at && document.querySelector(`#nlm-from [data-at="${at}"]`), e2 = el && !el.disabled ? el : document.querySelector('#nlm-from button:not(:disabled)'); if(at && e2) e2.focus({ preventScroll:true });
+  };
+  function fromHtml(){
+    const a = lookFrom(), step = (d, t, l, end) => `<button type="button" data-at="${d < 0 ? 'less' : 'more'}" onclick="NLM.startFrom(${a + d},'${d < 0 ? 'less' : 'more'}')" ${end ? 'disabled' : ''} aria-label="${l}">${t}</button>`;
+    return `<div class="nlm-from" id="nlm-from" role="group" aria-label="Start from"><span class="lb">Start from</span><span class="st">${step(-1, '‹', 'One month earlier', !a)}<b aria-live="polite">${H(monLabel(offKey(a)))}</b>${step(1, '›', 'One month later', a >= NLFX.MAX)}</span>${[[0, 'Today'], [3, 'In 3 months'], [6, 'In 6 months'], [12, 'In a year']].map(x => `<button type="button" class="nl-gp" data-at="p${x[0]}" aria-pressed="${a === x[0]}" onclick="NLM.startFrom(${x[0]},'p${x[0]}')">${x[1]}</button>`).join('')}${a ? `<button type="button" class="nl-black" data-at="back" onclick="NLM.startFrom(0,'back')">Back to today</button>` : ''}</div>`;
+  }
   function renderForecast(){
-    const info = monthsInfo(), bal = NLFX.bal(), tried = !!NLFX.picked(), n = bal.filter(x => x < -0.5).length, prev = monthSum({ y:CY, m:CM, key:keyOf(CY, CM) }).carry, put = NLFX.put();
-    let h = `<div class="nlm-two"><section><h2 class="nl-h2">${n ? `${n} of 12 months end short` : 'All 12 months end above zero'}</h2><span class="nl-sub2">Fun Fund at the end of each month, ${NLFX.unit()}${H(NLFX.showing())}</span>${NLFX.chart({ press:monthPress, lit:ui().chosen })}</section><section><h2 class="nl-h2">${put[11] > 0 ? (savedSoFar() ? `Savings ${put[11] > savedSoFar() + 1 ? 'grow to' : 'stay at'} ${H(money(put[11]))}` : `Savings grow by ${H(money(put[11]))}`) : 'Nothing is put aside yet'}</h2><span class="nl-sub2">${savedSoFar() ? 'What you have, plus what you put aside' : 'What you put aside, adding up'}, ${NLFX.unit(true)}</span>${NLFX.chart({ sav:true, press:monthPress, lit:ui().chosen })}</section></div>`;
+    const a = lookFrom(), before = NLFX.before(), info = monthsInfo(), bal = NLFX.bal(), tried = !!NLFX.picked(), n = bal.filter(x => x < -0.5).length, d0 = parseKey(offKey(a)), prev = monthSum({ y:d0.y, m:d0.m, key:offKey(a) }).carry, put = NLFX.put(), first = monLong(offKey(0));
+    let h = fromHtml() + `<div class="nlm-two"><section><h2 class="nl-h2">${n ? `${n} of 12 months end short` : 'All 12 months end above zero'}</h2><span class="nl-sub2">Fun Fund at the end of each month, ${NLFX.unit()}${H(NLFX.showing())}</span>${NLFX.chart({ press:monthPress, lit:ui().chosen })}</section><section><h2 class="nl-h2">${put[11] > 0 ? (before ? `Savings ${put[11] > before + 1 ? 'grow to' : 'stay at'} ${H(money(put[11]))}` : `Savings grow by ${H(money(put[11]))}`) : 'Nothing is put aside yet'}</h2><span class="nl-sub2">${savedSoFar() ? 'What you have, plus what you put aside' : 'What you put aside, adding up' + (a ? ` from ${H(monLabel(offKey(0)))}` : '')}, ${NLFX.unit(true)}</span>${NLFX.chart({ sav:true, press:monthPress, lit:ui().chosen })}</section></div>`;
     h += `<div class="nl-tbl-wrap nl-block" id="nlm-fc"><table class="nl-tbl"><thead><tr><th>Month</th><th>Status</th><th class="r nl-hide">Comes in</th><th class="r nl-hide">Goes out</th><th class="r">Fun Fund</th><th class="r">Savings</th></tr></thead><tbody>`;
     info.forEach((x, i) => {
       const low = bal[i] < -0.5, out = tried ? x.m.pureIncome - (bal[i] - (i ? bal[i - 1] : prev)) : x.m.pureExpenses + x.m.savings;
       const was = x.m.pureExpenses + x.m.savings, sub = tried && out < was - 1 ? 'Less to pay with this fix' : tried && out > was + 1 ? 'More to pay with this fix' : x.trip ? `${tripNames(x.trips)} is paid` : window.NLE && NLE.inMonth(x.key) ? NLE.inMonth(x.key) : x.m.hasOverride ? 'Has its own changes' : '';
       h += `<tr data-nl-row="${x.key}"><td>${NLP.cell(NLP.sap(low ? 'ruby' : 'green'), monLabel(x.key), sub)}</td><td>${low ? NLP.badge('Short', 'ruby') : ''}</td><td class="r nl-hide">${H(money(x.m.pureIncome))}</td><td class="r nl-hide">${H(money(out))}</td><td class="r${low ? ' neg' : ''}" data-l="Fun Fund">${H(money(bal[i]))}</td><td class="r nlm-sv" data-l="Savings">${H(money(put[i]))}</td></tr>`;
     });
-    return h + `</tbody></table></div><p class="nlm-foot nl-note">Goes out is costs, trips and saving. ${savedSoFar() ? `Savings starts from the ${H(money(savedSoFar()))} you have saved, plus what you put aside each month, before growth; your other accounts are not in it.${NLF.savOld() ? ` You typed that in ${H(NLF.savOld())}. ${NLP.link('Update it', 'NLF.savOpen()')}.` : ''}` : `Savings is what you put aside, adding up from ${H(monLong(info[0].key))}. ${NLP.link('Add what you have saved so far', 'NLF.savOpen()')}`} Press a month twice to open its lines.</p>`;
+    return h + `</tbody></table></div><p class="nlm-foot nl-note">Goes out is costs, trips and saving. ${savedSoFar() ? `Savings starts from the ${H(money(savedSoFar()))} you have saved, plus what you put aside each month, before growth; your other accounts are not in it.${NLF.savOld() ? ` You typed that in ${H(NLF.savOld())}. ${NLP.link('Update it', 'NLF.savOpen()')}.` : ''}` : `Savings is what you put aside, adding up from ${H(a ? monLabel(offKey(0)) : first)}. ${NLP.link('Add what you have saved so far', 'NLF.savOpen()')}`} Press a month twice to open its lines.</p>`;
   }
   NLP.kpiRow('nl-money/forecast', () => {
-    const M = NLFX.model(), v = NLFX.bal(), p = NLFX.picked(), C = NLP.C, n = v.filter(x => x < -0.5).length, lo = v.indexOf(Math.min(...v)), last = v.map(x => x < -0.5).lastIndexOf(true), freed = M.keys.map(k => Number(getEffective(+k.slice(0, 4), +k.slice(5) - 1).freed) || 0), base = Math.max(...M.months.map((m, i) => m.sav - freed[i]));
+    const M = NLFX.model(), v = NLFX.bal(), p = NLFX.picked(), C = NLP.C, n = v.filter(x => x < -0.5).length, a = lookFrom(), end = M.keys[11], put = NLFX.put(), lo = v.indexOf(Math.min(...v)), last = v.map(x => x < -0.5).lastIndexOf(true), freed = M.keys.map(k => Number(getEffective(+k.slice(0, 4), +k.slice(5) - 1).freed) || 0), base = Math.max(...M.months.map((m, i) => m.sav - freed[i]));
     // Money freed by a line that ended comes on top; it does not raise the bar for the other months.
     const sav = NLFX.sav().map((x, i) => x - freed[i]), kept = sav.filter(x => x >= base - 1).length, go = i => `NLP.choose('${PANEL}','${M.keys[i]}')`;
     return [
       NLP.kpi({ id:'short', icon:'calendar', tone:n ? 'ruby' : 'green', label:'Short months', value:`${n} of 12`, note:n ? (M.cause && M.cause.fixesAll ? 'one trip causes them' : 'the Fun Fund ends below zero') : 'every month ends above zero', noteTone:n ? 'ruby' : 'green', graphic:NLP.cells(v.map(x => x < -0.5 ? C.r : C.m)), go:go(n ? v.findIndex(x => x < -0.5) : 0) }),
-      NLP.kpi({ id:'low', icon:'warning', tone:'amber', label:'Lowest month', value:monLong(M.keys[lo]), note:`${money(v[lo])} in the Fun Fund`, noteTone:v[lo] < -0.5 ? 'ruby' : 'green', graphic:NLP.spark(v, v[lo] < -0.5 ? C.r : C.g), go:go(lo) }),
-      NLP.kpi({ id:'back', icon:'repeat-button', tone:'steel', label:n ? 'Back above zero' : 'Below zero', value:!n ? 'Never' : last < 11 ? monLong(M.keys[last + 1]) : 'Not this year', note:!n ? 'in the next 12 months' : last < 11 ? 'and it stays there' : 'still short after 12 months', noteTone:n && last === 11 ? 'ruby' : 'green', graphic:NLP.cells(v.map((x, i) => i <= last ? C.n : C.s)), go:last < 11 && n ? go(last + 1) : null }),
-      base > 0 ? NLP.kpi({ id:'kept', icon:'dollar-banknote', tone:'green', label:'Saving kept up', value:`${kept} of 12`, note:`months at ${money(base)}`, noteTone:kept < 12 ? 'amber' : 'green', graphic:NLP.cells(sav.map(x => x >= base - 1 ? C.m : C.n)), go:"NLP.to('nl-money','plan','sav')" }) : null,
+      NLP.kpi({ id:'low', icon:'warning', tone:'amber', label:'Lowest month', value:a ? monLabel(M.keys[lo]) : monLong(M.keys[lo]), note:`${money(v[lo])} in the Fun Fund`, noteTone:v[lo] < -0.5 ? 'ruby' : 'green', graphic:NLP.spark(v, v[lo] < -0.5 ? C.r : C.g), go:go(lo) }),
+      // From a later month: what you have when those 12 months are over.
+      a ? NLP.kpi({ id:'funend', icon:'chequered-flag', tone:v[11] < -0.5 ? 'ruby' : 'green', label:'Fun Fund at the end', value:money(v[11]), note:`in ${monLabel(end)}`, noteTone:v[11] < -0.5 ? 'ruby' : 'green', graphic:NLP.spark(v, v[11] < -0.5 ? C.r : C.g), go:go(11) }) : null,
+      a ? NLP.kpi({ id:'savend', icon:'dollar-banknote', tone:'steel', label:'Savings at the end', value:money(put[11]), note:`in ${monLabel(end)}`, graphic:NLP.spark(put, C.s), go:go(11) }) : null,
+      a && !ui().allCards ? null : NLP.kpi({ id:'back', icon:'repeat-button', tone:'steel', label:n ? 'Back above zero' : 'Below zero', value:!n ? 'Never' : last < 11 ? (a ? monLabel : monLong)(M.keys[last + 1]) : a ? 'Not in these 12 months' : 'Not this year', note:!n ? a ? 'in these 12 months' : 'in the next 12 months' : last < 11 ? 'and it stays there' : 'still short after 12 months', noteTone:n && last === 11 ? 'ruby' : 'green', graphic:NLP.cells(v.map((x, i) => i <= last ? C.n : C.s)), go:last < 11 && n ? go(last + 1) : null }),
+      base > 0 && (!a || ui().allCards) ? NLP.kpi({ id:'kept', icon:'dollar-banknote', tone:'green', label:'Saving kept up', value:`${kept} of 12`, note:`months at ${money(base)}`, noteTone:kept < 12 ? 'amber' : 'green', graphic:NLP.cells(sav.map(x => x >= base - 1 ? C.m : C.n)), go:"NLP.to('nl-money','plan','sav')" }) : null,
     ];
   });
 
@@ -1306,14 +1323,21 @@
     return { headline:t.end < 0 ? `${mon} ends ${H(money(-t.end))} short.` : t.left < 0 ? `${mon} uses ${H(money(-t.left))} of the Fun Fund.` : `${mon} leaves ${H(money(t.left))} for fun.`, graphic:NLP.receipt(rows, true), groups,
       button:t.end < 0 && short ? fixBtn : diffs.length ? { label:diffs.length > 1 ? `Prepare ${diffs.length} changes from the bank` : 'Prepare the bank’s amount', onclick:'NLM.proposeBank()' } : { label:'+ Add a line', onclick:'NLM.addLine()' } };
   }
+  // Said in the panel for as long as the page is seen from a later month.
+  function lookBox(){ const a = lookFrom(); return a ? `<p class="nlm-look">You are looking from <b>${H(monLabel(offKey(a)))}</b>, ${a === 12 ? 'a year' : a === 1 ? '1 month' : a + ' months'} from today. Your plan is not changed.</p>` : ''; }
+  function ends12(info, bal){
+    const put = NLFX.put(), lo = bal.indexOf(Math.min(...bal)), part = i => `<div class="nl-grp"${i ? ' style="margin-top:16px"' : ''}><h4>${H(`${i ? 'The last month' : 'The first month'}, ${monLabel(info[i].key)}`)}</h4>${NLP.receipt([['Fun Fund at the end', bal[i]], ['Savings', put[i]]].concat(i ? [['Lowest month', `${monLabel(info[lo].key)}, ${money(bal[lo])}`]] : []))}</div>`;
+    return part(0) + part(11);
+  }
   function overviewForecast(){
     const info = monthsInfo(), x = info.find(z => z.key === ui().chosen), bal = NLFX.bal();
-    if(!x) return NLFX.panel();
-    if(bal[x.i] < -0.5 || NLFX.picked()){ const o = NLFX.panel(); o.graphic = NLP.receipt([[`Fun Fund, end of ${monLong(x.key)}`, bal[x.i]], ['Savings so far', NLFX.put()[x.i]]]) + `<div style="margin-top:14px">${o.graphic}</div>`; return o; }
+    const first = monLong(offKey(0)), look = lookBox();
+    if(!x){ const o = NLFX.panel(); if(look) o.graphic = look + ends12(info, bal) + `<div style="margin-top:14px">${o.graphic}</div>`; return o; }
+    if(bal[x.i] < -0.5 || NLFX.picked()){ const o = NLFX.panel(); o.graphic = look + NLP.receipt([[`Fun Fund, end of ${monLong(x.key)}`, bal[x.i]], ['Savings so far', NLFX.put()[x.i]]]) + `<div style="margin-top:14px">${o.graphic}</div>`; return o; }
     const rows = [['Comes in', x.m.pureIncome], ['Costs and trips', -x.m.pureExpenses], ['Saving', -x.m.savings]], c = (x.carryIn ? Number(x.carryIn.amount) || 0 : 0) - (x.carry ? Number(x.carry.amount) || 0 : 0);
     if(c) rows.push([c > 0 ? 'Left over from the month before' : 'The gap from the month before', c]); rows.push(['Fun Fund at the end', x.bal]); const put = NLFX.put()[x.i];
     const n = NLFX.model().shorts.length;
-    return { headline:`${monLong(x.key)} ends above zero.`, graphic:NLP.receipt(rows, true) + `<p class="nl-say" style="margin-top:12px">Savings so far: ${H(money(put))}${savedSoFar() ? '' : `, put aside since ${H(monLong(info[0].key))}`}.</p>` + (n ? `<div class="nl-inrow" style="margin-top:12px">${NLP.link('See ways to fix the short months', `NLP.choose('${PANEL}','${NLFX.model().shorts[0].key}')`)}</div>` : ''), groups:[], button:{ label:`Open ${monLong(x.key)}’s lines`, onclick:`NLM.goMonth('${x.key}')` } };
+    return { headline:`${look ? monLabel(x.key) : monLong(x.key)} ends above zero.`, graphic:look + NLP.receipt(rows, true) + `<p class="nl-say" style="margin-top:12px">Savings so far: ${H(money(put))}${savedSoFar() ? '' : `, put aside since ${H(look ? monLabel(offKey(0)) : first)}`}.</p>` + (n ? `<div class="nl-inrow" style="margin-top:12px">${NLP.link('See ways to fix the short months', `NLP.choose('${PANEL}','${NLFX.model().shorts[0].key}')`)}</div>` : ''), groups:[], button:{ label:`Open ${monLong(x.key)}’s lines`, onclick:`NLM.goMonth('${x.key}')` } };
   }
   function overviewYears(){
     if(ui().open && /^\d{4}$/.test(String(ui().open)) && document.getElementById('nlm-yamt-sav')) return yearEditOverview(+ui().open);
@@ -1391,6 +1415,12 @@ html.nl .nlm-wait { display:flex; gap:6px 12px; align-items:center; flex-wrap:wr
 #panel-nl-money .nlm-mon-l { font:500 13px var(--nl-sans); white-space:nowrap; min-width:64px; text-align:center; font-variant-numeric:tabular-nums; }
 #panel-nl-money .nl-head { flex-wrap:nowrap; }
 #panel-nl-money .nlm-two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 36px; } @container (max-width:760px){ #panel-nl-money .nlm-two { grid-template-columns:minmax(0,1fr); } }
+#panel-nl-money .nlm-from { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 18px; font-size:13.5px; } #panel-nl-money .nlm-from .lb { font-weight:500; margin-right:2px; }
+#panel-nl-money .nlm-from .st { display:inline-flex; align-items:center; background:var(--nl-pill); border-radius:999px; } #panel-nl-money .nlm-from .st b { min-width:78px; text-align:center; font-weight:600; font-variant-numeric:tabular-nums; }
+#panel-nl-money .nlm-from .st button { border:0; background:transparent; color:var(--nl-ink); width:34px; height:32px; border-radius:999px; font:500 16px var(--nl-sans); cursor:pointer; } #panel-nl-money .nlm-from .st button:hover:not(:disabled) { background:var(--nl-chosen); } #panel-nl-money .nlm-from .st button:disabled { color:#A9ADB8; cursor:default; }
+#panel-nl-money .nlm-from .nl-black { padding:7px 15px; font-size:13px; margin-left:auto; }
+html.nl.nl-phone #panel-nl-money .nlm-from .st button { width:44px; height:44px; } html.nl.nl-phone #panel-nl-money .nlm-from .nl-gp, html.nl.nl-phone #panel-nl-money .nlm-from .nl-black { min-height:44px; } html.nl.nl-phone #panel-nl-money .nlm-from .nl-black { margin-left:0; }
+html.nl .nl-side .nlm-look { background:var(--nl-chosen); border-radius:10px; padding:11px 13px; margin:0 0 14px; font-size:13.5px; line-height:1.5; } html.nl .nl-side .nlm-look b { font-weight:600; }
 #panel-nl-money .nlm-sv { color:#48639A; font-weight:500; } #panel-nl-money #nlm-fc th.r + th.r, #panel-nl-money #nlm-fc td.r + td.r { padding-left:16px; }
 html.nl.nl-phone #panel-nl-money #nlm-fc td[data-l]::before { content:attr(data-l) ' '; color:var(--nl-detail); font-weight:400; }
 #panel-nl-money .nl-head .nl-tabs-row { flex:1 1 auto; }

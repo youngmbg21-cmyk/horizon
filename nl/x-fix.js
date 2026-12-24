@@ -13,21 +13,30 @@
   const long = k => { const m = /^(\d{4})-(\d{2})/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, 1).toLocaleString('en-GB', { month:'long' }) : ''; };
   F.monthLong = long;
   const keyOf = e => String((e && e.date) || '').slice(0, 7);
-  const bals = () => get12Months().map(m => num(m.funFund));
+  // "Start from" on Next 12 months: how many months ahead the 12 months begin. 0 (today) everywhere else in the app.
+  F.MAX = 12;
+  F.from = () => onChart() ? Math.max(0, Math.min(F.MAX, num(NLP.ui('nl-money').from))) : 0;
+  F.months = () => { const a = F.from(); return a ? (a + 12 > 23 ? hzLongChain() : _get13MonthChain()).slice(a, a + 12) : get12Months(); };
+  // What is saved before the first month shown.
+  F.before = () => savedSoFar() + (F.from() ? _get13MonthChain().slice(0, F.from()).reduce((t, m) => t + num(m.savings), 0) : 0);
+  // From a later month the year is said too: "May 2028".
+  const when = k => long(k) + (F.from() ? ' ' + k.slice(0, 4) : '');
+  const bals = () => F.months().map(m => num(m.funFund));
   const shortsOf = b => b.filter(x => x < -0.5).length;
   const plural = (n, a, b) => n === 1 ? a : b;
   F.names = list => list.length < 2 ? (list[0] || '') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
 
-  let cache = { sig:null, val:null };
+  let cache = { sig:null, vals:{} };
   F.model = function(){
     const sig = JSON.stringify([CY, CM, state.currency, state.trips, state.baseIncome, state.baseExpenses, state.baseSavings, state.lineEnds, state.lineInfo, state.home, state.monthlyOverrides, state.yearlyBases, state.carryOverrides || null, state.planThen || null, state.funFundStarts || null, state.currentAge, state.retirementAge]);
-    if(cache.sig === sig) return cache.val;
-    const months = get12Months().map(m => ({ key:m.key, inc:num(m.pureIncome), out:num(m.pureExpenses), sav:num(m.savings), freed:num(m.freed), bal:num(m.funFund) }));
+    const a = F.from(); if(cache.sig === sig && cache.vals[a]) return cache.vals[a];
+    const months = F.months().map(m => ({ key:m.key, inc:num(m.pureIncome), out:num(m.pureExpenses), sav:num(m.savings), freed:num(m.freed), bal:num(m.funFund) }));
     const keys = months.map(m => m.key), bal = months.map(m => m.bal), shorts = months.filter(m => m.bal < -0.5);
     const lo = bal.indexOf(Math.min(...bal));
     const val = { months, keys, bal, shorts, lo, cause:shorts.length ? causeOf(keys, bal) : null, options:[] };
     val.options = shorts.length ? optionsOf(val) : [];
-    cache = { sig, val };
+    if(cache.sig !== sig) cache = { sig, vals:{} };
+    cache.vals[a] = val;
     return val;
   };
   // The trip month that empties the fund: the trip with the most to pay between last month and the first short month (or the lowest).
@@ -56,31 +65,31 @@
       let ids = [c.costs[0].id], w = later(ids);
       if(c.costs.length > 1 && (!w || w.n)){ const all = c.costs.map(x => x.id), w2 = later(all); if(w2 && (!w || w2.n < w.n)){ ids = all; w = w2; } }
       if(w){ const to = M.keys[w.i], one = ids.length === 1, what = one ? c.costs[0].name.charAt(0).toLowerCase() + c.costs[0].name.slice(1) : 'the trip’s costs';
-        add({ id:'later', label:`Pay ${/^(the|my|our) /i.test(what) || !one ? what : 'the ' + what} in ${long(to)}`, sub:one ? 'Only if they agree to wait' : `All ${ids.length} costs move, if they can wait`, at:w.i,
-          changes:c.costs.filter(x => ids.includes(x.id)).map(x => ({ kind:'set_trip_cost', trip:c.name, cost:x.name, to_month:to, why:`Paid in ${long(to)}, the Fun Fund has had time to fill up again.` })) },
+        add({ id:'later', label:`Pay ${/^(the|my|our) /i.test(what) || !one ? what : 'the ' + what} in ${when(to)}`, sub:one ? 'Only if they agree to wait' : `All ${ids.length} costs move, if they can wait`, at:w.i,
+          changes:c.costs.filter(x => ids.includes(x.id)).map(x => ({ kind:'set_trip_cost', trip:c.name, cost:x.name, to_month:to, why:`Paid in ${when(to)}, the Fun Fund has had time to fill up again.` })) },
           s => inTrip(s, e => { if(ids.includes(e.id)) e.date = to; })); }
     }
     // Save less in the first short month only.
     const f = M.shorts[0];
     if(f.sav > 0){
       const keep = Math.max(0, Math.floor(f.sav + f.bal)), stays = f.sav - keep;
-      add({ id:'save', label:keep ? `Save ${money(keep)} in ${long(f.key)}, not ${money(f.sav)}` : `Save nothing in ${long(f.key)}`, sub:`${money(stays)} stays in the Fun Fund`,
-        changes:[{ kind:'set_savings', where:'month', month:f.key, amount:keep, why:`${long(f.key)} ends short. What is not saved that month stays in the Fun Fund.` }] },
+      add({ id:'save', label:keep ? `Save ${money(keep)} in ${when(f.key)}, not ${money(f.sav)}` : `Save nothing in ${when(f.key)}`, sub:`${money(stays)} stays in the Fun Fund`,
+        changes:[{ kind:'set_savings', where:'month', month:f.key, amount:keep, why:`${when(f.key)} ends short. What is not saved that month stays in the Fun Fund.` }] },
         s => { s.monthlyOverrides = s.monthlyOverrides || {}; (s.monthlyOverrides[f.key] || (s.monthlyOverrides[f.key] = {})).savings = keep; });
     }
     if(c && c.i >= 0){
       // Spend less on that month of the trip: the most the fund can carry.
       const need = -Math.min(...M.bal.slice(c.i)), step = c.total > 20000 ? 1000 : 100, to = Math.floor((c.total - need) / step) * step;
       if(to > 0){ let cut = c.total - to; const amt = {}; c.costs.forEach(x => { const less = Math.min(cut, x.amount); cut -= less; amt[x.id] = Math.round(x.amount - less); });
-        add({ id:'trim', label:`Spend ${money(to)} on the trip in ${long(c.key)}, not ${money(c.total)}`, sub:`The most ${long(c.key)} can carry`,
-          changes:c.costs.filter(x => amt[x.id] !== x.amount).map(x => ({ kind:'set_trip_cost', trip:c.name, cost:x.name, amount:amt[x.id], why:`The most the Fun Fund can carry in ${long(c.key)}.` })) },
+        add({ id:'trim', label:`Spend ${money(to)} on the trip in ${when(c.key)}, not ${money(c.total)}`, sub:`The most ${when(c.key)} can carry`,
+          changes:c.costs.filter(x => amt[x.id] !== x.amount).map(x => ({ kind:'set_trip_cost', trip:c.name, cost:x.name, amount:amt[x.id], why:`The most the Fun Fund can carry in ${when(c.key)}.` })) },
           s => inTrip(s, e => { if(amt[e.id] != null) e.amount = amt[e.id]; })); }
     }
     // Nothing clears every month yet: save a little less each month until the lowest one.
     if(!out.some(o => !o.shorts)){
       const upto = M.months.slice(0, M.lo + 1), need = -M.bal[M.lo], per = Math.ceil(need / upto.length / 100) * 100;
-      if(upto.every(m => m.sav >= per)) add({ id:'less', label:`Save ${money(per)} less a month until ${long(M.keys[M.lo])}`, sub:'Then your saving is back to normal',
-        changes:upto.map(m => ({ kind:'set_savings', where:'month', month:m.key, amount:Math.round(m.sav - per), why:`Keeps the Fun Fund above zero until ${long(M.keys[M.lo])}.` })) },
+      if(upto.every(m => m.sav >= per)) add({ id:'less', label:`Save ${money(per)} less a month until ${when(M.keys[M.lo])}`, sub:'Then your saving is back to normal',
+        changes:upto.map(m => ({ kind:'set_savings', where:'month', month:m.key, amount:Math.round(m.sav - per), why:`Keeps the Fun Fund above zero until ${when(M.keys[M.lo])}.` })) },
         s => { s.monthlyOverrides = s.monthlyOverrides || {}; upto.forEach(m => { (s.monthlyOverrides[m.key] || (s.monthlyOverrides[m.key] = {})).savings = Math.max(0, Math.round(m.sav - per - m.freed)); }); });
     }
     return out;
@@ -92,7 +101,7 @@
   // Savings: what is put aside each month, and adding up from the first month shown. It starts from "Saved so far" (Future, Accounts). The other accounts' money is not in it.
   const sumUp = a => { let t = 0; return a.map(x => t += x); };
   F.sav = () => { const p = F.picked(); return F.model().months.map(m => { const c = p && p.changes.find(x => x.kind === 'set_savings' && x.month === m.key); return c ? num(c.amount) : m.sav; }); };
-  F.put = () => sumUp(F.sav()).map(v => v + savedSoFar());
+  F.put = () => { const b = F.before(); return sumUp(F.sav()).map(v => v + b); };
   F.pick = id => { st().pick = id || null; if(window.nlLeaf && nlLeaf()) nlCloseLeaf(); NLP.rerender();
     // "Watch the chart": on a small screen it sits under the list, so bring the whole chart into view.
     const ch = document.querySelector('.panel.active .nl-bars'), c = ch && ch.closest('.content'); if(!ch || !c) return; const r = ch.getBoundingClientRect(), b = c.getBoundingClientRect(); if(r.bottom > b.bottom || r.top < b.top + NLP.headH()) c.scrollTop += r.bottom - b.bottom + 24; };
@@ -107,7 +116,7 @@
   // o.sav: the savings instead (what is put aside, adding up). o.press(key) makes each month a button; o.lit is the month chosen.
   F.chart = function(o){
     o = o || {};
-    const M = F.model(), p = F.picked(), sav = !!o.sav, v = sav ? F.put() : F.bal(), was = sav ? sumUp(M.months.map(m => m.sav)).map(v => v + savedSoFar()) : M.bal, max = Math.max(1, ...v, ...was) , min = Math.min(0, ...v, ...was), span = (max - min) || 1, y = x => (max - x) / span * 100;
+    const M = F.model(), p = F.picked(), sav = !!o.sav, v = sav ? F.put() : F.bal(), was = sav ? sumUp(M.months.map(m => m.sav)).map(v => v + F.before()) : M.bal, max = Math.max(1, ...v, ...was) , min = Math.min(0, ...v, ...was), span = (max - min) || 1, y = x => (max - x) / span * 100;
     const big = isBig(v);   // −1.4M, not −1 389k
     // Long amounts side by side would run into each other: then the first, the lowest and the last carry theirs.
     const lowAt = v.indexOf(Math.min(...v)), few = big && shortsOf(v) > 4;
@@ -125,17 +134,17 @@
   const onChart = () => { const a = NLP.activePage(); return !!a && a.panel === 'nl-money' && NLP.ui(a.panel).tab === 'forecast'; };
   F.panel = function(){
     const M = F.model(), p = F.picked(), n = M.shorts.length, c = M.cause;
-    if(!n) return { headline:'No month ends short.', graphic:`<p class="nl-say">The Fun Fund stays above zero for the next 12 months. The lowest is ${H(long(M.keys[M.lo]))}, at ${H(money(M.bal[M.lo]))}.</p>`, button:{ label:'See the next 12 months', onclick:"NLP.view('nl-money','forecast')" } };
-    const now = p ? p.shorts : n, all = plural(n, long(M.shorts[0].key), `all ${n} short months`);
-    const headline = !p ? (c ? (c.fixesAll ? `One trip causes ${n === 1 ? `the short month, ${long(M.shorts[0].key)}` : all}.` : `${H(c.name)} is the biggest reason for ${n === 1 ? 'the short month' : 'the short months'}.`) : `${n === 1 ? long(M.shorts[0].key) + ' ends' : n + ' months end'} short.`)
-      : !now ? `That fixes ${all}.` : `That helps, but ${now === 1 ? long(M.keys[p.bal.findIndex(x => x < -0.5)]) + ' still ends' : now + ' months still end'} short.`;
-    const why = c ? `${H(c.name)} costs ${H(money(c.total))} in ${long(c.key)}. ${c.i >= 0 ? `The Fun Fund ${M.bal[c.i] + c.total > 0 ? `only has ${H(money(M.bal[c.i] + c.total))} by then` : 'is empty by then'}.` : 'The gap carries into this month.'}`
-      : `${long(M.shorts[0].key)} takes more than it has: ${H(money(M.shorts[0].out + M.shorts[0].sav))} goes out and ${H(money(M.shorts[0].inc))} comes in.`;
+    if(!n) return { headline:'No month ends short.', graphic:`<p class="nl-say">The Fun Fund stays above zero ${F.from() ? 'in these 12 months' : 'for the next 12 months'}. The lowest is ${H(when(M.keys[M.lo]))}, at ${H(money(M.bal[M.lo]))}.</p>`, button:F.from() ? { label:`Open ${when(M.keys[0])}’s lines`, onclick:`NLM.goMonth('${M.keys[0]}')` } : { label:'See the next 12 months', onclick:"NLP.view('nl-money','forecast')" } };
+    const now = p ? p.shorts : n, all = plural(n, when(M.shorts[0].key), `all ${n} short months`);
+    const headline = !p ? (c ? (c.fixesAll ? `One trip causes ${n === 1 ? `the short month, ${when(M.shorts[0].key)}` : all}.` : `${H(c.name)} is the biggest reason for ${n === 1 ? 'the short month' : 'the short months'}.`) : `${n === 1 ? when(M.shorts[0].key) + ' ends' : n + ' months end'} short.`)
+      : !now ? `That fixes ${all}.` : `That helps, but ${now === 1 ? when(M.keys[p.bal.findIndex(x => x < -0.5)]) + ' still ends' : now + ' months still end'} short.`;
+    const why = c ? `${H(c.name)} costs ${H(money(c.total))} in ${when(c.key)}. ${c.i >= 0 ? `The Fun Fund ${M.bal[c.i] + c.total > 0 ? `only has ${H(money(M.bal[c.i] + c.total))} by then` : 'is empty by then'}.` : 'The gap carries into this month.'}`
+      : `${when(M.shorts[0].key)} takes more than it has: ${H(money(M.shorts[0].out + M.shorts[0].sav))} goes out and ${H(money(M.shorts[0].inc))} comes in.`;
     const res = s => s ? NLP.badge(`${s} short ${plural(s, 'month', 'months')}`, s >= n ? 'ruby' : 'amber') : NLP.badge('Fits', 'green');
     const opt = (id, label, sub, s) => `<button type="button" class="nl-opt" aria-pressed="${(p ? p.id : '') === id}" onclick="NLFX.pick('${id}')"><span><b>${H(label)}</b><span class="sub">${H(sub)}</span></span>${res(s)}</button>`;
-    const none = opt('', 'Leave it as it is', c ? `${money(c.total)} is paid in ${long(c.key)}` : 'The gap carries into the next month', n);
+    const none = opt('', 'Leave it as it is', c ? `${money(c.total)} is paid in ${when(c.key)}` : 'The gap carries into the next month', n);
     const best = M.options.slice().sort((a, b) => a.shorts - b.shorts)[0];
-    return { headline, own:!!p && st().ready !== p.id, graphic:`<p class="nl-say">${why}${M.options.length ? ' ' + (onChart() ? 'Press a way out and watch the chart.' : 'Press a way out to see what it does.') : ''}</p><div class="nl-grp" style="margin-top:14px"><h4>Ways to fix it</h4>${none}${M.options.map(o => opt(o.id, o.label, o.sub, o.shorts)).join('')}</div>${p && !onChart() ? `<p class="nl-say"><button class="nl-link" type="button" onclick="NLP.view('nl-money','forecast')">See it on the chart</button></p>` : ''}${M.options.length ? '' : '<p class="nl-say">No single change this year is enough. Look at the lines that cost most.</p>'}`,
+    return { headline, own:!!p && st().ready !== p.id, graphic:`<p class="nl-say">${why}${M.options.length ? ' ' + (onChart() ? 'Press a way out and watch the chart.' : 'Press a way out to see what it does.') : ''}</p><div class="nl-grp" style="margin-top:14px"><h4>Ways to fix it</h4>${none}${M.options.map(o => opt(o.id, o.label, o.sub, o.shorts)).join('')}</div>${p && !onChart() ? `<p class="nl-say"><button class="nl-link" type="button" onclick="NLP.view('nl-money','forecast')">See it on the chart</button></p>` : ''}${M.options.length ? '' : `<p class="nl-say">No single change ${F.from() ? 'in these months' : 'this year'} is enough. Look at the lines that cost most.</p>`}`,
       button:p ? { label:'Prepare this change', onclick:'NLFX.prepare()' } : best ? { label:best.shorts ? 'Show what helps most' : 'Show a fix that works', onclick:`NLFX.pick('${best.id}')` } : { label:'See what goes out', onclick:"NLP.view('nl-money','plan')" } };
   };
 

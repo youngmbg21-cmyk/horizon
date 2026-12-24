@@ -8901,8 +8901,11 @@ function _tr(key, vars){ return t(key, vars); }
 // compute 13 internally so the forward-only view (CM+1..CM+12) can
 // share one chain with the rolling view (CM..CM+11) without
 // re-running the carry-forward pass twice per render.
-function _get13MonthChain() {
-  return memoSelect('23mo', () => {
+function _get13MonthChain() { return memoSelect('23mo', () => _monthChain(23)); }
+// The same chain, three years long, for the new look: "Start from" (Next 12
+// months) and This month, which can be opened up to 35 months ahead.
+function hzLongChain() { return memoSelect('36mo', () => _monthChain(36)); }
+function _monthChain(count) {
     const months = [];
     // Pass 1: build the 23-month window (current + 22 forward) from
     // the raw effective values. carryForward is computed in pass 2
@@ -8911,7 +8914,7 @@ function _get13MonthChain() {
     // Entry 12 lets getNext12Forward() slice index 1..12.
     // Entries 11-22 let the ff-balance chart compute each visible
     // bar's 12-month-ahead ending balance: bar[i] = chain[i+11].funFund.
-    for (let i=0; i<=22; i++) {
+    for (let i=0; i<count; i++) {
       const d = new Date(CY, CM+i, 1);
       const year=d.getFullYear(), month=d.getMonth();
       const key=`${year}-${String(month+1).padStart(2,'0')}`;
@@ -9044,7 +9047,6 @@ function _get13MonthChain() {
     }
     _keepFunFundEndSoon();
     return months;
-  });
 }
 // The Fun Fund carries from month to month. While a month is the current one,
 // Horizon keeps what it STARTED with (everything carried in from before). Next

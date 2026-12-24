@@ -40,8 +40,8 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
     else if(d.kind === 'say') got = 'say';
     else if(d.kind === 'num') got = 'num:' + d.num.list.map(e => e.id || e.title).join('+');
     else if(d.kind === 'go'){ const p = d.pl; const nm = id => { const all = [].concat(state.trips || [], state.externalAssets || [], typeof retirePlaces === 'function' ? retirePlaces() : []); const e = all.find(x => String(x.id) === String(id)); return e ? e.name : id; };
-      got = p.info ? 'info' : p.chat ? 'chat' : `${p.p}/${p.tab || ''}` + (p.month ? '@' + p.month : '') + (p.row != null ? '#' + nm(p.row) : ''); }
-    const ok = got === want || (!want.includes('#') && !want.includes('@') && got.split(/[#@]/)[0] === want);
+      got = p.info ? 'info' : p.chat ? 'chat' : `${p.p}/${p.tab || ''}` + (p.month ? '@' + p.month : '') + (p.from ? '~' + p.from : '') + (p.row != null ? '#' + nm(p.row) : ''); }
+    const ok = got === want || (!/[#@~]/.test(want) && got.split(/[#@~]/)[0] === want);
     return { text, want, got, ok, choices:d && d.options ? d.options.map(o => o.label).join(' | ') : '' };
   }), EXAM);
   const right = results.filter(r => r.ok).length, share = right / results.length;
@@ -64,7 +64,7 @@ const FILE = 'file://' + path.resolve(__dirname, '../../index.html');
   });
   const known = await page.evaluate(() => NLD.PLACES.map(p => `${p.p}/${p.tab || ''}`));
   appTabs.filter(t => !known.includes(t)).forEach(t => fail(`the page/tab ${t} has no place words`));
-  const wanted = new Set(EXAM.map(e => e[1].split(/[#@]/)[0]));
+  const wanted = new Set(EXAM.map(e => e[1].split(/[#@~]/)[0]));
   const placesAsked = await page.evaluate(w => NLD.PLACES.filter(p => !w.includes(`${p.p}/${p.tab || ''}`)).map(p => p.id), [...wanted]);
   placesAsked.forEach(id => fail(`no exam sentence reaches the place “${id}”`));
   const taskIds = await page.evaluate(() => NLD.TASKS.map(t => t.id));
