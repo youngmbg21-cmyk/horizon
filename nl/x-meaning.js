@@ -222,7 +222,7 @@
     return null;
   };
   // Only a number's name, typed on its own ("costs covered").
-  W.bare = text => { const q = flat(text), e = q.includes(' ') || /^[a-z]{3}$/.test(q) ? W.find(q) : null; return e && !W.own(q) ? { list:[e], sv:e.ks.includes(q) && !e.en.map(flat).includes(q) } : null; };
+  W.bare = text => { const q = flat(text), e = q.includes(' ') || /^[a-z]{3}$/.test(q) ? W.find(q) : null; return e && !(e.rx && e.rx.test(q) && !e.keys.includes(q)) && !W.own(q) ? { list:[e], sv:e.ks.includes(q) && !e.en.map(flat).includes(q) } : null; };
   W.reply = function(d){
     const own = x => !x.id, b = [], text = d.list.map(e => own(e) ? `**${e.title}: ${e.val}.**\n${e.say}` : W.answer(e, d.sv)).join('\n\n');
     d.list.forEach(e => (own(e) ? [{ label:'Open ' + NLD.placeName(go(e)), go:go(e) }] : W.buttons(e, d.sv)).forEach(x => { if(b.length < 3 && !b.some(y => y.label === x.label)) b.push(x); }));

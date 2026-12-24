@@ -341,7 +341,7 @@ html.nl .nlt-t .tr { padding:6px 12px 5px; display:grid; grid-template-columns:m
   html.nl .nlt-t .tape { grid-template-columns:repeat(2,minmax(0,1fr)); } html.nl .nlt-t .cmd em { display:none; } html.nl .nlt-t .cmd .q { font-size:16px; } html.nl .nlt-t .tn { display:none; } html.nl .nlt-t td { font-size:12px; height:38px; } html.nl .nlt-t td:nth-child(2) { white-space:normal; line-height:1.3; } html.nl .nlt-t .flt h2 { flex-basis:100%; } html.nl .nlt-t .flt { padding-top:9px; } html.nl .nlt-t td, html.nl .nlt-t th button { padding-left:5px; padding-right:5px; } html.nl .nlt-t td:nth-child(2) { width:38%; }
   html.nl .nlt-t .ph button { min-height:40px; } html.nl .nlt-t .ln, html.nl .nlt-t .ev { padding-top:9px; padding-bottom:9px; } html.nl .nlt-t .tr input[type=range] { height:34px; } html.nl .nlt-t .tr .amt input { font-size:16px; width:112px; min-height:40px; } html.nl .nlt-t .sw button { min-height:40px; padding:4px 16px; }
 }
-@media (max-height:800px){ html.nl:not(.nl-phone) .nlt-t .li { padding:4px 0; } html.nl:not(.nl-phone) .nlt-t .li small { display:inline; margin-left:8px; } }
+@media (max-height:800px){ html.nl:not(.nl-phone) .nlt-t .li { padding:4px 0; } html.nl:not(.nl-phone) .nlt-t .li small { display:inline; margin-left:8px; } html.nl:not(.nl-phone) .nlt-t .li .br { flex:.42; } }
 @container (max-width:340px){ html.nl .nlt-t .ph h2 { flex-basis:100%; } html.nl .nlt-t td:nth-child(2) { white-space:normal; line-height:1.25; overflow:visible; padding:4px 2px 4px 4px; font-size:12px; } html.nl .nlt-t td { padding:0 4px; } }
 `);
 })();
