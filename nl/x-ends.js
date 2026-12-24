@@ -174,7 +174,7 @@
   // The first year before retirement that runs short, when lines end: the odds still count on the full saving, so Retirement says it.
   E.shortFrom = () => { if(!hzHasEnds()) return null; const y = yearsLeft(getYearlyPlan()).find(x => x[1] < -0.5 && x[0] < Math.floor(retIdx() / 12)); return y ? { year:y[0], amount:-y[1] } : null; };
   const tight = rows => { const f = yearsLeft(rows); if(!f.length) return []; const low = f.reduce((a, b) => b[1] < a[1] ? b : a), neg = low[1] < -0.5;
-    return [NLP.kpi({ id:'endlow', icon:'warning', tone:neg ? 'ruby' : 'amber', label:'Tightest year', value:String(low[0]), note:neg ? `${M(-low[1])} short each month` : `${M(low[1])} left each month`, noteTone:neg ? 'ruby' : 'grey', graphic:NLP.spark(f.map(x => x[1]), neg ? C.r : C.g), go:`NLP.choose('${PANEL}','${low[0]}')` })]; };
+    return [NLP.kpi({ id:'endlow', icon:'warning', tone:neg ? 'ruby' : 'amber', label:'Tightest year', value:String(low[0]), note:neg ? `${M(-low[1])} short each month` : `${M(low[1])} left each month`, noteTone:neg ? 'ruby' : 'grey', graphic:NLP.spark(f.map(x => x[1]), C.g, i => f[i][1] < -0.5 ? C.r : C.g), go:`NLP.choose('${PANEL}','${low[0]}')` })]; };
 
   // ── Years ahead: what ends, and when · which year is the tightest ────────
   const markOf = x => NLP.mk(...(x.list === 'income' ? ['inbox-tray','steel'] : x.e.debt ? ['credit-card','green'] : /madre|mother|father|\bmum\b|\bmom\b|\bdad\b|mamma|pappa|parents|förälder|family|familj/i.test(x.name) ? ['red-heart','pink'] : ['receipt','grey']));

@@ -86,7 +86,16 @@
   // Tiny pictures: a share bar, a row of parts, a line.
   NLP.track = (...p) => `<span class="nl-tr">${p.map(x => `<i style="width:${Math.max(0, Math.min(100, x[0])).toFixed(1)}%;background:${x[1]}"></i>`).join('')}</span>`;
   NLP.cells = colours => colours.map(c => `<i style="background:${c}"></i>`).join('');
-  NLP.spark = (v, c) => { if(!v || v.length < 2) return ''; const a = Math.min(...v), z = Math.max(...v), y = x => 22 - (x - a) / ((z - a) || 1) * 19; return `<svg viewBox="0 0 160 26" preserveAspectRatio="none"><path d="M${v.map((x, i) => (i * 160 / (v.length - 1)).toFixed(1) + ' ' + y(x).toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; };
+  // A small line in pieces, each in the colour of its own value. A piece changes colour where the line crosses zero, or else halfway between two points.
+  // P: the points [x, y], v: their values, hue(i): the colour of point i. Gives [{ c, d }], ready for <path>.
+  NLP.pieces = (P, v, hue) => {
+    const ix = v.map((x, i) => i).filter(i => v[i] != null), out = [], at = q => q[0].toFixed(1) + ' ' + q[1].toFixed(1);
+    const cut = (a, b) => { const f = (v[a] < 0) !== (v[b] < 0) ? v[a] / (v[a] - v[b]) : .5; return [P[a][0] + (P[b][0] - P[a][0]) * f, P[a][1] + (P[b][1] - P[a][1]) * f]; };
+    ix.forEach((i, j) => { const q = P[i], from = j ? cut(ix[j - 1], i) : q, to = j < ix.length - 1 ? cut(i, ix[j + 1]) : q, c = hue(i), l = out[out.length - 1]; if(l && l.c === c) l.d += `L${at(q)}L${at(to)}`; else out.push({ c, d:`M${at(from)}L${at(q)}L${at(to)}` }); });
+    return out;
+  };
+  // hue(i): the colour of each point, when the line is not one colour.
+  NLP.spark = (v, c, hue) => { if(!v || v.length < 2) return ''; const a = Math.min(...v), z = Math.max(...v), y = x => 22 - (x - a) / ((z - a) || 1) * 19; return `<svg viewBox="0 0 160 26" preserveAspectRatio="none">${NLP.pieces(v.map((x, i) => [i * 160 / (v.length - 1), y(x)]), v, hue || (() => c)).map(p => `<path d="${p.d}" fill="none" stroke="${p.c}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}</svg>`; };
   // { icon, tone, label, value, note, noteTone, graphic, go (onclick), hint }
   // A card that counts things: after its press the side panel lists them by name (NLMN.show in nl/x-meaning.js).
   NLP.kpi = k => { const tag = k.go ? 'button' : 'div', go = k.go && k.id && window.NLMN && NLMN.counts(k.id) ? (k.id === 'kept' ? (NLMN.items('kept').length ? "NLMN.show('kept')" : k.go) : `${k.go};NLMN.show('${k.id}')`) : k.go;

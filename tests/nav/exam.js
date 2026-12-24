@@ -99,7 +99,7 @@ module.exports = [
   ['change my date of birth', 'nl-yourplan/'], ['add a child', 'nl-yourplan/'], ['add my partner', 'nl-yourplan/'], ['mina barn', 'nl-yourplan/'],
   ['how do I change my date of birth', 'chapter:birth-date'], ['how do i add my children', 'chapter:children'], ['how do I add my partner', 'chapter:partner'],
   ['save 2000 more a month', 'ai'], ['show me what happens if rent goes up', 'ai'], ['help me understand my pension', 'ai'], ['mina utgifter', 'nl-money/plan'], ['visa planen', 'nl-money/plan'],
-  ['what would happen if markets fall', 'ai'], ['take me to the moon base', 'ai'], ['open the spaceship', 'ai'], ['where are my unicorns', 'ai'], ['explain the 4% rule', 'ai'],
+  ['what would happen if markets fall', 'ai'], ['take me to the moon base', 'ai'], ['open the spaceship', 'ai'], ['where are my unicorns', 'ai'], ['explain the 4% rule', 'num:rule'],
   // Brain, Terminal and the savings chart
   ['brain', 'nl-today/brain'], ['open the brain', 'nl-today/brain'], ['show me the brain', 'nl-today/brain'], ['hjärnan', 'nl-today/brain'], ['how do i turn the brain', 'chapter:brain'], ['how do i zoom the brain', 'chapter:brain'], ['zoom the brain', 'nl-today/brain'], ['zooma hjärnan', 'nl-today/brain'],
   ['terminal', 'nl-today/terminal'], ['open the terminal', 'nl-today/terminal'], ['kpis', 'nl-today/terminal'], ['all my numbers', 'nl-today/terminal'], ['nyckeltal', 'nl-today/terminal'], ['terminalen', 'nl-today/terminal'],

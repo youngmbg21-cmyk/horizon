@@ -317,6 +317,8 @@
       if(rest.length > 1) return null;
       const best = Math.max(...hits.map(h => h.n)), top = hits.filter(h => h.n === best);
       if(top.length === 1){
+        // "Life insurance" is a task of its own: a line called "Insurance" is only a part of what was asked.
+        const whole = taskMatch(qContent)[0]; if(top[0].e.kind === 'plan' && whole && whole.s >= 0.95 && toks(top[0].e.name).length < qContent.length) return { kind:'go', pl:whole.t.place, task:whole.t.id };
         // A name that is also an everyday word (an account called "Savings"): offer both.
         const tm = taskMatch(qContent)[0];
         if(tm && tm.s >= 0.72 && toks(top[0].e.name).join(' ') === qContent.join(' ')) return { kind:'choose', text:'Which one do you mean?', options:[{ label:`${top[0].e.name} (${KIND[top[0].e.kind]})`, go:top[0].e.pl }, { label:tm.t.label, go:tm.t.place, task:tm.t.id }] };
@@ -384,6 +386,8 @@
     const hasNav = RX.navverb.test(s);
     // "When does my credit card end?" → that line, where its end stands in the side panel.
     { const w = /^when (?:does|do|will|is|are)(?: (?:my|our|the))? (.+?) (?:end|ends|ending|stop|stops|over|finished|(?:be )?paid(?: off)?|go away)$/.exec(s) || /^nar (?:slutar|upphor|ar)(?: (?:min|mitt|mina|var|vart|vara))? (.+?)(?: (?:slut|betald|betalt|betalda|avbetald|avbetalt|over))?$/.exec(s);
+      // The home loan has its own page: when it is paid off stands there.
+      if(w && /^(mortgage|home loan|bolan|bolanet)$/.test(w[1]) && /\bpaid\b|betald|betalt|avbetal/.test(s)) return { kind:'go', pl:{ p:'nl-future', tab:'networth' }, task:'networth' };
       if(w && typeof state !== 'undefined'){ const hit = [['i', state.baseIncome], ['e', state.baseExpenses]].flatMap(([k, l]) => (l || []).map(x => [k + ':' + String(x.name).trim().toLowerCase(), fold(x.name)])).filter(x => x[1] === w[1] || x[1].includes(w[1]) || w[1].includes(x[1])); if(hit.length === 1) return { kind:'go', pl:{ p:'nl-money', tab:'plan', row:hit[0][0] } }; } }
     if(/\bfrom scratch\b|\bfran (borjan|noll)\b/.test(s)) return null;   // a fresh start is something to talk about
     { const f = !RX.how.test(s) && !RX.howSv.test(s) && !RX.walk.test(s) && fromWhen(s); if(f) return f; }

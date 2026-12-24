@@ -97,6 +97,21 @@
   const by = Object.fromEntries(LIST.map(k => [k.code, k]));
   // One box for each month or year, in its own place: true has money left, false runs short. The big picture and the side panel both read it.
   const tripShort = (c, i) => c.trp[i] > 0 && c.fun[i] < -.5;   // a trip is paid and the month ends with the Fun Fund below zero
+  // The colour of one month or age: the same rule as the number's own State, asked for that month. The Trend line, the graph and the strip all read it.
+  function pointTone(k, i){
+    const v = (k.axis === 'r' ? shown() || [] : C[k.key])[i]; if(v == null) return 'none';
+    if(k.code === 'TRP') return !(v > 0) ? 'none' : tripShort(C, i) ? 'ruby' : '';
+    if(k.code === 'FUN') return v < -.5 ? 'ruby' : '';
+    if(k.code === 'LFT' || k.code === 'OUT') return C.left[i] < -.5 ? (C.fun[i] < -.5 ? 'ruby' : 'amber') : '';
+    if(k.code === 'INC') return v > 0 ? '' : 'amber';
+    if(k.code === 'CRT') return K.toneOf.cost(v);
+    if(k.code === 'SRT') return K.toneOf.save(v);
+    if(k.code === 'COV') return v < 1 ? 'amber' : '';
+    if(k.code === 'ODD') return { amber:'amber', ruby:'ruby' }[NLP.oddsTone(Math.round(v))] || '';
+    if(k.code === 'ALL') return C.f.runout && C.f.runout < C.f.lifeExp && C.ages[i] >= C.f.runout ? 'ruby' : '';
+    return '';
+  }
+  const HUE = { ruby:RD, amber:AM, '':GR, none:'#8A979C' };
   const inPlace = k => k.code === 'SHT' ? C.fun.map(x => x >= -.5) : k.code === 'YRS' && C.years.length ? C.years.map(r => r.net >= 0) : null;
   const partOf = (k, c) => k.part ? k.part(c) : c[k.key];
   const now = (k, c) => { c = c || C; if(k.one) return k.one(c); if(!k.fmt){ const p = partOf(k, c); return p ? `${p[0]}/${p[1]}` : '–'; } const v = k.val(c); return v == null ? '–' : k.fmt(v); };
@@ -111,15 +126,10 @@
   const $ = s => host && host.querySelector(s), cl = t => t === 'ruby' ? 'rd' : t === 'amber' ? 'am' : '';
   const STATE = { ruby:'Needs you', amber:'To watch', '':'Fine', none:'Not known yet' }, stateOf = k => { const t = k.tone(C); return !t && now(k) === '–' ? 'none' : t; };
   function trend(k){
-    if(!k.axis){ const p = partOf(k, C); if(!p || !p[1]) return ''; return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}\nNow: ${now(k)}\nOf the whole: ${Math.round(p[0] / p[1] * 100)}%`)}"><rect width="72" height="6" y="5" rx="2" fill="#2A3136"/><rect width="${72 * p[0] / p[1]}" height="6" y="5" rx="2" fill="${GR}"/></svg>`; }
+    if(!k.axis){ const p = partOf(k, C); if(!p || !p[1]) return ''; const each = inPlace(k), bar = each ? each.map((x, i) => `<rect x="${(i * 72 / each.length).toFixed(2)}" width="${(72 / each.length - (each.length > 14 ? .6 : 1.2)).toFixed(2)}" height="6" y="5" fill="${x ? GR : RD}"/>`).join('') : `<rect width="72" height="6" y="5" rx="2" fill="${k.bars ? '#2A3136' : AM}"/><rect width="${72 * p[0] / p[1]}" height="6" y="5" rx="2" fill="${GR}"/>`; return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}\nNow: ${now(k)}\nOf the whole: ${Math.round(p[0] / p[1] * 100)}%`)}">${bar}</svg>`; }
     const v = (k.axis === 'r' ? shown() : C[k.key] || []) || [], w = v.filter(x => x != null); if(w.length < 2) return '';
     const lo = Math.min(k.axis === 'r' ? 100 : 0, ...w), hi = Math.max(...w, lo + 1), y = x => 15 - (x - lo) / (hi - lo) * 13, n = v.length;
-    // Trips: each month's piece of the line has the colour of its box in the strip.
-    if(k.code === 'TRP'){ const P = v.map((x, i) => [i * 70 / (n - 1) + 1, y(x)]), at = q => q.map(z => z.toFixed(1)).join(' '), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], hue = i => !(v[i] > 0) ? '#8A979C' : tripShort(C, i) ? RD : GR, runs = [];
-      P.forEach((q, i) => { const from = i ? mid(P[i - 1], q) : q, to = i < n - 1 ? mid(q, P[i + 1]) : q, c = hue(i), l = runs[runs.length - 1]; if(l && l.c === c) l.d += `L${at(q)}L${at(to)}`; else runs.push({ c, d:`M${at(from)}L${at(q)}L${at(to)}` }); });
-      const red = C.keys.filter((_, i) => tripShort(C, i));
-      return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}, the trend ahead\nHighest: ${k.fmt(Math.max(...w))}\nTrip months that end short: ${red.length || 'None'}`)}">${runs.map(r => `<path d="${r.d}" fill="none" stroke="${r.c}" stroke-width="1.8" stroke-linejoin="round"/>`).join('')}</svg>`; }
-    const say = x => k.fmt ? k.fmt(x) : String(Math.round(x)); return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}, the trend ahead\nFirst: ${say(w[0])}\nLowest: ${say(Math.min(...w))}\nHighest: ${say(Math.max(...w))}\nLast: ${say(w[w.length - 1])}`)}">${lo < 0 ? `<path d="M0 ${y(0).toFixed(1)}H72" stroke="#56636A" stroke-dasharray="2 2"/>` : ''}<path d="M${v.map((x, i) => x == null ? '' : `${(i * 70 / (n - 1) + 1).toFixed(1)} ${y(x).toFixed(1)}`).filter(Boolean).join('L')}" fill="none" stroke="${k.tone(C) === 'ruby' ? RD : GR}" stroke-width="1.6"/></svg>`;
+    const say = x => k.fmt ? k.fmt(x) : String(Math.round(x)); return `<svg class="sp" viewBox="0 0 72 16" aria-hidden="true" data-tip="${H(`${k.name}, the trend ahead\nFirst: ${say(w[0])}\nLowest: ${say(Math.min(...w))}\nHighest: ${say(Math.max(...w))}\nLast: ${say(w[w.length - 1])}`)}">${lo < 0 ? `<path d="M0 ${y(0).toFixed(1)}H72" stroke="#56636A" stroke-dasharray="2 2"/>` : ''}${NLP.pieces(v.map((x, i) => [i * 70 / (n - 1) + 1, x == null ? 0 : y(x)]), v, i => HUE[pointTone(k, i)]).map(q => `<path class="ln1" d="${q.d}" fill="none" stroke="${q.c}" stroke-width="1.7" stroke-linejoin="round"/>`).join('')}</svg>`;
   }
   // While a change is tried: what it does to each number, now or by the end of the line.
   function delta(k){
@@ -181,15 +191,15 @@
     if(hov != null && hov >= n) hov = null;
     const hi1 = hov != null ? hov : k.axis === 'r' ? L.indexOf(C.f.retAge) : null; if(hi1 != null && hi1 >= 0) s += `<rect x="${l + (w - l - r) * hi1 / n}" y="${t}" width="${(w - l - r) / n}" height="${h - t - b}" fill="#1B2228"/>`;
     const path = a => { let d = ''; a.forEach((x, i) => { if(x == null) return; d += (d ? 'L' : 'M') + XX(i).toFixed(1) + ' ' + Y(x).toFixed(1); }); return d; }, lastAt = a => { let j = 0; a.forEach((x, i) => { if(x != null) j = i; }); return j; };
-    if(line) s += `<path d="${path(v)}L${XX(lastAt(v))} ${Y(Math.max(0, lo))}L${XX(0)} ${Y(Math.max(0, lo))}Z" fill="${GR}" opacity=".13"/><path d="${path(v)}" fill="none" stroke="${GR}" stroke-width="2"/>`;
-    else v.forEach((x, i) => { if(x == null) return; const z = Y(Math.max(lo, 0)), y = Y(x); s += `<rect x="${(XX(i) - bw / 2).toFixed(1)}" y="${Math.min(y, z).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, Math.abs(y - z)).toFixed(1)}" rx="2" fill="${k.code === 'TRP' && !(x > 0) ? '#6C7B82' : x < 0 || (k.code === 'TRP' && tripShort(C, i)) ? RD : k.axis === 'r' && L[i] !== C.f.retAge ? '#2F7F5B' : '#4DB985'}"/>`; });
+    if(line) s += `<path d="${path(v)}L${XX(lastAt(v))} ${Y(Math.max(0, lo))}L${XX(0)} ${Y(Math.max(0, lo))}Z" fill="${GR}" opacity=".13"/>${NLP.pieces(v.map((x, i) => [XX(i), x == null ? 0 : Y(x)]), v, i => HUE[pointTone(k, i)]).map(q => `<path d="${q.d}" fill="none" stroke="${q.c}" stroke-width="2"/>`).join('')}`;
+    else v.forEach((x, i) => { if(x == null) return; const z = Y(Math.max(lo, 0)), y = Y(x); s += `<rect x="${(XX(i) - bw / 2).toFixed(1)}" y="${Math.min(y, z).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, Math.abs(y - z)).toFixed(1)}" rx="2" fill="${{ none:'#6C7B82', ruby:RD, amber:AM, '':'#4DB985' }[pointTone(k, i)]}"${k.axis === 'r' && L[i] !== C.f.retAge ? ' opacity=".62"' : ''}/>`; });
     if(o && o.some((x, i) => x != null && v[i] != null && Math.abs(x - v[i]) > .01 || (x == null) !== (v[i] == null))) s += `<path d="${path(o)}" fill="none" stroke="${AM}" stroke-width="1.6" stroke-dasharray="4 4"/><text x="${w - r}" y="${t - 3}" text-anchor="end" style="fill:${AM}">dashed: your plan today</text>`;
     if(v2) s += `<path d="${path(v2)}" fill="none" stroke="${BL}" stroke-width="2"/>` + (n < 20 ? v2.map((x, i) => x == null ? '' : `<circle cx="${XX(i)}" cy="${Y(x)}" r="2.6" fill="${BL}"/>`).join('') : '');
     const ev = Math.max(1, line ? 5 * Math.ceil(n * 7 / (w - l - r)) : n * 34 > w - l - r ? 2 : 1); L.forEach((x, i) => { const tick = line ? x % ev === 0 : i % ev === 0; if(i === hi1 || (tick && (hi1 == null || Math.abs(i - hi1) * (w - l - r) / n > 30))) s += `<text x="${XX(i).toFixed(1)}" y="${h - 8}" text-anchor="middle"${i === hi1 ? ' style="fill:#fff"' : ''}>${H(x)}</text>`; });
     const cap = { m:'the next 12 months', r:'if you retire at each age', a:'at each age' }[k.axis];
     cw.innerHTML = `<svg role="img" aria-label="${H(`${k.name}, ${cap}. ${k.head(C)}`)}"><g font-family="var(--mono)" font-size="11.5" fill="#9BA7A6">${s}</g></svg>`; cw._at = x => { const cr = cw.getBoundingClientRect(), i = Math.floor(((x - cr.left) * (cw.clientWidth / cr.width || 1) - l) / ((w - l - r) / n)); return i < 0 || i >= n ? null : i; };
     const at = hi1 != null && hi1 >= 0 ? hi1 : line ? v.indexOf(top(v)) : 0, pre = { m:'', r:'Retire at ', a:'Age ' }[k.axis], val = v[at];
-    $('.rd1').innerHTML = `<span>${H(pre + (k.axis === 'm' ? NLP.monthLabel(C.keys[at]) : L[at]))}</span><b class="${val < 0 || (k.code === 'TRP' && tripShort(C, at)) ? 'rd' : k.code === 'TRP' && !(val > 0) ? '' : 'gr'}">${val == null ? '–' : H(k.fmt(val))}</b>` + (v2 ? `<b class="bl">${v2[at] == null ? '–' : H(by[cmp].fmt(v2[at]))}</b><span>${H(by[cmp].name)}</span>` : `<span>${cap}</span>`);
+    $('.rd1').innerHTML = `<span>${H(pre + (k.axis === 'm' ? NLP.monthLabel(C.keys[at]) : L[at]))}</span><b class="${{ none:'', ruby:'rd', amber:'am', '':'gr' }[pointTone(k, at)]}">${val == null ? '–' : H(k.fmt(val))}</b>` + (v2 ? `<b class="bl">${v2[at] == null ? '–' : H(by[cmp].fmt(v2[at]))}</b><span>${H(by[cmp].name)}</span>` : `<span>${cap}</span>`);
   }
   function bottom(){
     const g = NLM.monthNow().groups, col = { trip:'#F2A65A', cost:BL, sav:GR }, o = g.map(x => [x.name, x.total, 'CST', col.cost]).concat([['Saving', C.sav[0], 'SAV', col.sav], ['Trips', C.trp[0], 'TRP', col.trip]]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), m = Math.max(1, ...o.map(x => x[1]));
@@ -298,7 +308,7 @@
     if(k){
       const grown = k.code === 'OWN', tr = trying(), was = now(k, B), old = tr ? k.rows(B) : [], facts = k.rows(C).map(r => { const o = old.find(x => x[0] === r[0]); return o && o[1] !== r[1] ? [r[0], r[1], o[1]] : r; }), e = NLMN.byCode(k.code);
       const t = k.tone(C), v = k.axis === 'm' ? C[k.key] : null, where = NLP.viewOf(...k.page.split('/')), page = where ? (where.sub || where.tab[0]) : '';
-      const g = v ? `<div class="nlk-g" aria-hidden="true">${v.map((x, i) => `<i data-tip="${H(`${NLP.monthLabel(C.keys[i])}\n${k.name}: ${x == null ? 'Not known' : k.fmt(x)}${k.code === 'TRP' && tripShort(C, i) ? '\nThis month ends short' : ''}`)}" style="background:${x == null || (k.code === 'TRP' && !(x > 0)) ? '#E1E1E6' : x < -.5 || (k.code === 'TRP' && tripShort(C, i)) ? '#C2453B' : '#3B8C63'}"></i>`).join('')}</div>` : K.strip(k.axis === 'r' ? (C.pct == null ? null : [C.pct, 100]) : k.axis ? null : partOf(k, C), t, inPlace(k) || /^(LST|WAL|PLC|PEN)$/.test(k.code));
+      const g = v ? `<div class="nlk-g" aria-hidden="true">${v.map((x, i) => `<i data-tip="${H(`${NLP.monthLabel(C.keys[i])}\n${k.name}: ${x == null ? 'Not known' : k.fmt(x)}${/^(TRP|LFT|OUT)$/.test(k.code) ? { ruby:'\nThis month ends short', amber:'\nThe Fun Fund pays the gap' }[pointTone(k, i)] || '' : ''}`)}" style="background:${{ none:'#E1E1E6', ruby:'#C2453B', amber:'#E8B45A', '':'#3B8C63' }[pointTone(k, i)]}"></i>`).join('')}</div>` : K.strip(k.axis === 'r' ? (C.pct == null ? null : [C.pct, 100]) : k.axis ? null : partOf(k, C), t, inPlace(k) || /^(LST|WAL|PLC|PEN)$/.test(k.code));
       return { headline:H(k.head(C)), graphic:`<p class="nlk-at">${k.code} · ${H(page)}</p>${K.big(grown ? facts[0][1] : now(k).replace(/ mo$/, ' months'), `${k.name}${grown ? ', ' + facts[0][0].toLowerCase() : k.axis === 'm' ? ', ' + month() : k.axis === 'a' ? ', today' : ''}`, t)}${tr ? `<p class="nl-say nlk-try">In the change you are trying. Your plan: ${grown ? H(old[0][1]) : now(k) === was ? 'the same' : H(was)}.</p>` : ''}${g}${NLMN.boxHtml(e)}${K.facts(facts)}${k.list && !phone() ? '' : NLMN.itemsHtml(e.id)}${K.rows('Connected to', k.to.map(c => row(by[c])).join(''))}`, groups:[],
         button:k.code === 'COV' && K.addSaved() || { label:`Open ${page}`, onclick:`NLK.open('', '${k.page}')` }, links:tr ? [{ label:'Back to the change', short:'The change', onclick:'NLK.pick()' }, { label:'Back to my plan', short:'My plan', onclick:'NLKT.undo()' }] : [{ label:'Back to all numbers', short:'All numbers', onclick:'NLK.pick()' }] };
     }
