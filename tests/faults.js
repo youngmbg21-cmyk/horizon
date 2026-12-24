@@ -81,6 +81,12 @@ const T = {
     const mon = i => p.evaluate(i => NLFX.monthLong(get12Months()[i].key), i), ms = [await mon(1), await mon(2), await mon(4), await mon(6)], trp = await pick('terminal', 'TRP');
     same('Trips names every month with a trip', [trp.t.includes(`Trips are paid in ${ms[0]}, ${ms[1]}, ${ms[2]} and ${ms[3]}.`), ms.every(m => trp.t.includes(m + ':'))], [true, true]);
     const years = await p.evaluate(() => NLM.yearsNow().rows.map(r => r.net >= 0 ? 'G' : 'R').join('')), months = await p.evaluate(() => get12Months().map(m => m.funFund >= -.5 ? 'G' : 'R').join(''));
+    // Grey: no trip. Green: a trip and the month ends above zero. Red: a trip and it ends short.
+    const strip = () => p.evaluate(() => get12Months().map(m => !m.expenseItems.some(x => x.fromTrip && x.amount > 0) ? '-' : m.funFund < -.5 ? 'R' : 'G').join('')), t1 = await strip();
+    same('the Trips strip: red only for a trip month that ends short, grey without a trip', trp.g, t1);
+    await p.evaluate(() => { state.funFundStarts = { ...(state.funFundStarts || {}) }; window.__sv = state.baseSavings; state.baseSavings = 3400; invalidateSelectors(); }); const t2 = await strip(), trp2 = await pick('terminal', 'TRP');
+    same('the Trips strip follows the plan', [trp2.g === t2, t1 !== t2 && /G/.test(t1 + t2) && /R/.test(t1 + t2), /Trip months that end short/.test(trp2.t) === /R/.test(t2)], [true, true, true]);
+    await p.evaluate(() => { state.baseSavings = window.__sv; invalidateSelectors(); });
     same('the test plan has good and short years and months', [/G/.test(years) && /R/.test(years), /G/.test(months) && /R/.test(months)], [true, true]);
     same('good years and months are green, short ones red, each in its place', [(await pick('terminal', 'YRS')).g, (await pick('brain', 'years')).g, (await pick('terminal', 'SHT')).g], [years, years, months]);
     same('Brain shows the same places', [(await pick('brain', 'yshort')).g, (await pick('brain', 'short')).g], [years, months]);
