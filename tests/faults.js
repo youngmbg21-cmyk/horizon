@@ -86,6 +86,7 @@ const T = {
     same('the Trips strip: red only for a trip month that ends short, grey without a trip', trp.g, t1);
     await p.evaluate(() => { state.funFundStarts = { ...(state.funFundStarts || {}) }; window.__sv = state.baseSavings; state.baseSavings = 3400; invalidateSelectors(); }); const t2 = await strip(), trp2 = await pick('terminal', 'TRP');
     same('the Trips strip follows the plan', [trp2.g === t2, t1 !== t2 && /G/.test(t1 + t2) && /R/.test(t1 + t2), /Trip months that end short/.test(trp2.t) === /R/.test(t2)], [true, true, true]);
+    same('the Trips graph has the strip’s colours', await p.evaluate(() => [...document.querySelectorAll('.nlx-terminal svg[role=img] g rect[rx="2"]')].map(r => ({ '#6C7B82':'-', '#FF8A7E':'R', '#4DB985':'G' })[r.getAttribute('fill')] || '?').join('')), t2);
     await p.evaluate(() => { state.baseSavings = window.__sv; invalidateSelectors(); });
     same('the test plan has good and short years and months', [/G/.test(years) && /R/.test(years), /G/.test(months) && /R/.test(months)], [true, true]);
     same('good years and months are green, short ones red, each in its place', [(await pick('terminal', 'YRS')).g, (await pick('brain', 'years')).g, (await pick('terminal', 'SHT')).g], [years, years, months]);
