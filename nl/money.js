@@ -650,6 +650,7 @@
     return h;
   }
   // This month as the plan has it, whatever month is being looked at (for Brain and Terminal).
+  NLM.monthAt = off => { const st = ui(), was = st.ym; if(off < MIN_OFF || off > MAX_OFF) return null; st.ym = off; try { return planModel(); } finally { st.ym = was; } };
   NLM.monthNow = () => { const st = ui(), was = st.ym; st.ym = 0; try { return planModel(); } finally { st.ym = was; } };
   NLM.group = id => { const st = ui(); st.grp = st.grp === id ? null : id; st.open = null; st.edit = null; if(!st.grp) st.chosen = id; NLP.renderPage(PANEL); };
   // The amount box of a group: its lines open, the biggest one ready to type in.

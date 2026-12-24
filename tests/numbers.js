@@ -5,6 +5,7 @@
    2. Every number in Brain and Terminal shows "What this means", from the same list.
    3. "What is …" is answered at once for every number, in English and Swedish, without a Claude key.
    4. A count lists the things it counts by name.
+   5. The value in the answer is the one the page shows: in another month, at an age, and while a change is tried.
    LIST=1 node tests/numbers.js   prints every label found. */
 'use strict';
 const { chromium } = require('playwright'), path = require('path'), fill = require('./nav/sample.js');
@@ -85,6 +86,20 @@ function more(){
     document.querySelector('.nlt-t .tb .rs').click(); await wait(100); if(NLKT.trying() || !bar.hidden) out.push('“Back to my plan” does not put the plan back');
     return out; });
   four.forEach(say);
+  console.log('5. The answer gives the value the page shows');
+  const five = await p.evaluate(async () => {
+    const out = [], wait = ms => new Promise(r => setTimeout(r, ms)), d = s => String(s).replace(/[^\d−-]/g, ''), ask = q => { const r = nlReader(q); return r ? state.nl.chat[state.nl.chat.length - 1].content : ''; }, want = (q, v, why) => { const a = ask(q); if(!v || !a.split('\n').slice(0, 3).join(' ').includes(v)) out.push(`“${q}” (${why}) should say ${v}: ${a.slice(0, 140)}`); };
+    const bal = NLFX.model(), M = v => NLP.money(Math.round(v)); NLP.view('nl-money', 'plan');
+    for(let i = 1; i < 6; i++){ NLM.month(1); const t = NLM.monthAt(i).t, mon = NLP.monthLabel(bal.keys[i]); want('What is fun fund?', M(bal.bal[i]), mon); want('What is trips?', M(t.trips), mon); want('What is left at the end?', mon, 'the month on the page'); } for(let i = 0; i < 5; i++) NLM.month(-1);
+    want(`What is fun fund at the end of ${new Date(bal.keys[3] + '-01').toLocaleString('en-GB', { month:'long' })}?`, M(bal.bal[3]), 'month in the question');
+    want('What is money at 90?', NLP.moneyShort(NLX.figNow().pts.find(x => x[0] >= 90)[1]), 'age in the question'); const e = state.retirementAge - 3, odds = NLX.whatIf(s => { s.retirementAge = e; }, () => FE.retirement.monteCarlo().pct); want(`What is retire at ${e}?`, `${odds} in 100`, 'age in the question');
+    if(/kr 0\b|: 0 kr/.test(ask('What is from your saving?'))) out.push('From your saving is said to be 0');
+    // Every number says it is a change being tried, and gives the plan beside it.
+    NLP.view('nl-today', 'terminal'); await wait(500); const plan = {}; const vals = NLMN.LIST.filter(x => NLMN.now(x).val != null); vals.forEach(x => { plan[x.id] = NLMN.now(x).val; });
+    const i = document.querySelector('.nlt-t .v1'); i.value = '30000'; i.dispatchEvent(new Event('change', { bubbles:true })); await wait(500);
+    vals.forEach(x => { const n = NLMN.now(x); if(n.plan !== plan[x.id]) out.push(`${x.id}: while a change is tried the plan is said to be ${n.plan}, it is ${plan[x.id]}`); }); if(NLMN.now(NLMN.byId('low')).val === plan.low) out.push('the lowest month does not follow the change');
+    document.querySelector('.nlt-t .tb .rs').click(); await wait(100); return out; });
+  five.forEach(say);
   if(process.env.LIST) Object.entries(found).forEach(([k, x]) => console.log(`${x.at} | ${x.where} | ${k} | ${x.v}`));
   await b.close(); console.log(bad.length ? `\nFAILED: ${bad.length}` : '\nPASSED'); process.exit(bad.length ? 1 : 0);
 })();

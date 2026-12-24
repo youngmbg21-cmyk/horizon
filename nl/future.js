@@ -215,7 +215,7 @@
     const rx = state.retirementExpenses || [];
     const mult = n.mult || 1, taxPct = Math.round((n.taxRate || 0) * 100);
     const drawPct = n.nestEgg > 0 ? n.grossNeeded * 12 / n.nestEgg * 100 : null;
-    const pens = pensions();
+    const pens = pensions().filter(p => Number(p.monthlyPayout) > 0);   // one without an amount is not counted, here as everywhere
     return { rx, mult, taxPct, drawPct, pens };
   }
   function brickWhy(b){

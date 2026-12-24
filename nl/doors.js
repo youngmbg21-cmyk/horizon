@@ -88,8 +88,9 @@
   NLP.cells = colours => colours.map(c => `<i style="background:${c}"></i>`).join('');
   NLP.spark = (v, c) => { if(!v || v.length < 2) return ''; const a = Math.min(...v), z = Math.max(...v), y = x => 22 - (x - a) / ((z - a) || 1) * 19; return `<svg viewBox="0 0 160 26" preserveAspectRatio="none"><path d="M${v.map((x, i) => (i * 160 / (v.length - 1)).toFixed(1) + ' ' + y(x).toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; };
   // { icon, tone, label, value, note, noteTone, graphic, go (onclick), hint }
-  NLP.kpi = k => { const tag = k.go ? 'button' : 'div';
-    return `<${tag} class="nl-kpi"${k.go ? ` type="button" onclick="${H(k.go)}"` : ''}><span class="l">${NLP.mk(k.icon, k.tone)}<span>${H(k.label)}</span></span><b>${H(k.value)}</b><span class="n ${k.noteTone || 'grey'}">${H(k.note || '')}</span><span class="g" aria-hidden="true" data-tip="${H(`${k.label}\nNow: ${k.value}${k.note ? `\n${String(k.note).charAt(0).toUpperCase() + String(k.note).slice(1)}` : ''}`)}">${k.graphic || ''}</span></${tag}>`; };
+  // A card that counts things: after its press the side panel lists them by name (NLMN.show in nl/x-meaning.js).
+  NLP.kpi = k => { const tag = k.go ? 'button' : 'div', go = k.go && k.id && window.NLMN && NLMN.counts(k.id) ? `${k.go};NLMN.show('${k.id}')` : k.go;
+    return `<${tag} class="nl-kpi"${k.go ? ` type="button" onclick="${H(go)}"` : ''}><span class="l">${NLP.mk(k.icon, k.tone)}<span>${H(k.label)}</span></span><b>${H(k.value)}</b><span class="n ${k.noteTone || 'grey'}">${H(k.note || '')}</span><span class="g" aria-hidden="true" data-tip="${H(`${k.label}\nNow: ${k.value}${k.note ? `\n${String(k.note).charAt(0).toUpperCase() + String(k.note).slice(1)}` : ''}`)}">${k.graphic || ''}</span></${tag}>`; };
   const rows = {};
   NLP.kpiRow = (key, fn) => { rows[key] = fn; };
   // The same cards as plain facts (value, words, tone…), for Brain and Terminal: one source, so they can never differ from the pages.

@@ -129,7 +129,7 @@
   // [name, value, what it is in the plan (only while a change is being tried)]
   K.facts = rows => rows.length ? `<div class="nlk-f">${rows.map(r => `<div class="nl-rc"><span>${H(r[0])}</span><span>${H(r[1])}${r[2] ? `<small>Your plan: ${H(r[2])}</small>` : ''}</span></div>`).join('')}</div>` : '';
   // The black button when costs are counted without the money you already have.
-  K.addSaved = () => savedSoFar() ? null : { label:'Add what you have saved', onclick:"NLD.go('saved')" };
+  K.addSaved = () => savedSoFar() ? null : { label:'Add what you have saved', onclick:'NLMN.addSaved()' };
   K.big = (val, words, tone) => `<div class="nlk-big">${H(val)}</div><div class="nlk-w ${tone || 'green'}">${H(words)}</div>`;
   // Press a number: whichever of the two tabs is open chooses it and shows it at the side.
   K.pick = function(id){

@@ -167,7 +167,7 @@
     return [
       NLP.kpi({ id:'done', icon:'check-mark-button', tone:'green', label:'Done', value:`${done.length} of ${n}`, note:'trips', noteTone:'green', graphic:NLP.cells(all.map(x => x.s.key === 'done' ? C.g : C.n)), go:go(done[0]) }),
       NLP.kpi({ id:'nofit', icon:'beach-with-umbrella', tone:off ? 'ruby' : 'green', label:'Doesn’t fit', value:off ? `${bad.length} ${bad.length === 1 ? 'trip' : 'trips'}` : 'None', note:off ? bad.map(x => x.t.name).slice(0, 2).join(', ') : solved ? 'with the fix you are trying' : 'the Fun Fund pays for them all', noteTone:off ? 'ruby' : 'green', graphic:NLP.cells(all.map(x => x.s.key === 'nofit' ? (off ? C.r : C.g) : C.n)), go:go(bad[0] || all.find(x => x.s.key !== 'done')) }),
-      NLP.kpi({ icon:'receipt', tone:'amber', label:'Real costs added', value:`${paid.length} of ${n}`, note:paid.length < n ? 'add them to plan better' : 'every trip has its real cost', noteTone:paid.length < n ? 'amber' : 'green', graphic:NLP.cells(all.map(x => Number(x.t.spent) > 0 ? C.g : C.n)), go:go(done.find(x => !(Number(x.t.spent) > 0)) || all[0]) }),
+      NLP.kpi({ id:'real', icon:'receipt', tone:'amber', label:'Real costs added', value:`${paid.length} of ${n}`, note:paid.length < n ? 'add them to plan better' : 'every trip has its real cost', noteTone:paid.length < n ? 'amber' : 'green', graphic:NLP.cells(all.map(x => Number(x.t.spent) > 0 ? C.g : C.n)), go:go(done.find(x => !(Number(x.t.spent) > 0)) || all[0]) }),
     ];
   });
 

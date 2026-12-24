@@ -464,6 +464,8 @@
     if(b.guide){ guide(b.guide); return; }
     if(b.book){ openBook(b.book); return; }
     if(b.stop){ stopGuide(); return; }
+    if(b.key){ nlSettingsKey(); return; }
+    if(b.saved){ NLMN.addSaved(); return; }
     if(b.q){ NLP.ask(b.q); return; }
     if(b.ask){ window.__nlSkipReader = true; NLP.ask(b.ask); return; }
   }

@@ -73,6 +73,8 @@
     spec.overview = function(){
       // Right after a saved change: what it means (nl/x-explain.js), until the person moves on.
       if(window.NLXE && NLXE.active()){ const o = NLXE.overview(); if(o) return o; }
+      // A number card that counts things was pressed: what it means and the things by name.
+      if(window.NLMN){ const o = NLMN.face(); if(o) return o; }
       const e = NLP.extOf(spec.panel); if(e) return e.overview ? e.overview() : null; return baseOver ? baseOver.call(spec) : null;
     };
     pages[spec.panel] = spec;

@@ -73,7 +73,7 @@
     if(s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))) || q === mon)) out.push({ text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) });
     const af = afford(q); if(af) out.push(af);
     // A number's name: its value at once; pressing it says what it means (nl/x-meaning.js).
-    if(window.NLMN && !c){ const r = NLMN.read(text), l = r ? r.list.filter(e => e.id) : q.split(' ').length < 5 ? NLMN.like(q) : []; l.slice(0, 2).forEach(e => { const n = r && r.sv ? e.sv[0] : e.en[0], v = NLMN.now(e).val; out.push({ text:v != null ? `${n}: ${v}` : `What is ${n.toLowerCase()}?`, kind:'Number', go:() => NLP.ask(r ? text.trim() : `What is ${n.toLowerCase()}?`) }); }); }
+    if(window.NLMN && !c){ const r = NLMN.read(text), l = r ? r.list.filter(e => e.id) : q.split(' ').length < 5 ? NLMN.like(q) : []; l.slice(0, 2).forEach(e => { const n = r && r.sv ? e.sv[0] : e.en[0], v = NLMN.value(e, r && r.sv); out.push({ text:v != null ? `${n}: ${v}` : `What is ${n.toLowerCase()}?`, kind:'Number', go:() => NLP.ask(r ? text.trim() : `What is ${n.toLowerCase()}?`) }); }); }
     const g = window.NLX && NLX.readGoal && NLX.readGoal(text); if(g && g.type === 'retire' && g.place) out.push({ text:`Goal: retire at ${g.age} in ${g.place}. Horizon prepares the changes`, kind:'Try', go:() => { if(NLG.keep(text.trim())) NLP.toast('Kept as a goal. Nothing in your plan has changed.'); NLP.ui('nl-future').chosen = null; NLP.view('nl-future', 'goals'); } });
     if(/^why (did|do) (i|we) (choose|pick|decide|retire|save)/.test(q)) out.push({ text:'Your decisions, with your reasons', kind:'Answer', go:() => NLD.go('decisions') });
     const a = !(g && g.place) && /(?:retire\w*|pension\w*|earlier|sluta).*?\b(\d{2})\b/.exec(q), t = a && window.NLC && tryAge(+a[1]); if(t) out.push(t);
@@ -91,8 +91,8 @@
   let el = null, items = [], timer = null;
   function close(){ clearTimeout(timer); if(el) el.hidden = true; const i = box(); if(i) i.setAttribute('aria-expanded', 'false'); }
   const isOpen = () => !!(el && !el.hidden);
-  function draw(){
-    const i = box(); if(!i || !NLP.isOn() || nlFace() === 'chat' || document.activeElement !== i){ close(); return; }
+  function draw(sure){
+    const i = box(); if(!i || !NLP.isOn() || nlFace() === 'chat' || (!sure && document.activeElement !== i)){ close(); return; }
     try { items = list(i.value); } catch(err){ console.warn('[nl] suggestions', err); items = []; }
     if(!items.length){ close(); return; }
     if(!el){ el = document.createElement('div'); el.id = 'nl-sug'; el.className = 'nl-sug'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Suggestions');
@@ -110,16 +110,18 @@
     void text; i.value = ''; i.dispatchEvent(new Event('input')); close(); i.blur(); if(NLP.closeSheet && x.kind !== 'Change') NLP.closeSheet();
     x.go();
   }
+  // Enter and the round button do the same: the first line of the list for exactly what is typed now.
+  function take(){ clearTimeout(timer); draw(true); const x = isOpen() && items[0]; if(x && !x.ask && !x.say){ press(x); return true; } close(); return false; }
+  document.addEventListener('click', e => { const i = box(); if(e.target.closest && e.target.closest('#nl-send') && i && i.value.trim() && NLP.isOn() && nlFace() !== 'chat' && take()){ e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   document.addEventListener('focusin', e => { if(e.target === box()) draw(); });
   document.addEventListener('focusout', e => { if(e.target === box() || (el && el.contains(e.target))) setTimeout(() => { if(el && !el.contains(document.activeElement) && document.activeElement !== box()) close(); }, 0); });
-  document.addEventListener('input', e => { if(e.target !== box()) return; clearTimeout(timer); timer = setTimeout(draw, 90); });
+  document.addEventListener('input', e => { if(e.target !== box()) return; clearTimeout(timer); timer = setTimeout(() => draw(), 90); });
   document.addEventListener('submit', e => { if(e.target.id === 'nl-ask') close(); }, true);
   document.addEventListener('keydown', e => {
     const i = box(), at = el && el.contains(e.target);
     if(e.target !== i && !at) return;
     if(e.key === 'Enter' && e.target === i && !e.shiftKey && !e.isComposing && i.value.trim() && nlFace() !== 'chat'){
-      clearTimeout(timer); draw();   // the list for exactly what is typed now
-      const x = isOpen() && items[0]; if(x && !x.ask && !x.say){ e.preventDefault(); e.stopImmediatePropagation(); press(x); } else close();
+      if(take()){ e.preventDefault(); e.stopImmediatePropagation(); }
       return;
     }
     if(!isOpen()) return;
