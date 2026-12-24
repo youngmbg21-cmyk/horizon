@@ -111,7 +111,7 @@ module.exports = [
   // Full screen
   ['full screen', 'info'], ['present this page', 'info'], ['terminal in full screen', 'info'], ['helskärm', 'info'], ['fullskärm', 'info'], ['fullscreen brain', 'info'], ['present the brain', 'info'], ['pekare', 'info'], ['how do i use the red pen', 'chapter:full'], ['how do i exit full screen', 'chapter:full'], ['hur avslutar jag pekaren', 'chapter:full'],
   // When a line ends
-  ['when does my mortgage end', 'nl-money/plan#e:mortgage'], ['när slutar mitt bolån', 'ai'],
+  ['when does my mortgage end', 'nl-money/plan#e:mortgage'], ['när slutar mitt bolån', 'nl-money/plan#e:mortgage'], ['försäkring', 'nl-money/plan#e:insurance'], ['what about life insurance', 'nl-future/family'], ['when is the house paid off', 'nl-future/networth'],
   ['end date', 'nl-money/plan'], ['set an end date', 'nl-money/plan'], ['how do i set an end date', 'chapter:ends'], ['pay off my credit card', 'nl-money/plan'], ['slutdatum', 'nl-money/plan'], ['betala av skuld', 'nl-money/plan'],
   ['what ends and when', 'nl-money/years'], ['debt free', 'nl-money/years'], ['tightest year', 'nl-money/years'], ['skuldfri', 'nl-money/years'], ['vad slutar', 'nl-money/years'],
   ['lägg till sparande', 'nl-future/accounts#sav'], ['hur lägger jag till mitt sparande', 'chapter:saved'],

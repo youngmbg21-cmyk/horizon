@@ -379,6 +379,8 @@
     if(d && d.kind === 'go' && d.task === 'life-change'){ const e = EV.find(x => x[1].test(fold(text))); if(e) d.pl = Object.assign({}, d.pl, { ev:e[0] }); }
     return d;
   }
+  // Everyday names of a line, in English and Swedish.
+  const SAME = [['mortgage', 'bolan', 'bolanet'], ['insurance', 'forsakring', 'forsakringar', 'forsakringen'], ['rent', 'hyra', 'hyran'], ['food', 'groceries', 'mat', 'maten'], ['electricity', 'el', 'elen'], ['car', 'bil', 'bilen'], ['salary', 'lon', 'lonen']];
   function readWords(text){
     let s = fold(String(text || '').trim()).replace(/[?!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
     if(!s || s.length > 160) return null;
@@ -387,7 +389,11 @@
     // "When does my credit card end?" → that line, where its end stands in the side panel.
     { const w = /^when (?:does|do|will|is|are)(?: (?:my|our|the))? (.+?) (?:end|ends|ending|stop|stops|over|finished|(?:be )?paid(?: off)?|go away)$/.exec(s) || /^nar (?:slutar|upphor|ar)(?: (?:min|mitt|mina|var|vart|vara))? (.+?)(?: (?:slut|betald|betalt|betalda|avbetald|avbetalt|over))?$/.exec(s);
       // The home loan has its own page: when it is paid off stands there.
-      if(w && /^(mortgage|home loan|bolan|bolanet)$/.test(w[1]) && /\bpaid\b|betald|betalt|avbetal/.test(s)) return { kind:'go', pl:{ p:'nl-future', tab:'networth' }, task:'networth' };
+      if(w && /^(mortgage|home loan|home|house|flat|apartment|bolan|bolanet|huset|lagenheten|bostaden)$/.test(w[1]) && /\bpaid\b|betald|betalt|avbetal/.test(s)) return { kind:'go', pl:{ p:'nl-future', tab:'networth' }, task:'networth' };
+      // A line named in the other language: "försäkring" finds "Insurance", when there is exactly one.
+      const bare = s.replace(/^((open|show( me)?|see|go to|take me to|visa|oppna|ga till) )?((my|our|the|min|mitt|mina|var|vart) )?/, ''), said = w ? w[1] : bare, pair = SAME.find(x => x.includes(said));
+      if(pair && typeof state !== 'undefined'){ const L = [['i', state.baseIncome], ['e', state.baseExpenses]].flatMap(([k, l]) => (l || []).map(x => [k + ':' + String(x.name).trim().toLowerCase(), fold(x.name)])), has = n => L.filter(x => toks(x[1], true).includes(n)); if(!has(said).length){ const hit = [...new Set(pair.flatMap(has).map(x => x[0]))]; if(hit.length === 1) return { kind:'go', pl:{ p:'nl-money', tab:'plan', row:hit[0] } }; } }
+      const about = /^(?:what|how) about (?:(?:my|our|the) )?(.+)$|^hur ar det med (?:(?:min|mitt|mina) )?(.+)$/.exec(s); if(about){ const m = taskMatch(toks(about[1] || about[2])); if(m.length && m[0].s >= 0.95 && (!m[1] || m[1].s < 0.95)) return { kind:'go', pl:m[0].t.place, task:m[0].t.id }; }
       if(w && typeof state !== 'undefined'){ const hit = [['i', state.baseIncome], ['e', state.baseExpenses]].flatMap(([k, l]) => (l || []).map(x => [k + ':' + String(x.name).trim().toLowerCase(), fold(x.name)])).filter(x => x[1] === w[1] || x[1].includes(w[1]) || w[1].includes(x[1])); if(hit.length === 1) return { kind:'go', pl:{ p:'nl-money', tab:'plan', row:hit[0][0] } }; } }
     if(/\bfrom scratch\b|\bfran (borjan|noll)\b/.test(s)) return null;   // a fresh start is something to talk about
     { const f = !RX.how.test(s) && !RX.howSv.test(s) && !RX.walk.test(s) && fromWhen(s); if(f) return f; }

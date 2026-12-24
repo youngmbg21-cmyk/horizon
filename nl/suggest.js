@@ -91,8 +91,11 @@
     out.push(...later);
     // Whole sentences go to the assistant; a word or two also shows places and lines.
     if(q.length > 1 && q.split(' ').length < 4 && !c){
+      // A line with exactly this name comes before the pages that only have the word in them.
+      const mine = lines().filter(l => fold(l.x.name).includes(q)), own = l => fold(l.x.name) === q && !page, row = l => out.push({ text:`${l.x.name}, ${M(num(l.x.amount))} a month`, kind:'Line', go:() => openLine(l) });
+      mine.filter(own).forEach(row);
       places(q).filter(p => !out.some(o => o.label === p.label)).forEach(p => out.push(p));
-      lines().filter(l => fold(l.x.name).includes(q)).forEach(l => out.push({ text:`${l.x.name}, ${M(num(l.x.amount))} a month`, kind:'Line', go:() => openLine(l) }));
+      mine.filter(l => !own(l)).forEach(row);
     }
     return out.slice(0, 5).concat(ask);
   }
