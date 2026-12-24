@@ -109,8 +109,8 @@
     const content = document.querySelector('#app .content');
     const keep = content ? content.scrollTop : 0;
     const active = document.activeElement, activeId = active && el.contains(active) ? active.id : null; let sel = null;
-    // A graph bar has no id: it is found again by its graph and its place in it, so the keyboard stays where it was.
-    const BARS = '.nl-bars', bar = active && el.contains(active) && !activeId && active.closest(BARS), at = bar ? [[...el.querySelectorAll(BARS)].indexOf(bar), [...bar.children].indexOf(active)] : null;
+    // A graph bar (or a button over a graph) has no id: it is found again by its graph and its place in it, so the keyboard stays where it was.
+    const BARS = '.nl-bars, .nle-yr, .nlq-yrs .nl-chips', bar = active && el.contains(active) && !activeId && active.closest(BARS), at = bar ? [[...el.querySelectorAll(BARS)].indexOf(bar), [...bar.children].indexOf(active)] : null;
     try { if(activeId && active.selectionStart != null) sel = [active.selectionStart, active.selectionEnd, active.value]; } catch(_){}
     const typed = {}; el.querySelectorAll('input[id],textarea[id],select[id]').forEach(i => { typed[i.id] = i.value; });
     try { spec.render(el); }

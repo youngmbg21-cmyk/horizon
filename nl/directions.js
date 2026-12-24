@@ -115,11 +115,11 @@
     T('propose', 'Propose a change to the person you plan with', { p:'nl-money', tab:'waiting' }, ['propose a change','ask my partner','suggest a change to my partner','plan together','answer a proposal','partner wants a change','foresla en andring','fraga min partner']),
     T('brain', 'See your numbers in the brain', { p:'nl-today', tab:'brain' }, ['brain','turn the brain','spin the brain','zoom','zoom in','zooma','zoom the brain','zoom in the brain','zoom into the brain','zoom out of the brain','make the brain bigger','make the brain smaller','normal size of the brain','zooma hjarnan','zooma i hjarnan','gor hjarnan storre','how my numbers are connected','which numbers are connected','brain of my finances','hjarnan','snurra hjarnan','hur hanger siffrorna ihop']),
     T('terminal', 'See every key number on one screen', { p:'nl-today', tab:'terminal' }, ['terminal','all kpis','all key numbers on one screen','financial health numbers','performance numbers','compare two numbers','trends of my numbers','months of costs covered','nyckeltal','alla nyckeltal','ekonomisk halsa']),
-    T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['how my savings grow','savings chart','savings month by month','compare fun fund and savings','fun fund and savings','fun fund chart','fun fund graph','show me the fun fund','fun fund balance','nojesfonden diagram','sparandet per manad','forecast','cash flow','next 12 months','coming months','short months','which months are short','projection by month','prognos','kassaflode']),
+    T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['how my savings grow','savings chart','savings month by month','compare fun fund and savings','fun fund and savings','fun fund chart','fun fund graph','show me the fun fund','fun fund balance','nojesfonden diagram','sparandet per manad','forecast','cash flow','next 12 months','coming months','short months','korta manader','which months are short','projection by month','prognos','kassaflode']),
     T('start-from', 'Look 12 months ahead from a later month', { p:'nl-money', tab:'forecast' }, ['start from a later month','look ahead from a later month','look from another month','twelve months from a later month','project from a later month','12 months from another month','move the 12 months','later start month','borja fran en senare manad','titta fran en senare manad','starta fran en annan manad']),
     T('ends', 'Say when a cost or an income ends', { p:'nl-money', tab:'plan' }, ['end date','end dates','set an end date','add an end date','when a cost ends','when an income ends','cost that ends','expense that ends','stop a cost later','pay off a debt','paying off a debt','pay off my loan','pay off my credit card','credit card debt','loan payoff','slutdatum','satt slutdatum','nar en kostnad slutar','nar en inkomst slutar','betala av skuld','betala av lanet','avbetalning','kreditkortsskuld']),
     T('what-ends', 'See what ends, and when', { p:'nl-money', tab:'years' }, ['what ends','what ends when','what ends and when','which costs end','which income ends','when am i debt free','debt free','free of debt','tightest year','vad slutar','vad som slutar','skuldfri','nar ar jag skuldfri','tuffaste aret']),
-    T('years', 'Plan future years', { p:'nl-money', tab:'years' }, ['future years','years ahead','future budgets','next year budget','change for one year','yearly plan','long term budget','kommande ar','nasta ar']),
+    T('years', 'Plan future years', { p:'nl-money', tab:'years' }, ['future years','years ahead','future budgets','next year budget','change for one year','yearly plan','long term budget','short years','which years are short','korta ar','kommande ar','nasta ar']),
     T('bank', 'Add a bank file', { p:'nl-money', tab:'bank' }, ['import bank file','upload bank statement','upload csv','upload statement','bank csv','add transactions','import csv','connect my bank','bank export','import transactions','ladda upp kontoutdrag','importera bankfil']),
     T('sort-bank', 'Sort bank rows into categories', { p:'nl-money', tab:'bank' }, ['categorise transactions','categorize transactions','sort transactions','uncategorised','tag transactions','label spending','kategorisera','sortera transaktioner']),
     T('history', 'See and undo changes', { p:'nl-money', tab:'history' }, ['undo a change','what changed','change log','history of changes','revert','go back a change','angra','vad har andrats']),
@@ -508,8 +508,10 @@
   }
 
   // ── The Handbook view ────────────────────────────────────────────────────
+  // The minPension chapter is listed only for people with a Swedish pension, or when it was asked for by name.
+  const abroad = () => !!window.NLMP && !NLMP.sweden();
   function openBook(focus){
-    const book = window.NL_HANDBOOK || [];
+    const book = (window.NL_HANDBOOK || []).filter(c => c.id !== 'minpension' || focus === c.id || !abroad());
     const groups = {}; book.forEach(c => { const t = TASK[c.id]; const g = t && t.place.p ? (t.place.p === 'nl-cando' ? 'Settings' : arrow(NLP.placeOf(t.place.p, t.place.tab)).split(' → ')[0]) : 'The assistant and the app'; (groups[g] = groups[g] || []).push(c); });
     const html = `<h2 id="nl-info-title">Handbook</h2><p class="nld-bk-l">How to do things in Horizon, step by step. Ask “how do I …” and Horizon opens the right chapter.</p>` +
       Object.entries(groups).map(([g, cs]) => `<h3 class="nld-bk-g">${H(g)}</h3>` + cs.map(c => { const t = TASK[c.id];
@@ -690,7 +692,7 @@
     run(input){ const to = String(input.to || ''); if(!LINK_IDS.includes(to)) return { error:'Unknown place.' }; if(!pendingLinks.includes(to)) pendingLinks.push(to); return { ok:true, note:'A button will appear under your answer.' }; }
   });
   NLP.addSystem(`
-- Places in Horizon (for directions): ${PLACES.map(p => `${p.id} = ${placeName(p)}`).join('; ')}. Tasks: ${TASKS.map(t => `${t.id} = ${t.label}`).join('; ')}. When your answer names one of these, call add_place_button so a button appears. Never describe a page or button that is not on this list.`);
+- Places in Horizon (for directions): ${PLACES.map(p => `${p.id} = ${placeName(p)}`).join('; ')}. Tasks: ${TASKS.filter(t => t.id !== 'minpension' || !abroad()).map(t => `${t.id} = ${t.label}`).join('; ')}. When your answer names one of these, call add_place_button so a button appears. Never describe a page or button that is not on this list.`);
 
   // ── For other files and the tests ────────────────────────────────────────
   window.NLD = {
