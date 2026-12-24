@@ -46,6 +46,8 @@ const T = {
     const p = await open(b); same('no country: a first visit starts at Your plan', await p.evaluate(() => state.activePanel), 'nl-yourplan');
     same('no country: every page opens', await p.evaluate(async () => { const o = []; for(const d of NLP.DOORS) for(const t of d.tabs){ NLP.view(t[1], t[2]); await new Promise(r => setTimeout(r, 40)); if(state.activePanel !== t[1]) o.push(t[1]); } return o; }), []);
     await p.evaluate(() => NLP.view('nl-future', 'accounts')); await p.w(); await p.reload(); await p.w(1200);
+    // If this fails: 0 stored keys means the browser lost its storage in the reload; otherwise the app forgot the page.
+    console.log(`     (after the reload: ${await p.evaluate(() => Object.keys(localStorage).length)} stored keys, address ${await p.evaluate(() => location.hash)})`);
     same('no country: a reload stays on the page', await p.evaluate(() => [state.activePanel, NLP.ui('nl-future').tab]), ['nl-future', 'accounts']);
     await p.context().close();
   },
