@@ -403,14 +403,15 @@
   function mark(){
     if(!NLP.isOn() || typeof state === 'undefined') return;
     const p = state.activePanel; if(!pages[p] || (location.hash || '').slice(1).split('/')[0] !== p) return;
-    const cur = p + '/' + (NLP.ui(p).tab || ''), h = history.state, back = wentBack; wentBack = false;
-    if(h && h.nl === cur) return;
-    try { if(!h || !h.nl || back || h.nl.split('/')[0] !== p || h.nl === p + '/') history.replaceState({ nl:cur }, ''); else { history.pushState({ nl:cur }, ''); if(window.nlMoved) nlMoved(); } } catch(_){}
+    // from: the later month Next 12 months is seen from, so Back returns to that too.
+    const cur = p + '/' + (NLP.ui(p).tab || ''), from = cur === 'nl-money/forecast' && NLP.ui(p).from || 0, step = { nl:cur, from }, h = history.state, back = wentBack; wentBack = false;
+    if(h && h.nl === cur){ if((h.from || 0) !== from) try { history.replaceState(step, ''); } catch(_){} return; }
+    try { if(!h || !h.nl || back || h.nl.split('/')[0] !== p || h.nl === p + '/') history.replaceState(step, ''); else { history.pushState(step, ''); if(window.nlMoved) nlMoved(); } } catch(_){}
   }
   window.addEventListener('popstate', e => {
     const v = e.state && e.state.nl; if(!v || !NLP.isOn()) return;
     const [p, tab] = v.split('/'), u = NLP.ui(p); wentBack = true;
-    u.chosen = null; u.open = null; u.edit = null; if(tab) u.tab = tab;
+    u.chosen = null; u.open = null; u.edit = null; if(tab) u.tab = tab; if(p === 'nl-money') u.from = e.state.from || 0;
     if(state.activePanel === p){ if(window.nlWentBack) nlWentBack(); if(window.nlFlip && (nlFace() === 'chat' || window.nlLeaf && nlLeaf())) nlFlip('overview'); NLP.renderPage(p); if(window.nlSyncBar) nlSyncBar(); }
   });
   // ── One press is enough ──────────────────────────────────────────────────

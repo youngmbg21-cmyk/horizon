@@ -75,7 +75,7 @@ window.NL_HANDBOOK = [
   { id:'start-from', title:'Look 12 months ahead from a later month', steps:['@go',
     ['Above the two charts, beside **Start from**, press **›** to go one month later, or choose **In 3 months**, **In 6 months** or **In a year**.', '#nlm-from [data-at="more"]'],
     'The number cards, both charts and the table now show the 12 months from that month. What you have built up by then comes with it: nothing starts from zero.',
-    'Your plan is not changed. The green box in the side panel says which month you are looking from.',
+    'Your plan is not changed. The green box in **Overview** says which month you are looking from. On a phone, pull the sheet at the bottom up to see it.',
     ['Press the black **Back to today** button when you are done.', '#nlm-from [data-at="back"]'],
     'You can also type it in the Ask box: “savings from May”.'] },
   { id:'ends', title:'Say when a cost or an income ends', steps:['@go',

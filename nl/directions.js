@@ -116,7 +116,7 @@
     T('brain', 'See your numbers in the brain', { p:'nl-today', tab:'brain' }, ['brain','turn the brain','spin the brain','zoom','zoom in','zooma','zoom the brain','zoom in the brain','zoom into the brain','zoom out of the brain','make the brain bigger','make the brain smaller','normal size of the brain','zooma hjarnan','zooma i hjarnan','gor hjarnan storre','how my numbers are connected','which numbers are connected','brain of my finances','hjarnan','snurra hjarnan','hur hanger siffrorna ihop']),
     T('terminal', 'See every key number on one screen', { p:'nl-today', tab:'terminal' }, ['terminal','all kpis','all key numbers on one screen','financial health numbers','performance numbers','compare two numbers','trends of my numbers','months of costs covered','nyckeltal','alla nyckeltal','ekonomisk halsa']),
     T('forecast', 'See the next 12 months', { p:'nl-money', tab:'forecast' }, ['how my savings grow','savings chart','savings month by month','compare fun fund and savings','fun fund and savings','fun fund chart','fun fund graph','show me the fun fund','fun fund balance','nojesfonden diagram','sparandet per manad','forecast','cash flow','next 12 months','coming months','short months','which months are short','projection by month','prognos','kassaflode']),
-    T('start-from', 'Look 12 months ahead from a later month', { p:'nl-money', tab:'forecast' }, ['start from','start from a later month','look ahead from a later month','look from another month','twelve months from a later month','project from a later month','12 months from another month','move the 12 months','back to today','later start month','borja fran en senare manad','titta fran en senare manad','starta fran en annan manad']),
+    T('start-from', 'Look 12 months ahead from a later month', { p:'nl-money', tab:'forecast' }, ['start from a later month','look ahead from a later month','look from another month','twelve months from a later month','project from a later month','12 months from another month','move the 12 months','later start month','borja fran en senare manad','titta fran en senare manad','starta fran en annan manad']),
     T('ends', 'Say when a cost or an income ends', { p:'nl-money', tab:'plan' }, ['end date','end dates','set an end date','add an end date','when a cost ends','when an income ends','cost that ends','expense that ends','stop a cost later','pay off a debt','paying off a debt','pay off my loan','pay off my credit card','credit card debt','loan payoff','slutdatum','satt slutdatum','nar en kostnad slutar','nar en inkomst slutar','betala av skuld','betala av lanet','avbetalning','kreditkortsskuld']),
     T('what-ends', 'See what ends, and when', { p:'nl-money', tab:'years' }, ['what ends','what ends when','what ends and when','which costs end','which income ends','when am i debt free','debt free','free of debt','tightest year','vad slutar','vad som slutar','skuldfri','nar ar jag skuldfri','tuffaste aret']),
     T('years', 'Plan future years', { p:'nl-money', tab:'years' }, ['future years','years ahead','future budgets','next year budget','change for one year','yearly plan','long term budget','kommande ar','nasta ar']),
@@ -247,14 +247,27 @@
   const KIND = { trips:'trip', places:'place to retire', accounts:'account or pension', notes:'note', files:'file', reports:'report', plan:'line in This month' };
   // "Savings from May 2027", "12 months ahead from 5 months from now", "prognos från maj": Next 12 months, seen from a later month.
   const COUNT = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, en:1, ett:1, tva:2, tre:3, fyra:4, fem:5, sex:6, sju:7, atta:8, nio:9, tio:10, elva:11, tolv:12 };
+  // Only these words may stand beside the month: with an amount, an account or something to do, it is another request.
+  const FROM_OK = new Set(('i we me my our the a an it its please show see open view look looking looks ahead forward start starting begin go going from and or of in at to for with on is was if were how would like as '
+    + 'savings fun fund fund funds forecast projection project projected graph graphs chart charts page view next month months year years later now today away 12 twelve money '
+    + 'jag vi mig min mitt mina var vart vara det den visa se titta tittar oppna borja borjar starta fran och med eller hur ser ut i om framat fram kommande nasta manad manader manaderna ar idag dag nu tolv '
+    + 'sparande sparandet sparpengar sparpengarna nojesfond nojesfonden prognos prognosen diagram diagrammet graf grafen').split(' '));
   function fromWhen(s){
-    const about = /\b(start(ing)? from|look(ing)?( ahead)? from|(12|twelve|tolv) (months?|manader)|savings|fun fund|fund|forecast|projection|graphs?|charts?|prognos\w*|sparande\w*|sparpengar\w*|nojesfond\w*|borja fran|titta fran)\b/.test(s);
-    if(!about || /\b(if|happens|hander|why|varfor|ends?|stops?|slutar|change|set|raise|lower|increase|reduce|cut|add|put|save|spara|andra|hoj|sank|lagg|minska|oka)\b/.test(s)) return null;
-    const n = now(); let off = null, m;
-    if((m = /\b(\d{1,2}|[a-z]+) (?:months?|manader|manad) (?:from (?:now|today)|fran (?:nu|i ?dag)|framat|away)\b/.exec(s)) || (/\b(start|look\w*|12 months|twelve months|tolv manader|12 manader|graphs?|charts?|borja|titta)\b/.test(s) && (m = /\b(?:in|om) (\d{1,2}|[a-z]+) (?:months?|manader|manad)\b/.exec(s)))){ off = COUNT[m[1]] || (/^\d+$/.test(m[1]) ? +m[1] : null); if(off == null || (off === 12 && !/\b(start|look\w*|borja|titta)\b/.test(s))) return null; }
-    else if(/\b(start\w*|look\w*|borja|titta)\b.*\b(a year|one year|ett ar)\b/.test(s)) off = 12;
-    else { const r = /\b(?:from|fran)(?: och med)? (?:the )?([a-z]+)(?: (20\d\d))?\b/g; while((m = r.exec(s))){ const i = monIdx(m[1]); if(i < 0) continue; const y = m[2] ? +m[2] : (i + 1 >= n.m ? n.y : n.y + 1); off = (y - n.y) * 12 + i + 1 - n.m; break; } }
+    const n = now(), seen = window.NLFX && NLFX.from() > 0;
+    if(/^(?:start from|borja fran)$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'forecast' }, task:'start-from' };
+    if(seen && /^(?:(?:go|take me|tillbaka|ga) )*(?:back )?(?:to|till|start from|from|fran|borja fran) (?:today|now|this month|i ?dag|nu|den har manaden)$/.test(s)) return { kind:'go', pl:{ p:'nl-money', tab:'forecast' }, what:'12 months from today' };
+    const COUNTS = Object.keys(COUNT).join('|'), begins = /\b(start\w*|begin|borja\w*|starta)\b/.test(s), head = /\b(start\w*|begin|look\w*|savings|fund|forecast|project\w*|graphs?|charts?|12|twelve|tolv|prognos\w*|spar\w+|nojesfond\w*|borja\w*|titta\w*|diagram\w*|graf\w*)\b/.test(s);
+    let off = null, rest = s, m;
+    const count = new RegExp(`\\b(?:(?:in|om) )?(\\d{1,2}|${COUNTS}|a) (?:more )?(months?|manader|manad|years?|ar)\\b(?: (?:from (?:now|today)|fran (?:nu|i ?dag)|framat|ahead|away|later))?`, 'g');
+    // "12 months" alone is how far the page looks, not where it starts: only "start in 12 months" is.
+    const all = [...s.matchAll(count)].map(x => ({ t:x[0], k:(x[1] === 'a' ? 1 : COUNT[x[1]] || +x[1]) * (/^(y|ar)/.test(x[2]) ? 12 : 1) })), pick = all.find(x => x.k !== 12) || (begins && all[0]);
+    if((m = /\b(?:from|fran) (?:och med )?(20\d\d)-(\d\d)\b/.exec(s)) && +m[2] >= 1 && +m[2] <= 12 && head) off = (+m[1] - n.y) * 12 + +m[2] - n.m;
+    else if((m = /\b(?:from|fran) (?:och med )?(?:next month|nasta manad)\b/.exec(s)) && head) off = 1;
+    else { const r = /\b(?:from|fran) (?:och med )?(?:the )?([a-z]+)(?: (20\d\d))?\b/g; let x; while(head && (x = r.exec(s))){ const i = monIdx(x[1]); if(i < 0) continue; m = x; const y = x[2] ? +x[2] : (i + 1 >= n.m ? n.y : n.y + 1); off = (y - n.y) * 12 + i + 1 - n.m; break; }
+      if(off == null && pick){ off = pick.k; m = [pick.t]; } }
     if(off == null) return null;
+    rest = s.replace(m[0], ' '); all.filter(x => x.k === 12).forEach(x => { rest = rest.replace(x.t, ' '); });
+    if(rest.split(' ').filter(Boolean).some(w => !FROM_OK.has(w))) return null;
     const d = new Date(n.y, n.m - 1 + off, 1), key = keyOf(d.getFullYear(), d.getMonth() + 1);
     if(off < 0 || off > 12) return { kind:'say', text:`Start from goes from this month to a year ahead. ${monLabel(key)} is outside that.${off > 12 ? ' For later years, use Years ahead.' : ''}`, buttons:[{ label:'Look from a year ahead', go:{ p:'nl-money', tab:'forecast', from:12 } }, { label:'Open Years ahead', go:{ p:'nl-money', tab:'years' } }] };
     return { kind:'go', pl:{ p:'nl-money', tab:'forecast', from:off }, what:`12 months from ${monLabel(key)}`, task:'start-from' };
@@ -367,6 +380,7 @@
     // "When does my credit card end?" → that line, where its end stands in the side panel.
     { const w = /^when (?:does|do|will|is|are)(?: (?:my|our|the))? (.+?) (?:end|ends|ending|stop|stops|over|finished|(?:be )?paid(?: off)?|go away)$/.exec(s) || /^nar (?:slutar|upphor|ar)(?: (?:min|mitt|mina|var|vart|vara))? (.+?)(?: (?:slut|betald|betalt|betalda|avbetald|avbetalt|over))?$/.exec(s);
       if(w && typeof state !== 'undefined'){ const hit = [['i', state.baseIncome], ['e', state.baseExpenses]].flatMap(([k, l]) => (l || []).map(x => [k + ':' + String(x.name).trim().toLowerCase(), fold(x.name)])).filter(x => x[1] === w[1] || x[1].includes(w[1]) || w[1].includes(x[1])); if(hit.length === 1) return { kind:'go', pl:{ p:'nl-money', tab:'plan', row:hit[0][0] } }; } }
+    if(/\bfrom scratch\b|\bfran (borjan|noll)\b/.test(s)) return null;   // a fresh start is something to talk about
     { const f = !RX.how.test(s) && !RX.howSv.test(s) && !RX.walk.test(s) && fromWhen(s); if(f) return f; }
     // d) How do I … → the Handbook chapter
     if(RX.how.test(s) || RX.howSv.test(s)){

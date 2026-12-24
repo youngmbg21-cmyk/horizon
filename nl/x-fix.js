@@ -134,7 +134,9 @@
   const onChart = () => { const a = NLP.activePage(); return !!a && a.panel === 'nl-money' && NLP.ui(a.panel).tab === 'forecast'; };
   F.panel = function(){
     const M = F.model(), p = F.picked(), n = M.shorts.length, c = M.cause;
-    if(!n) return { headline:'No month ends short.', graphic:`<p class="nl-say">The Fun Fund stays above zero ${F.from() ? 'in these 12 months' : 'for the next 12 months'}. The lowest is ${H(when(M.keys[M.lo]))}, at ${H(money(M.bal[M.lo]))}.</p>`, button:F.from() ? { label:`Open ${when(M.keys[0])}’s lines`, onclick:`NLM.goMonth('${M.keys[0]}')` } : { label:'See the next 12 months', onclick:"NLP.view('nl-money','forecast')" } };
+    // From a later month: the months before it can still be short, and that is said.
+    const soon = F.from() ? shortsOf(get12Months().map(m => num(m.funFund))) : 0;
+    if(!n) return { headline:F.from() ? 'None of these 12 months ends short.' : 'No month ends short.', graphic:`<p class="nl-say">The Fun Fund stays above zero ${F.from() ? 'in these 12 months' : 'for the next 12 months'}. The lowest is ${H(when(M.keys[M.lo]))}, at ${H(money(M.bal[M.lo]))}.${soon ? ` From today, ${soon} of the next 12 months still ${plural(soon, 'ends', 'end')} short.` : ''}</p>`, button:F.from() ? { label:`Open ${when(M.keys[0])}’s lines`, onclick:`NLM.goMonth('${M.keys[0]}')` } : { label:'See the next 12 months', onclick:"NLP.view('nl-money','forecast')" } };
     const now = p ? p.shorts : n, all = plural(n, when(M.shorts[0].key), `all ${n} short months`);
     const headline = !p ? (c ? (c.fixesAll ? `One trip causes ${n === 1 ? `the short month, ${when(M.shorts[0].key)}` : all}.` : `${H(c.name)} is the biggest reason for ${n === 1 ? 'the short month' : 'the short months'}.`) : `${n === 1 ? when(M.shorts[0].key) + ' ends' : n + ' months end'} short.`)
       : !now ? `That fixes ${all}.` : `That helps, but ${now === 1 ? when(M.keys[p.bal.findIndex(x => x < -0.5)]) + ' still ends' : now + ' months still end'} short.`;

@@ -55,7 +55,7 @@
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrap); else wrap();
 
   // A press on the page that changes what the panel says opens it. Moving between pages, tabs and months does not.
-  const at = () => { const p = NLP.activePage(); if(!p) return null; const u = NLP.ui(p.panel); return { place:p.panel + '/' + (u.tab || ''), ym:u.ym, chosen:u.chosen, open:u.open, say:document.getElementById('nl-ov').innerHTML }; };
+  const at = () => { const p = NLP.activePage(); if(!p) return null; const u = NLP.ui(p.panel); return { place:p.panel + '/' + (u.tab || ''), ym:(u.ym || 0) + '/' + (u.from || 0), chosen:u.chosen, open:u.open, say:document.getElementById('nl-ov').innerHTML }; };
   function watch(e){
     if(over != null || !folded || isPhone() || !NLP.isOn()) return;
     const page = e.target.closest && e.target.closest('.panel.active'); if(!page) return;
