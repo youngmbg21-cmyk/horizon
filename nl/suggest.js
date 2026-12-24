@@ -70,7 +70,10 @@
     }
     let c = change(q, text); if(c && c.year) c = null; if(c) out.push(c);   // "Food 2030" asks about a year
     const s = short(), mon = s && fold(s.mon), why = /^(why|varfor)\b/.test(q);
-    if(s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))) || q === mon)) out.push({ text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) });
+    // A number asked for by its name ("what is short months?", "short years") answers that first; why a month is short comes after it.
+    const named = window.NLMN && !why && !(mon && q.includes(mon)) && q.includes(' ') && (NLMN.bare(text) || NLMN.read(text)), num1 = !!(named && named.list.some(e => e.id));
+    const whyShort = s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))) || q === mon) ? { text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) } : null;
+    if(whyShort && !num1) out.push(whyShort);
     const af = afford(q); if(af) out.push(af);
     // A number's name: its value at once; pressing it says what it means (nl/x-meaning.js).
     // A page's own name ("trips") opens the page first; the number comes after it.
@@ -82,6 +85,7 @@
     let d = null; try { d = NLD.read(text); } catch(_){}
     if(d && d.kind === 'go' && !c && !t && !af && !(g && g.place) && !(d.pl && d.pl.row && /^[ei]:/.test(d.pl.row))) out.push({ text:'Open ' + (d.what ? d.what + ', in ' : '') + NLD.placeName(d.pl), kind:'Go', say:true, label:NLD.placeName(d.pl) + (d.what || '') });
     if(d && (d.kind === 'chapter' || d.kind === 'guide')) out.push({ text:'How to: ' + d.title, kind:'Go', say:true });
+    if(whyShort && num1 && !named.list.some(e => e.id === 'yshort')) out.push(whyShort);
     out.push(...later);
     // Whole sentences go to the assistant; a word or two also shows places and lines.
     if(q.length > 1 && q.split(' ').length < 4 && !c){

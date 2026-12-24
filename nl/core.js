@@ -109,12 +109,15 @@
     const content = document.querySelector('#app .content');
     const keep = content ? content.scrollTop : 0;
     const active = document.activeElement, activeId = active && el.contains(active) ? active.id : null; let sel = null;
+    // A graph bar has no id: it is found again by its graph and its place in it, so the keyboard stays where it was.
+    const BARS = '.nl-bars', bar = active && el.contains(active) && !activeId && active.closest(BARS), at = bar ? [[...el.querySelectorAll(BARS)].indexOf(bar), [...bar.children].indexOf(active)] : null;
     try { if(activeId && active.selectionStart != null) sel = [active.selectionStart, active.selectionEnd, active.value]; } catch(_){}
     const typed = {}; el.querySelectorAll('input[id],textarea[id],select[id]').forEach(i => { typed[i.id] = i.value; });
     try { spec.render(el); }
     catch(err){ console.warn('[nl] render failed', panel, err); el.innerHTML = `<div class="nl-empty">This page couldn’t be drawn: ${NLP.h(err.message)}</div>`; }
     Object.keys(typed).forEach(id => { const i = document.getElementById(id); if(i && el.contains(i) && i.value !== typed[id] && i.dataset.nlKeep !== 'no') i.value = typed[id]; });
     if(activeId){ const i = document.getElementById(activeId); if(i){ i.focus(); try { if(sel && i.value === sel[2]) i.setSelectionRange(sel[0], sel[1]); else if(sel) i.setSelectionRange(i.value.length, i.value.length); } catch(_){} } }
+    if(at && at[1] >= 0){ const g = el.querySelectorAll(BARS)[at[0]], b = g && g.children[at[1]]; if(b) b.focus({ preventScroll:true }); }
     if(content) content.scrollTop = keep;
     NLP.headH();
     NLP.refreshPanel();

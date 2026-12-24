@@ -184,7 +184,7 @@
     if(!K.hasPlan()) return K.noPlan();
     const list = K.list(), k = list.find(x => x.id === U().chosen), a = k && AREAS[k.area];
     const row = x => K.row(x.id, x.name, x.val, x.tone, K.dot(AREAS[x.area][1]));
-    if(k) return { headline:H(k.head), graphic:`<p class="nlk-at">${K.dot(a[1])}${H(a[0])}</p>${K.big(k.val, k.say, k.tone)}${K.strip(k.bar, k.tone)}${NLMN.boxHtml(NLMN.byCard(k.id))}${K.facts(k.rows)}${NLMN.itemsHtml(k.id)}${K.rows('Connected to', k.to.map(id => row(list.find(x => x.id === id))).join(''))}`, groups:[],
+    if(k) return { headline:H(k.head), graphic:`<p class="nlk-at">${K.dot(a[1])}${H(a[0])}</p>${K.big(k.val, k.say, k.tone)}${K.strip(k.bar, k.tone, k.good)}${NLMN.boxHtml(NLMN.byCard(k.id))}${K.facts(k.rows)}${NLMN.itemsHtml(k.id)}${K.rows('Connected to', k.to.map(id => row(list.find(x => x.id === id))).join(''))}`, groups:[],
       button:k.id === 'cover' && K.addSaved() || { label:`Open ${K.pageName(k.page)}`, onclick:`NLK.open('${k.id}')` }, links:[{ label:'Back to all numbers', short:'All numbers', onclick:'NLK.pick()' }] };
     const of = t => list.filter(x => x.tone === t), r = of('ruby').length, w = of('amber').length;
     return { headline:r || w ? `${r ? `${r} of ${list.length} numbers ${r === 1 ? 'needs' : 'need'} you` : 'Nothing needs you'}${w ? `, ${w} to watch` : ''}.` : 'All your numbers look good.', graphic:`<p class="nl-say">${K.cause()}Press a number, or a bright dot, to see its details.</p>${K.rows('Needs you', of('ruby').map(row).join(''))}${K.rows('To watch', of('amber').map(row).join(''))}${K.rows('Doing well', of('').map(row).join(''))}`, groups:[] };

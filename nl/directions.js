@@ -368,6 +368,11 @@
     // "What is costs covered?": every number in the app explains itself (nl/x-meaning.js), without the assistant.
     const num = window.NLMN && NLMN.read(text, true); if(num) return { kind:'num', num };
     let d = readWords(text);
+    // minPension is only for people with a Swedish pension: anyone else gets the pension paper, unless they name it.
+    if(d && window.NLMP && !NLMP.sweden() && !/min ?pension/.test(fold(text))){
+      if(d.task === 'minpension') d = Object.assign({}, d, { task:'pension-paper' });
+      if(d.options){ const has = d.options.some(o => (o.chapter || o.task) === 'pension-paper'); d = Object.assign({}, d, { options:d.options.filter(o => !has || (o.chapter || o.task) !== 'minpension').map(o => o.chapter === 'minpension' ? { label:(BOOK()['pension-paper'] || TASK['pension-paper']).title || TASK['pension-paper'].label, chapter:'pension-paper' } : o.task === 'minpension' ? Object.assign({}, o, { label:TASK['pension-paper'].label, task:'pension-paper' }) : o) }); }
+    }
     if(window.NLMN && (!d || /^(miss|choose|say)$/.test(d.kind) || (d.kind === 'go' && /^costs? cover|^months of costs|^tackta/.test(fold(text)) && NLMN.bare(text)))){ const b = NLMN.bare(text) || ((!d || d.kind === 'miss') && NLMN.read(text)); if(b) d = { kind:'num', num:b }; }
     if(d && d.kind === 'go' && d.task === 'life-change'){ const e = EV.find(x => x[1].test(fold(text))); if(e) d.pl = Object.assign({}, d.pl, { ev:e[0] }); }
     return d;

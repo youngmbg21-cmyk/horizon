@@ -69,6 +69,31 @@ const T = {
     same('unsaved line: two passed months both wait', await p.evaluate(() => Object.keys(NLP.ui('nl-money').wip).length), 2);
     await p.context().close();
   },
+  async five(b){
+    // Trips in four months, some of them making months (and so years) short.
+    const p = await open(b, PLAN + `state.baseSavings=4200;{const at=n=>{const d=new Date(CY,CM+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-10'};state.trips=[1,2,4,6].map(n=>({id:'t'+n,name:'Trip '+n,status:'planned',expenses:[{id:'c'+n,name:'Hotel',amount:900,date:at(n)}]}))}`);
+    const panel = () => p.evaluate(() => ({ t:document.getElementById('nl-side').innerText, g:[...document.querySelectorAll('#nl-side .nlk-g i')].map(i => ({ 'rgb(194, 69, 59)':'R', 'rgb(59, 140, 99)':'G' })[getComputedStyle(i).backgroundColor] || '-').join('') }));
+    const pick = async (tab, id) => { await p.evaluate(([t, i]) => { NLP.view('nl-today', t); NLK.pick(i); }, [tab, id]); await p.w(500); return panel(); };
+    const pens = (await pick('terminal', 'PEN')).t + (await pick('brain', 'pens')).t;
+    same('no minPension outside Sweden; a pension paper instead', [/minpension/i.test(pens), (pens.match(/Bring in a pension paper/g) || []).length], [false, 2]);
+    const ask = q => p.evaluate(q => { const d = NLD.read(q); return d.kind + ':' + (d.title || d.task); }, q);
+    same('“How do I import my pensions” outside Sweden and in Sweden', [await ask('how do i import my pensions'), await p.evaluate(() => { state.homeBase = 'SE'; const r = NLD.read('how do i import my pensions').title; state.homeBase = 'GB'; return r; })], ['chapter:Bring in a pension paper from any country', 'Bring in pensions from minPension']);
+    const mon = i => p.evaluate(i => NLFX.monthLong(get12Months()[i].key), i), ms = [await mon(1), await mon(2), await mon(4), await mon(6)], trp = await pick('terminal', 'TRP');
+    same('Trips names every month with a trip', [trp.t.includes(`Trips are paid in ${ms[0]}, ${ms[1]}, ${ms[2]} and ${ms[3]}.`), ms.every(m => trp.t.includes(m + ':'))], [true, true]);
+    const years = await p.evaluate(() => NLM.yearsNow().rows.map(r => r.net >= 0 ? 'G' : 'R').join('')), months = await p.evaluate(() => get12Months().map(m => m.funFund >= -.5 ? 'G' : 'R').join(''));
+    same('the test plan has good and short years and months', [/G/.test(years) && /R/.test(years), /G/.test(months) && /R/.test(months)], [true, true]);
+    same('good years and months are green, short ones red, each in its place', [(await pick('terminal', 'YRS')).g, (await pick('brain', 'years')).g, (await pick('terminal', 'SHT')).g], [years, years, months]);
+    const big = async id => { await pick('terminal', id); return p.evaluate(() => { const s = [...document.querySelectorAll('.nlx-terminal svg[role=img]')].find(x => x.querySelectorAll('rect[rx="4"]').length); return [...s.querySelectorAll('rect[rx="4"]')].map(r => r.getAttribute('fill') === '#2F7F5B' ? 'G' : 'R').join(''); }); };
+    same('the big picture in Terminal shows the same as the side panel', [await big('YRS'), await big('SHT')], [years, months]);
+    await p.evaluate(() => NLP.view('nl-money', 'forecast')); await p.w();
+    const on = () => p.evaluate(() => { const a = document.activeElement, g = a.closest && a.closest('.nl-bars'); return g ? [[...document.querySelectorAll('.nl-bars')].indexOf(g), [...g.children].indexOf(a)] : a.tagName; });
+    await p.focus('.nl-bars.sav .b:nth-child(4)'); await p.keyboard.press('Enter'); await p.w(); const one = await on(); await p.keyboard.press('Enter'); await p.w(); const two = await on(); await p.keyboard.press('Tab');
+    same('a graph bar keeps the keyboard after Enter', [one, two, await on()], [[1, 3], [1, 3], [1, 4]]);
+    for(const q of ['what is short months?', 'short months', 'what is short years?']){ await p.evaluate(() => { nlFlip('overview'); NLP.view('nl-money', 'forecast'); }); await p.w(); await p.fill('#nl-ask-input', q); await p.keyboard.press('Enter'); await p.w(500);
+      same(`“${q}” and Enter answers what the number is`, await p.evaluate(() => [NLP.ui('nl-money').tab, /^\*\*Short (months|years): /.test(state.nl.chat.slice(-1)[0].content)]), ['forecast', true]); }
+    same('“why short” still goes to the short month first', await p.evaluate(() => /^Why .+ is short/.test(NLP.suggest('why short')[0].text)), true);
+    await p.context().close();
+  },
   async small(b){
     const p = await open(b, PLAN);
     same('undo of a balance: this month’s net worth goes back', await p.evaluate(() => { NLP.view('nl-future', 'accounts'); const n = () => state.nwHistory.slice(-1)[0].total; NLF.accSet('x1', 'balance', '10001'); const a = n(); NLF.accSet('x1', 'balance', '50000'); const c = n(); document.querySelector('#nl-toast button').click(); return [c - a, n() - a]; }), [39999, 0]);
