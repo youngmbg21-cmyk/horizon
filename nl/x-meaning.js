@@ -270,11 +270,12 @@
     if(e.id === 'trips' && !n.empty){ const a = NLP.tripList ? NLP.tripList() : []; if(a.length) out.push((sv ? 'Dina resor, hela kostnaden:' : 'Your trips, what each costs in all:') + '\n' + a.slice(0, 12).map(x => `• ${x.t.name || (sv ? 'En resa' : 'A trip')}: ${M(x.total)}`).join('\n')); }
     if(nominal() && /^(gross|frompens|fromsav|ownsav)$/.test(e.id)) out.push(sv ? 'Beloppet är i framtida pengar, med inflation.' : 'The amount is in future money, with inflation.');
     if(n.val == null && !n.empty && !n.far && !rows.length && !l.length && e.id !== 'pens') out.push(here() === e.at ? (sv ? 'Beloppet står bredvid namnet, vid raden du trycker på.' : 'The amount stands beside that name, for the line you press.') : (sv ? 'Varje rad har sitt eget belopp. Öppna sidan och tryck på raden.' : 'Each line has its own amount. Open the page and press the line.'));
+    if(e.id === 'savings' && !n.empty && !savedSoFar()) out.push(sv ? '”Sparat hittills” är tomt, så det här är bara det du lägger undan från och med nu.' : '“Saved so far” is empty, so this is only what you put aside from now on.');
     if(e.id === 'cover' && !savedSoFar()) out.push(sv ? '”Sparat hittills” är tomt, så det riktiga svaret kan vara längre.' : '“Saved so far” is empty, so the real answer may be longer.');
     return out.join('\n');
   };
   const go = e => { const [p, tab] = e.at.split('/'); return { p, tab }; };
-  W.buttons = (e, sv) => { const task = e.id === 'cover' && !savedSoFar() ? W.byId('sofar').task : e.id === 'sofar' && savedSoFar() ? null : e.task, p = go(e), b = []; if(task) b.push({ label:task[sv ? 1 : 0], saved:true }); b.push({ label:(sv ? 'Öppna ' : 'Open ') + NLD.placeName(p), go:p }); return b; };
+  W.buttons = (e, sv) => { const task = /^(cover|savings)$/.test(e.id) && !savedSoFar() ? W.byId('sofar').task : e.id === 'sofar' && savedSoFar() ? null : e.task, p = go(e), b = []; if(task) b.push({ label:task[sv ? 1 : 0], saved:true }); b.push({ label:(sv ? 'Öppna ' : 'Open ') + NLD.placeName(p), go:p }); return b; };
 
   // ── Is this a question about a number? ───────────────────────────────────
   const Q = [
