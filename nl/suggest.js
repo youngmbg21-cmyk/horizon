@@ -73,13 +73,16 @@
     if(s && (/\bshort|\bkort\b/.test(q) || (why && (q.split(' ').length === 1 || q.includes(mon))) || q === mon)) out.push({ text:s.text, kind:'Answer', go:() => NLM.goMonth(s.key) });
     const af = afford(q); if(af) out.push(af);
     // A number's name: its value at once; pressing it says what it means (nl/x-meaning.js).
-    if(window.NLMN && !c){ const r = NLMN.read(text), l = r ? r.list.filter(e => e.id) : q.split(' ').length < 5 ? NLMN.like(q) : []; l.slice(0, 2).forEach(e => { const n = r && r.sv ? e.sv[0] : e.en[0], v = NLMN.value(e, r && r.sv); out.push({ text:v != null ? `${n}: ${v}` : `What is ${n.toLowerCase()}?`, kind:'Number', go:() => NLP.ask(r ? text.trim() : `What is ${n.toLowerCase()}?`) }); }); }
+    // A page's own name ("trips") opens the page first; the number comes after it.
+    const later = [], page = NLD.isPlace(text);
+    if(window.NLMN && !c){ const b = !page && NLMN.bare(text), r = b || NLMN.read(text), l = r ? r.list.filter(e => e.id) : q.split(' ').length < 5 ? NLMN.like(q) : []; l.slice(0, 2).forEach(e => { const sv = r ? r.sv : NLMN.inSwedish(e, q), n = sv ? e.sv[0] : e.en[0], v = NLMN.value(e, sv); (r ? out : later).push({ text:v != null ? `${n}: ${v}` : `${sv ? 'Vad är' : 'What is'} ${n.toLowerCase()}?`, kind:'Number', go:() => NLP.ask(r && !b ? text.trim() : `${sv ? 'Vad är' : 'What is'} ${n.toLowerCase()}?`) }); }); }
     const g = window.NLX && NLX.readGoal && NLX.readGoal(text); if(g && g.type === 'retire' && g.place) out.push({ text:`Goal: retire at ${g.age} in ${g.place}. Horizon prepares the changes`, kind:'Try', go:() => { if(NLG.keep(text.trim())) NLP.toast('Kept as a goal. Nothing in your plan has changed.'); NLP.ui('nl-future').chosen = null; NLP.view('nl-future', 'goals'); } });
     if(/^why (did|do) (i|we) (choose|pick|decide|retire|save)/.test(q)) out.push({ text:'Your decisions, with your reasons', kind:'Answer', go:() => NLD.go('decisions') });
     const a = !(g && g.place) && /(?:retire\w*|pension\w*|earlier|sluta).*?\b(\d{2})\b/.exec(q), t = a && window.NLC && tryAge(+a[1]); if(t) out.push(t);
     let d = null; try { d = NLD.read(text); } catch(_){}
     if(d && d.kind === 'go' && !c && !t && !af && !(g && g.place) && !(d.pl && d.pl.row && /^[ei]:/.test(d.pl.row))) out.push({ text:'Open ' + (d.what ? d.what + ', in ' : '') + NLD.placeName(d.pl), kind:'Go', say:true, label:NLD.placeName(d.pl) + (d.what || '') });
     if(d && (d.kind === 'chapter' || d.kind === 'guide')) out.push({ text:'How to: ' + d.title, kind:'Go', say:true });
+    out.push(...later);
     // Whole sentences go to the assistant; a word or two also shows places and lines.
     if(q.length > 1 && q.split(' ').length < 4 && !c){
       places(q).filter(p => !out.some(o => o.label === p.label)).forEach(p => out.push(p));

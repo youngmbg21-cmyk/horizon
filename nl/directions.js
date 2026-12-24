@@ -657,6 +657,8 @@
 
   // ── For other files and the tests ────────────────────────────────────────
   window.NLD = {
+    // Is this exactly a page's own name ("trips", "net worth")? Then it opens that page.
+    isPlace:text => { const q = fold(text).trim(); return PLACES.some(x => x.words.includes(q)); },
     read:t => { const d = read(t); if(d && (d.kind === 'chapter' || d.kind === 'guide')) d.title = (BOOK()[d.task] || TASK[d.task] || {}).title || TASK[d.task].label; return d; }, placeName, PLACES, TASKS, press, openBook, guide:id => guide(id), next, stop:() => stopGuide(),
     go(id){ const t = TASK[id], p = PLACES.find(x => x.id === id); const pl = t ? t.place : p; if(!pl) return; const r = land(pl); if(r.blocked){ sayBlocked(r.blocked); save(); NLP.refreshPanel(); } },
     guideState:() => G ? { id:G.id, i:G.i, n:G.steps.length, step:G.steps[G.i] && G.steps[G.i].t, target:!!G.el } : null,
